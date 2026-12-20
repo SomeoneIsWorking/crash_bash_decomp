@@ -5,6 +5,7 @@
 #include "bash/engine.h"
 #include "bash/extraheroes.h"
 #include "bash/menumouse.h"
+#include "bash/remaster.h"
 
 /* PC: a main menu picture's USA number as the data has it (platform/paldata.c) */
 int pal_mainmenu_picture(int usa);
@@ -919,6 +920,9 @@ void draw_verts(DrawFace *poly, SVECTOR *v, u8 *runs) {
 
     gs = &RenderState;
     draw_owner_part(runs);
+    if (remaster_take_verts(v, runs)) {
+        return;
+    }
     for (;;) {
         if (runs[1] == 0xFF) {
             return;

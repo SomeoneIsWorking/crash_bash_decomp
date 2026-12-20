@@ -6,6 +6,7 @@
 #include "../../platform/controls.h"
 #include "../../platform/prompts.h"
 #include "bash/extraheroes.h"
+#include "bash/remaster.h"
 
 /* PC: a main menu picture's USA number, from the data's (platform/paldata.c) */
 int pal_mainmenu_usa(int picture);
@@ -716,6 +717,7 @@ void draw_line(s32 layer, DVECTOR a, DVECTOR b, u32 colour_a, u32 colour_b) {
 
 /* Named by what it shows too: a subengine given another model or text is a new thing, not this one moved. */
 void draw_owner(const struct subengine *sub) {
+    remaster_owner(sub);
     OwnerSub = sub;
     OwnerId = sub != NULL ? (uint64_t)(uintptr_t)sub ^ ((uint64_t)(uintptr_t)sub->u6C.ptr * 0x9E3779B97F4A7C15ULL) : 0;
     OwnerPart = 0;
@@ -855,6 +857,27 @@ void draw_mesh_tri(s32 layer, const DrawFace *f, const ViewPoint q[3], s32 face,
     gfx_face_tri(key, v, t, blend_of(f), wind, hidden);
 }
 
+void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const void *tex, const float uv[6], uint64_t object,
+                       int32_t face) {
+    s32 key = key_of(layer);
+    GfxVert v[3];
+    s32 i;
+
+    if (key < 0 || behind_camera(q)) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        v[i].x = q[i].x;
+        v[i].y = q[i].y;
+        v[i].w = q[i].w;
+        v[i].u = uv[i * 2];
+        v[i].v = uv[i * 2 + 1];
+        v[i].rgba = rgba[i];
+    }
+    gfx_mark(object, face);
+    gfx_face_tri(key, v, tex, GFX_OPAQUE, 0, 0);
+}
+
 void draw_mesh_tri_plain(s32 layer, const DrawFace *f, const ViewPoint q[3], s32 face, s32 wind, s32 hidden) {
     s32 key = key_of(layer);
     GfxVert v[3];
@@ -960,6 +983,8 @@ void draw_clear(void) {
 }
 
 void draw_end_frame(void) {
+    remaster_owner(NULL);
+    remaster_frame_end();
     draw_back();
     if (ScreenRect != NULL) {
         gfx_set_screen(ScreenRect->w, ScreenRect->h);

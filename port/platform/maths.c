@@ -95,6 +95,18 @@ void view_set_translation(const void *matrix) {
     Trans[2] = a->t[2];
 }
 
+void view_get(void *matrix) {
+    MATRIX *a = matrix;
+    int i, j;
+
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 3; j++) {
+            a->m[i][j] = Rot[i][j];
+        }
+        a->t[i] = Trans[i];
+    }
+}
+
 void view_set_translation_vector(const void *vector) {
     const VECTOR *a = vector;
 

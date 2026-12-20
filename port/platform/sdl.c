@@ -45,6 +45,10 @@ static void save_state_key(int key) {
         savestate_key(SAVESTATE_SAVE);
     } else if (key == SDL_SCANCODE_F2) {
         savestate_key(SAVESTATE_LOAD);
+    } else if (key == SDL_SCANCODE_F3 && !launcher_open()) {
+        /* the remaster layer's look, swapped at once: it only draws, so the game's the same either way (game/main/remaster.c) */
+        settings()->remaster = !settings()->remaster;
+        SDL_Log("remaster: %s", settings()->remaster ? "on" : "off");
     }
 }
 static int UsingPad = -1; /* the last press was on a controller (1) or the keyboard (0), or there's been none (-1) */

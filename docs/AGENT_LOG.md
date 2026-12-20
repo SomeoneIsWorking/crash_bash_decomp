@@ -684,6 +684,9 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-20: The remaster layer's proof of concept (docs/REMASTER.md), on its own branch: a snapshot of each hero as drawn, F3 to
+  swap the look, and a glTF (or a stand-in) drawn in the hero's place, fitted and lit. Built in the cloud with no warnings; not played
+  yet, as the cloud has no game data. The art is to come from the user's own Nitro-Fueled dump (on a drive that was unplugged).
 - 2026-12-20: The user tried the launcher's examples (PR 27) and asked four things. ICONS's left side changed with the value:
   with ORIGINAL it showed UPSCALE's texture, as only a `crisp` one took its `plain` twin; now a hero's picture's does either way
   (`GFX_SHOWS_PORTRAIT`, `put_tris`). The examples' left label is PSX. PROMPTS' AS YOU PLAY is AUTO DETECT and THE GAME'S OWN is

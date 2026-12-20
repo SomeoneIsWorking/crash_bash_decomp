@@ -1,0 +1,38 @@
+/* The remaster layer (main/remaster.c; docs/REMASTER.md), a proof of concept of what Diablo II: Resurrected does: the game runs as it
+ * always does and a second look is drawn from what it shows, swapped with F3 at any moment. Only drawing: nothing here is read by
+ * the game, so it plays the same either way. */
+#ifndef BASH_REMASTER_H
+#define BASH_REMASTER_H
+
+#include <stdint.h>
+#include "../../../platform/maths.h"
+
+struct subengine;
+
+/* A hero as the game drew it this frame: the scene snapshot a remaster renderer works from */
+typedef struct RemasterObject {
+    const struct subengine *sub; /* the game's object, only to tell one from another */
+    int32_t player;              /* 0 to 3 */
+    int32_t hero;                /* the game's hero_name, 1 to 8 */
+    MATRIX view;                 /* its model's points into the view, as the game projects them */
+    int16_t min[3], max[3];      /* its model's extent this frame, in its own axes (y down) */
+    int32_t layer, otz_add, ot_len; /* where its view puts it in the frame's order */
+    int32_t verts;               /* the game's points drawn: 0 for one that drew none */
+} RemasterObject;
+
+/* draw.c's draw_owner: what's drawn next is this object's (NULL: nothing's). It finishes the last one, drawing it anew if it's
+   taken over. */
+void remaster_owner(const struct subengine *sub);
+/* prims.c's draw_verts: notes a model's points for the snapshot, and says whether the remaster draws it instead (1: the game's
+   triangles are left out) */
+int remaster_take_verts(const SVECTOR *v, const uint8_t *runs);
+/* draw.c's draw_end_frame: the frame is done */
+void remaster_frame_end(void);
+/* This frame's snapshot so far */
+const RemasterObject *remaster_objects(int *count);
+
+/* draw.c: one of the remaster's triangles, named object and face for the steps between frames, with real depth among the others */
+void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const void *tex, const float uv[6], uint64_t object,
+                       int32_t face);
+
+#endif

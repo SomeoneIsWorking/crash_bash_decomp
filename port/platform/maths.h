@@ -17,6 +17,8 @@ void view_set_distance(int distance);
 void view_set_rotation(const void *matrix);
 void view_set_translation(const void *matrix);
 void view_set_translation_vector(const void *vector);
+/* The rotation and translation points are projected through now, as a MATRIX: to put back with the two above. */
+void view_get(void *matrix);
 
 /* A point after projecting: on the PS1's screen, rounded as it was; in the view; and exact, for drawing. */
 typedef struct ViewPoint {

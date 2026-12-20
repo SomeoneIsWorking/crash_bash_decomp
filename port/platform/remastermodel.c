@@ -1,0 +1,435 @@
+/* The remaster layer's models (remastermodel.h; docs/REMASTER.md). A hero's is remaster/NAME.glb if the player has one there, as
+ * the port ships no art: a model taken from the player's own copy of another game, or made by them. Only its rest pose is read, as
+ * this is a proof of concept: no skin is played, so it stands as it was exported. With none, a stand-in is made here: a body, a
+ * head and a nose to show which way it faces, in the hero's own colours. */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <SDL3/SDL.h>
+
+#include "cgltf.h"
+#include "folders.h"
+#include "remastermodel.h"
+
+#define MAX_HEROES 8
+#define MAX_IMAGE_SIDE 512
+
+static const char *const HeroFiles[MAX_HEROES] = { "crash", "coco", "cortex", "brio", "tiny", "kong", "dingodile", "kanga" };
+/* the stand-ins' body and head colours, 0xRRGGBB */
+static const uint32_t HeroColours[MAX_HEROES][2] = {
+    { 0xE8701C, 0xE8701C }, { 0xF0A0C0, 0xF2C49A }, { 0xF0D040, 0xF2D0A8 }, { 0xE8E8E0, 0x88C060 },
+    { 0xC89048, 0xD8A858 }, { 0x9090A0, 0xA8A8B8 }, { 0x6A8A3A, 0x8AA04A }, { 0xC86428, 0xD88040 },
+};
+
+static RemasterMesh Meshes[MAX_HEROES];
+static int Tried[MAX_HEROES];
+static const char *Source[MAX_HEROES];
+
+static uint32_t rgba_of(uint32_t rrggbb) {
+    return ((rrggbb >> 16) & 0xFF) | (rrggbb & 0xFF00) | ((rrggbb & 0xFF) << 16) | 0xFF000000u;
+}
+
+/* --- growing the arrays --- */
+
+static int reserve(RemasterMesh *m, int nvert, int ntri) {
+    float *pos = realloc(m->pos, sizeof(float) * 3 * (size_t)nvert);
+    float *normal = pos != NULL ? realloc(m->normal, sizeof(float) * 3 * (size_t)nvert) : NULL;
+    float *uv = normal != NULL ? realloc(m->uv, sizeof(float) * 2 * (size_t)nvert) : NULL;
+    uint32_t *rgba = uv != NULL ? realloc(m->rgba, sizeof(uint32_t) * (size_t)nvert) : NULL;
+    uint32_t *tri = rgba != NULL ? realloc(m->tri, sizeof(uint32_t) * 3 * (size_t)ntri) : NULL;
+
+    if (pos != NULL) {
+        m->pos = pos;
+    }
+    if (normal != NULL) {
+        m->normal = normal;
+    }
+    if (uv != NULL) {
+        m->uv = uv;
+    }
+    if (rgba != NULL) {
+        m->rgba = rgba;
+    }
+    if (tri != NULL) {
+        m->tri = tri;
+    }
+    return tri != NULL;
+}
+
+static int add_part(RemasterMesh *m, int first, int count, int image) {
+    RemasterPart *p = realloc(m->parts, sizeof(*p) * (size_t)(m->nparts + 1));
+
+    if (p == NULL) {
+        return 0;
+    }
+    m->parts = p;
+    p[m->nparts].first = first;
+    p[m->nparts].count = count;
+    p[m->nparts].image = image;
+    m->nparts++;
+    return 1;
+}
+
+static void bounds(RemasterMesh *m) {
+    int v, k;
+
+    for (k = 0; k < 3; k++) {
+        m->min[k] = m->nvert > 0 ? m->pos[k] : 0;
+        m->max[k] = m->min[k];
+    }
+    for (v = 0; v < m->nvert; v++) {
+        for (k = 0; k < 3; k++) {
+            float c = m->pos[v * 3 + k];
+
+            m->min[k] = c < m->min[k] ? c : m->min[k];
+            m->max[k] = c > m->max[k] ? c : m->max[k];
+        }
+    }
+}
+
+/* Normals from the faces, for a file that has none */
+static void face_normals(RemasterMesh *m, int from_vert) {
+    int t, v, k;
+
+    for (v = from_vert; v < m->nvert; v++) {
+        m->normal[v * 3] = m->normal[v * 3 + 1] = m->normal[v * 3 + 2] = 0;
+    }
+    for (t = 0; t < m->ntri; t++) {
+        const uint32_t *i = &m->tri[t * 3];
+        const float *a = &m->pos[i[0] * 3], *b = &m->pos[i[1] * 3], *c = &m->pos[i[2] * 3];
+        float e1[3], e2[3], n[3];
+
+        if ((int)i[0] < from_vert && (int)i[1] < from_vert && (int)i[2] < from_vert) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            e1[k] = b[k] - a[k];
+            e2[k] = c[k] - a[k];
+        }
+        n[0] = e1[1] * e2[2] - e1[2] * e2[1];
+        n[1] = e1[2] * e2[0] - e1[0] * e2[2];
+        n[2] = e1[0] * e2[1] - e1[1] * e2[0];
+        for (v = 0; v < 3; v++) {
+            if ((int)i[v] >= from_vert) {
+                for (k = 0; k < 3; k++) {
+                    m->normal[i[v] * 3 + k] += n[k];
+                }
+            }
+        }
+    }
+    for (v = from_vert; v < m->nvert; v++) {
+        float *n = &m->normal[v * 3], l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+
+        if (l > 0) {
+            n[0] /= l;
+            n[1] /= l;
+            n[2] /= l;
+        } else {
+            n[1] = 1;
+        }
+    }
+}
+
+/* --- the stand-in --- */
+
+/* A surface turned round the y axis, moved forward by cz: each ring a height and a radius, `sides` points round */
+static void lathe(RemasterMesh *m, const float (*rings)[2], int nrings, int sides, float cz, uint32_t colour) {
+    int base = m->nvert, r, s;
+
+    if (!reserve(m, m->nvert + nrings * sides, m->ntri + (nrings - 1) * sides * 2)) {
+        return;
+    }
+    for (r = 0; r < nrings; r++) {
+        for (s = 0; s < sides; s++) {
+            float a = 2 * (float)M_PI * (float)s / (float)sides;
+            int v = m->nvert++;
+
+            m->pos[v * 3] = rings[r][1] * sinf(a);
+            m->pos[v * 3 + 1] = rings[r][0];
+            m->pos[v * 3 + 2] = rings[r][1] * cosf(a) + cz;
+            m->uv[v * 2] = 0;
+            m->uv[v * 2 + 1] = 0;
+            m->rgba[v] = rgba_of(colour);
+        }
+    }
+    for (r = 0; r + 1 < nrings; r++) {
+        for (s = 0; s < sides; s++) {
+            uint32_t a = (uint32_t)(base + r * sides + s), b = (uint32_t)(base + r * sides + (s + 1) % sides);
+            uint32_t c = a + (uint32_t)sides, d = b + (uint32_t)sides;
+            uint32_t *t = &m->tri[m->ntri * 3];
+
+            t[0] = a, t[1] = c, t[2] = b;
+            t[3] = b, t[4] = c, t[5] = d;
+            m->ntri += 2;
+        }
+    }
+}
+
+/* A sphere's rings, from its foot to its top, about height y0 */
+static int sphere_rings(float (*out)[2], int n, float y0, float radius, float squash) {
+    int i;
+
+    for (i = 0; i < n; i++) {
+        float a = (float)M_PI * (float)i / (float)(n - 1);
+
+        out[i][0] = y0 - cosf(a) * radius * squash;
+        out[i][1] = sinf(a) * radius;
+    }
+    return n;
+}
+
+static void make_standin(RemasterMesh *m, int hero) {
+    float rings[16][2];
+    int n, first = 0;
+
+    memset(m, 0, sizeof(*m));
+    /* a body 0.62 tall, a head on it, and a nose forward (+z) on the head: 1 tall in all */
+    n = sphere_rings(rings, 14, 0.33f, 0.26f, 1.25f);
+    lathe(m, (const float(*)[2])rings, n, 16, 0, HeroColours[hero][0]);
+    n = sphere_rings(rings, 12, 0.80f, 0.20f, 1.0f);
+    lathe(m, (const float(*)[2])rings, n, 16, 0, HeroColours[hero][1]);
+    n = sphere_rings(rings, 8, 0.78f, 0.06f, 1.0f);
+    lathe(m, (const float(*)[2])rings, n, 10, 0.21f, 0x202020);
+    face_normals(m, 0);
+    add_part(m, first, m->ntri, -1);
+    bounds(m);
+    m->standin = 1;
+}
+
+/* --- a glTF --- */
+
+static int read_image(const cgltf_image *img, RemasterImage *out) {
+    const cgltf_buffer_view *bv = img->buffer_view;
+    SDL_Surface *loaded, *rgba;
+    SDL_IOStream *io;
+    int step = 1, x, y;
+
+    memset(out, 0, sizeof(*out));
+    if (bv == NULL || bv->buffer == NULL || bv->buffer->data == NULL) {
+        return 0;
+    }
+    io = SDL_IOFromConstMem((const uint8_t *)bv->buffer->data + bv->offset, bv->size);
+    loaded = io != NULL ? SDL_LoadPNG_IO(io, true) : NULL;
+    if (loaded == NULL) {
+        return 0;
+    }
+    rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(loaded);
+    if (rgba == NULL) {
+        return 0;
+    }
+    /* made smaller to share the atlas with the game's own textures */
+    while (rgba->w / step > MAX_IMAGE_SIDE || rgba->h / step > MAX_IMAGE_SIDE) {
+        step *= 2;
+    }
+    out->w = rgba->w / step;
+    out->h = rgba->h / step;
+    out->rgba = malloc(sizeof(uint32_t) * (size_t)out->w * (size_t)out->h);
+    if (out->rgba != NULL) {
+        for (y = 0; y < out->h; y++) {
+            const uint32_t *row = (const uint32_t *)((const uint8_t *)rgba->pixels + (size_t)(y * step) * (size_t)rgba->pitch);
+
+            for (x = 0; x < out->w; x++) {
+                out->rgba[(size_t)y * out->w + x] = row[x * step];
+            }
+        }
+    }
+    SDL_DestroySurface(rgba);
+    return out->rgba != NULL;
+}
+
+static int image_of(RemasterMesh *m, const cgltf_data *d, const cgltf_image *img, int *seen) {
+    int i = (int)(img - d->images);
+    RemasterImage *grown;
+
+    if (seen[i] != -2) {
+        return seen[i];
+    }
+    seen[i] = -1;
+    grown = realloc(m->images, sizeof(*grown) * (size_t)(m->nimages + 1));
+    if (grown == NULL) {
+        return -1;
+    }
+    m->images = grown;
+    if (read_image(img, &m->images[m->nimages])) {
+        seen[i] = m->nimages++;
+    }
+    return seen[i];
+}
+
+static void add_primitive(RemasterMesh *m, const cgltf_data *d, const cgltf_node *node, const cgltf_primitive *prim, int *seen) {
+    const cgltf_accessor *pos = NULL, *nrm = NULL, *uv = NULL, *col = NULL;
+    float world[16], factor[4] = { 1, 1, 1, 1 };
+    int base = m->nvert, first = m->ntri, image = -1, n, nidx, v, k;
+    size_t a;
+
+    if (prim->type != cgltf_primitive_type_triangles) {
+        return;
+    }
+    for (a = 0; a < prim->attributes_count; a++) {
+        const cgltf_attribute *at = &prim->attributes[a];
+
+        if (at->type == cgltf_attribute_type_position) {
+            pos = at->data;
+        } else if (at->type == cgltf_attribute_type_normal) {
+            nrm = at->data;
+        } else if (at->type == cgltf_attribute_type_texcoord && at->index == 0) {
+            uv = at->data;
+        } else if (at->type == cgltf_attribute_type_color && at->index == 0) {
+            col = at->data;
+        }
+    }
+    if (pos == NULL) {
+        return;
+    }
+    n = (int)pos->count;
+    nidx = prim->indices != NULL ? (int)prim->indices->count : n;
+    if (m->ntri + nidx / 3 > REMASTER_MAX_TRIS || !reserve(m, m->nvert + n, m->ntri + nidx / 3)) {
+        return;
+    }
+    if (prim->material != NULL) {
+        const cgltf_material *mat = prim->material;
+
+        if (mat->has_pbr_metallic_roughness) {
+            memcpy(factor, mat->pbr_metallic_roughness.base_color_factor, sizeof(factor));
+            if (mat->pbr_metallic_roughness.base_color_texture.texture != NULL &&
+                mat->pbr_metallic_roughness.base_color_texture.texture->image != NULL) {
+                image = image_of(m, d, mat->pbr_metallic_roughness.base_color_texture.texture->image, seen);
+            }
+        }
+    }
+    /* a skinned mesh is in its skin's space: only a plain one goes where its node puts it */
+    if (node->skin == NULL) {
+        cgltf_node_transform_world(node, world);
+    } else {
+        memset(world, 0, sizeof(world));
+        world[0] = world[5] = world[10] = world[15] = 1;
+    }
+    for (v = 0; v < n; v++) {
+        float p[3], q[4] = { 1, 1, 1, 1 }, t[2] = { 0, 0 };
+
+        cgltf_accessor_read_float(pos, (cgltf_size)v, p, 3);
+        for (k = 0; k < 3; k++) {
+            m->pos[(base + v) * 3 + k] = world[k] * p[0] + world[4 + k] * p[1] + world[8 + k] * p[2] + world[12 + k];
+        }
+        if (nrm != NULL) {
+            float r[3], l;
+
+            cgltf_accessor_read_float(nrm, (cgltf_size)v, r, 3);
+            for (k = 0; k < 3; k++) {
+                m->normal[(base + v) * 3 + k] = world[k] * r[0] + world[4 + k] * r[1] + world[8 + k] * r[2];
+            }
+            l = sqrtf(m->normal[(base + v) * 3] * m->normal[(base + v) * 3] + m->normal[(base + v) * 3 + 1] * m->normal[(base + v) * 3 + 1] +
+                      m->normal[(base + v) * 3 + 2] * m->normal[(base + v) * 3 + 2]);
+            for (k = 0; k < 3 && l > 0; k++) {
+                m->normal[(base + v) * 3 + k] /= l;
+            }
+        }
+        if (uv != NULL) {
+            cgltf_accessor_read_float(uv, (cgltf_size)v, t, 2);
+        }
+        m->uv[(base + v) * 2] = t[0];
+        m->uv[(base + v) * 2 + 1] = t[1];
+        if (col != NULL) {
+            cgltf_accessor_read_float(col, (cgltf_size)v, q, cgltf_num_components(col->type));
+        }
+        for (k = 0; k < 4; k++) {
+            float c = q[k] * factor[k];
+
+            q[k] = c < 0 ? 0 : c > 1 ? 1 : c;
+        }
+        m->rgba[base + v] = (uint32_t)(q[0] * 255) | (uint32_t)(q[1] * 255) << 8 | (uint32_t)(q[2] * 255) << 16 | 0xFF000000u;
+    }
+    m->nvert += n;
+    for (v = 0; v + 2 < nidx; v += 3) {
+        for (k = 0; k < 3; k++) {
+            size_t i = prim->indices != NULL ? cgltf_accessor_read_index(prim->indices, (cgltf_size)(v + k)) : (size_t)(v + k);
+
+            m->tri[m->ntri * 3 + k] = (uint32_t)(base + (int)(i < (size_t)n ? i : 0));
+        }
+        m->ntri++;
+    }
+    if (nrm == NULL) {
+        face_normals(m, base);
+    }
+    add_part(m, first, m->ntri - first, image);
+}
+
+static int read_glb(RemasterMesh *m, const void *glb, size_t size) {
+    cgltf_options opts;
+    cgltf_data *d = NULL;
+    int *seen;
+    size_t i, p;
+
+    memset(m, 0, sizeof(*m));
+    memset(&opts, 0, sizeof(opts));
+    if (cgltf_parse(&opts, glb, size, &d) != cgltf_result_success || cgltf_load_buffers(&opts, d, NULL) != cgltf_result_success) {
+        cgltf_free(d);
+        return 0;
+    }
+    seen = malloc(sizeof(int) * (d->images_count + 1));
+    if (seen == NULL) {
+        cgltf_free(d);
+        return 0;
+    }
+    for (i = 0; i < d->images_count; i++) {
+        seen[i] = -2;
+    }
+    for (i = 0; i < d->nodes_count; i++) {
+        if (d->nodes[i].mesh != NULL) {
+            for (p = 0; p < d->nodes[i].mesh->primitives_count; p++) {
+                add_primitive(m, d, &d->nodes[i], &d->nodes[i].mesh->primitives[p], seen);
+            }
+        }
+    }
+    free(seen);
+    cgltf_free(d);
+    bounds(m);
+    return m->ntri > 0 && m->max[1] > m->min[1];
+}
+
+static void *load_from(const char *dir, const char *name, size_t *size) {
+    char path[1024];
+
+    if (dir == NULL) {
+        return NULL;
+    }
+    SDL_snprintf(path, sizeof(path), "%sremaster/%s.glb", dir, name);
+    return SDL_LoadFile(path, size);
+}
+
+const RemasterMesh *remaster_hero_mesh(int hero) {
+    int i = hero - 1;
+
+    if (i < 0 || i >= MAX_HEROES) {
+        return NULL;
+    }
+    if (!Tried[i]) {
+        size_t size = 0;
+        void *glb;
+
+        Tried[i] = 1;
+        glb = load_from(SDL_GetBasePath(), HeroFiles[i], &size);
+        if (glb == NULL) {
+            glb = load_from(folders_user(), HeroFiles[i], &size);
+        }
+        if (glb != NULL && read_glb(&Meshes[i], glb, size)) {
+            Source[i] = "file";
+        } else {
+            if (glb != NULL) {
+                SDL_Log("remaster: remaster/%s.glb isn't a glTF with triangles: a stand-in instead", HeroFiles[i]);
+            }
+            make_standin(&Meshes[i], i);
+            Source[i] = Meshes[i].ntri > 0 ? "stand-in" : "none";
+        }
+        SDL_free(glb);
+        SDL_Log("remaster: %s is a %s (%d triangles, %d pictures)", HeroFiles[i], Source[i], Meshes[i].ntri, Meshes[i].nimages);
+    }
+    return Meshes[i].ntri > 0 ? &Meshes[i] : NULL;
+}
+
+const char *remaster_hero_source(int hero) {
+    return hero >= 1 && hero <= MAX_HEROES && Source[hero - 1] != NULL ? Source[hero - 1] : "none";
+}

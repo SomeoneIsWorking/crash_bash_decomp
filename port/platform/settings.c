@@ -50,6 +50,7 @@ void settings_defaults(void) {
 #endif
     Current.upscale = 1;
     Current.icons = 0;
+    Current.remaster = 0;
     Current.extra_heroes = 0;
     /* as the game starts with */
     Current.online_music = 70;
@@ -157,6 +158,8 @@ void settings_load(void) {
             Current.upscale = a;
         } else if (sscanf(line, "icons=%d", &a) == 1) {
             Current.icons = a != 0;
+        } else if (sscanf(line, "remaster=%d", &a) == 1) {
+            Current.remaster = a != 0;
         } else if (sscanf(line, "buttons_apart=%d", &a) == 1) {
             Current.buttons_apart = a != 0;
         } else if (sscanf(line, "button_prompts=%15s", word) == 1 && prompts_from_id(word) >= 0) {
@@ -273,7 +276,9 @@ static void save_settings(void) {
     fprintf(f, "; Textures filtered, rather than the original's square texels\nsmooth=%d\n", Current.smooth);
     fprintf(f, "; A wide screen shows more of each level at the sides\nwidescreen=%d\n", Current.widescreen);
     fprintf(f, "; Textures made bigger with clean edges: 1 is off, or 2 or 4 times\nupscale=%d\n", Current.upscale);
-    fprintf(f, "; The heroes' and bosses' icons made crisp\nicons=%d\n\n", Current.icons);
+    fprintf(f, "; The heroes' and bosses' icons made crisp\nicons=%d\n", Current.icons);
+    fprintf(f, "; The remaster layer (a proof of concept): new models in the heroes' place. F3 swaps it in a game\nremaster=%d\n\n",
+            Current.remaster);
     fprintf(f, "; Android: the touch buttons in a part of the screen of their own, not over the picture\nbuttons_apart=%d\n",
             Current.buttons_apart);
     fprintf(f, "; The buttons the game's text shows: auto (what player 1 last pressed with), original, xbox, playstation, nintendo, "
