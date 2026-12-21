@@ -82,6 +82,10 @@ void gfx_mark_owner(uint64_t owner);
 void gfx_counts(int *most_tris, int *max_tris, unsigned *atlas_resets);
 /* A triangle wholly off one side of the picture, with room to spare: one a model of many thousands of faces needn't draw */
 int gfx_off_screen(const GfxVert v[3]);
+/* The edges it tests by: left, right, top, bottom */
+void gfx_screen_edges(float edge[4]);
+/* The time now, in thousandths of a second, for timing a part of a frame (CRASHBASH_GFX_TIME) */
+double gfx_now_ms(void);
 /* what the next triangles are, for the launcher's examples to look at (gfx_psx_model, gfx_psx_icon): player 1 to 4's hero
    (GFX_SHOWS_HERO + 0 to 3), or a hero's or boss's picture. Returns what it was */
 enum { GFX_SHOWS_NOTHING, GFX_SHOWS_HERO, GFX_SHOWS_PORTRAIT = GFX_SHOWS_HERO + 4 };

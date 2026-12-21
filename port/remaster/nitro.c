@@ -704,6 +704,7 @@ typedef struct {
     int flip;            /* the points' fourth value is the other way up */
     int solid;           /* its pictures' alpha isn't how much of them shows: it neither clips by it nor blends, and the alpha is a
                             height for its shader */
+    const char *surface; /* its "Composite3" picture, or NULL: how glossy (green) and how much a metal (blue) it is at each texel */
 } Material;
 
 /* The file's material called name, read: 0 if it hasn't one. Its pictures are igGraphicsTexture objects, in the file in the order its
@@ -726,6 +727,10 @@ static int material_read(const Igz *g, const char *name, Material *mat) {
             for (f = x; f + 8 <= end; f += 8) {
                 const char *file = NULL;
 
+                if (in_sorted(g->rhnd, g->nrhnd, f) && handle_name(g, s1_32(g, f), &file) != NULL && mat->surface == NULL &&
+                    SDL_strncmp(file, "Composite3", 10) == 0) {
+                    mat->surface = file;
+                }
                 if (in_sorted(g->rhnd, g->nrhnd, f) && handle_name(g, s1_32(g, f), &file) != NULL &&
                     SDL_strncmp(file, "ColorMap,", 9) == 0 && SDL_strstr(file, "FiberMap") == NULL && mat->nmaps < 2 &&
                     (mat->nmaps == 0 || strcmp(mat->maps[0], file) != 0)) {
@@ -1287,7 +1292,9 @@ static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, 
 static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *m, const char *what) {
     uint64_t n = s1_64(g, md + 112), list_at = s1_64(g, md + 128) & 0x7FFFFFF, c;
     char *seen_names[64], open_name[512] = "";
-    int seen_index[64], nseen = 0, have_mg = 0, i;
+    int seen_index[64], nseen = 0, have_mg = 0, i, from, sw = 0, sh = 0, surface_n = 0;
+    char surface_name[512] = "";
+    uint32_t *surface = NULL;
     uint8_t *matfile = NULL;
     Igz mg;
 
@@ -1335,8 +1342,59 @@ static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *
         if (is.nmaps > 1) {
             image2 = add_picture(m, mats, also, is.maps[1], is.solid, 0, seen_names, seen_index, &nseen);
         }
+        from = m->nvert;
         if (!read_call(g, call, m, image, image2, is.flip, is.sways)) {
             remaster_note("remaster: %s's draw call %d isn't as expected: left out", what, (int)c);
+        }
+        /* what its surface is like, at each of its points: its material's other picture there */
+        if (is.surface != NULL && m->nvert > from) {
+            if (strcmp(surface_name, is.surface) != 0) {
+                char file[1024];
+                const PakFile *f;
+                uint8_t *b;
+
+                free(surface);
+                SDL_strlcpy(surface_name, is.surface, sizeof(surface_name));
+                SDL_snprintf(file, sizeof(file), "%s.igz", is.surface);
+                f = pak_find(mats, file);
+                b = f != NULL ? pak_read(mats, f) : NULL;
+                if (b == NULL && also != NULL && (f = pak_find(also, file)) != NULL) {
+                    b = pak_read(also, f);
+                }
+                surface = b != NULL ? read_picture(b, f->size, &sw, &sh) : NULL;
+                free(b);
+            }
+            if (surface != NULL) {
+                uint32_t *all = realloc(m->surface, sizeof(uint32_t) * (size_t)m->nvert);
+                int v;
+
+                if (all != NULL) {
+                    if (surface_n < from) {
+                        memset(all + surface_n, 0, sizeof(uint32_t) * (size_t)(from - surface_n));
+                    }
+                    for (v = from; v < m->nvert; v++) {
+                        float u = m->uv[v * 2] - SDL_floorf(m->uv[v * 2]), w = m->uv[v * 2 + 1] - SDL_floorf(m->uv[v * 2 + 1]);
+                        int x = (int)(u * (float)sw), y = (int)(w * (float)sh);
+
+                        all[v] = surface[(y < sh ? y : sh - 1) * sw + (x < sw ? x : sw - 1)] | 0xFF000000u;
+                    }
+                    m->surface = all;
+                    surface_n = m->nvert;
+                }
+            }
+        }
+    }
+    free(surface);
+    /* and none past the last that had one */
+    if (m->surface != NULL && surface_n < m->nvert) {
+        uint32_t *all = realloc(m->surface, sizeof(uint32_t) * (size_t)m->nvert);
+
+        if (all != NULL) {
+            memset(all + surface_n, 0, sizeof(uint32_t) * (size_t)(m->nvert - surface_n));
+            m->surface = all;
+        } else {
+            free(m->surface);
+            m->surface = NULL;
         }
     }
     if (have_mg == 1) {

@@ -32,6 +32,9 @@ typedef struct ViewPoint {
 
 /* The points are all three shorts, whatever they're called where they come from. */
 void project_point(const void *point, ViewPoint *out);
+/* The same, without the PS1's rounded screen position (sx, sy), which is most of the work: for the remaster's models, of a
+   hundred thousand points a frame, which are drawn by the exact one. */
+void project_point_plain(const void *point, ViewPoint *out);
 /* Just the screen position, as the two shorts it's stored in. */
 void project_xy(const void *point, void *xy);
 void project_xyz(const void *point, void *xy, void *depth);

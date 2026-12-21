@@ -1581,6 +1581,7 @@ static void sort_tris(void) {
 
 /* Depth for the triangles that test it, from 1 to the projection's furthest. */
 #define DEPTH_NEAR 1.0f
+#define DEPTH_NEAR_REMASTER 128.0f
 #define DEPTH_FAR 65536.0f
 /* What's behind everything is far away, and a depth buffer's floats are at their coarsest there: with the near of 1, hundreds of units apart at a level's far wall. So its layer starts further out. */
 #define DEPTH_NEAR_BEHIND 512.0f
@@ -1633,7 +1634,10 @@ static void put_vert(GpuVert *o, const GfxVert *v, const GfxPos *from, float ste
     o->x = ((x + ViewExtra) / (ScreenW + ViewExtra * 2) * 2.0f - 1.0f) * w;
     o->y = (1.0f - y / ScreenH * 2.0f) * w;
     /* linear in w, so it interpolates across the triangle like 1/w's depth does */
-    closest = depth == GFX_DEPTH_LAYERS ? DEPTH_NEAR_BEHIND : DEPTH_NEAR;
+    /* with the remaster's models, the depths start further out: from 1, two of its faces at an arena's back wall (8,000 away)
+       had to be 140 apart to be told apart, and a decal on a wall flickered through it. From 128 it's about 1. (Nothing of
+       an arena is nearer than that; what is draws as if in front.) */
+    closest = depth == GFX_DEPTH_LAYERS ? DEPTH_NEAR_BEHIND : ShownRelight ? DEPTH_NEAR_REMASTER : DEPTH_NEAR;
     o->z = depth ? ((depth - 1) * w + (w - closest) * DEPTH_FAR / (DEPTH_FAR - closest)) / GFX_DEPTH_LAYERS : 0.5f * w;
     o->w = w;
     if (tex != NULL) {
@@ -1769,6 +1773,200 @@ static int ready_psx(void) {
     return PsxTarget != NULL && PsxDepth != NULL;
 }
 
+/* A frame of very many triangles (the remaster's models) is made into a picture's vertices by several threads at once, each a
+   part of the order: at 140,000 triangles one thread took 5 ms a picture, and there are four pictures to a frame at 120 a second.
+   Each part's vertices and runs are its own, then put together in order (put_tris). */
+typedef struct {
+    int from, to; /* of Order */
+    GpuVert *verts;
+    int room;
+    Run *runs;
+    int nruns, runs_room;
+    Uint32 used, base;
+    int failed;
+} Part;
+
+#define PARTS_FROM 20000 /* triangles in a frame */
+#define PART_THREADS 3   /* besides the one that asks */
+static Part Parts[PART_THREADS + 1];
+static struct {
+    GpuVert *gv;
+    float step;
+    int smooth, copying;
+} PartJob;
+static SDL_Semaphore *PartGo[PART_THREADS], *PartDone;
+static int PartsUp;
+
+static void part_build(Part *p) {
+    int n = p->to - p->from, i;
+
+    p->used = 0;
+    p->nruns = 0;
+    p->failed = 0;
+    if (p->room < n * 6) {
+        GpuVert *v = realloc(p->verts, sizeof(GpuVert) * (size_t)n * 6);
+
+        if (v == NULL) {
+            p->failed = 1;
+            return;
+        }
+        p->verts = v;
+        p->room = n * 6;
+    }
+    if (p->runs_room < n * 2) {
+        Run *r = realloc(p->runs, sizeof(Run) * (size_t)n * 2);
+
+        if (r == NULL) {
+            p->failed = 1;
+            return;
+        }
+        p->runs = r;
+        p->runs_room = n * 2;
+    }
+    for (i = p->from; i < p->to; i++) {
+        const Tri *t = &Shown[Order[i]];
+        const GfxTex *tex = t->tex;
+        int textured = tex != NULL;
+        int passes = (t->blend != GFX_OPAQUE && textured) ? 2 : 1;
+        int k;
+
+        if (!tri_shows(t, PartJob.step)) {
+            continue;
+        }
+        for (k = 0; k < passes; k++) {
+            int b = (passes == 2 && k == 0) ? -2 : t->blend;
+            int depth = b == GFX_OPAQUE ? t->depth : 0;
+            Run *r = p->nruns ? &p->runs[p->nruns - 1] : NULL;
+            GpuVert *o = &p->verts[p->used];
+
+            if (depth) {
+                b = BLEND_DEPTH;
+            }
+            if (r == NULL || r->blend != b || r->textured != textured || r->clip != t->clip || r->sharp != (textured && tex->sharp)) {
+                r = &p->runs[p->nruns++];
+                r->first = (int)p->used;
+                r->count = 0;
+                r->blend = (short)b;
+                r->textured = (short)textured;
+                r->sharp = (short)(textured && tex->sharp);
+                r->clip = t->clip;
+            }
+            put_vert(&o[0], &t->v[0], t->moving ? &t->from[0] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit);
+            put_vert(&o[1], &t->v[1], t->moving ? &t->from[1] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit);
+            put_vert(&o[2], &t->v[2], t->moving ? &t->from[2] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit);
+            p->used += 3;
+            r->count += 3;
+        }
+    }
+}
+
+static void part_work(Part *p) {
+    if (!PartJob.copying) {
+        part_build(p);
+    } else if (p->used > 0) {
+        memcpy(&PartJob.gv[p->base], p->verts, sizeof(GpuVert) * (size_t)p->used);
+    }
+}
+
+static int SDLCALL part_thread(void *ud) {
+    int n = (int)(intptr_t)ud;
+
+    for (;;) {
+        SDL_WaitSemaphore(PartGo[n]);
+        part_work(&Parts[n + 1]);
+        SDL_SignalSemaphore(PartDone);
+    }
+    return 0;
+}
+
+/* The threads, made the first time: 0 if they can't be (the picture's then made as it always was) */
+static int parts_ready(void) {
+    int i;
+
+    if (PartsUp != 0) {
+        return PartsUp > 0;
+    }
+    PartsUp = -1;
+    PartDone = SDL_CreateSemaphore(0);
+    if (PartDone == NULL) {
+        return 0;
+    }
+    for (i = 0; i < PART_THREADS; i++) {
+        SDL_Thread *t;
+
+        PartGo[i] = SDL_CreateSemaphore(0);
+        t = PartGo[i] != NULL ? SDL_CreateThread(part_thread, "picture vertices", (void *)(intptr_t)i) : NULL;
+        if (t == NULL) {
+            return 0; /* (the ones made wait for ever, which costs nothing) */
+        }
+        SDL_DetachThread(t);
+    }
+    PartsUp = 1;
+    return 1;
+}
+
+static void parts_run(void) {
+    int i;
+
+    for (i = 0; i < PART_THREADS; i++) {
+        SDL_SignalSemaphore(PartGo[i]);
+    }
+    part_work(&Parts[0]);
+    for (i = 0; i < PART_THREADS; i++) {
+        SDL_WaitSemaphore(PartDone);
+    }
+}
+
+/* The whole shown frame so: 1, with the vertices and runs added, or 0 if it couldn't be (nothing's added) */
+static int put_tris_parts(GpuVert *gv, Uint32 *at, Run *runs, int *num_runs, float step, int smooth) {
+    Uint32 used = *at;
+    int n = *num_runs, i, k;
+
+    PartJob.gv = gv;
+    PartJob.step = step;
+    PartJob.smooth = smooth;
+    PartJob.copying = 0;
+    for (i = 0; i <= PART_THREADS; i++) {
+        Parts[i].from = (int)((Sint64)NumShown * i / (PART_THREADS + 1));
+        Parts[i].to = (int)((Sint64)NumShown * (i + 1) / (PART_THREADS + 1));
+    }
+    parts_run();
+    for (i = 0; i <= PART_THREADS; i++) {
+        if (Parts[i].failed) {
+            return 0;
+        }
+    }
+    for (i = 0; i <= PART_THREADS; i++) {
+        Part *p = &Parts[i];
+
+        p->base = used;
+        for (k = 0; k < p->nruns; k++) {
+            const Run *from = &p->runs[k];
+            Run *r = n ? &runs[n - 1] : NULL;
+
+            /* (no more than the buffers hold: what's past them is left out, as it always was) */
+            if (used + (Uint32)from->count > (Uint32)MAX_TRIS * 3 || n >= MAX_TRIS) {
+                p->used = (Uint32)from->first;
+                i = PART_THREADS;
+                break;
+            }
+            if (r != NULL && r->blend == from->blend && r->textured == from->textured && r->clip == from->clip && r->sharp == from->sharp) {
+                r->count += from->count;
+            } else {
+                r = &runs[n++];
+                *r = *from;
+                r->first = (int)used;
+            }
+            used += (Uint32)from->count;
+        }
+    }
+    PartJob.copying = 1;
+    parts_run();
+    *at = used;
+    *num_runs = n;
+    return 1;
+}
+
 /* The shown frame's triangles as runs, from vertex used on, at a step between the last frame and this one; like, for the launcher's
    examples' picture (GFX_PSX_*), or GFX_PSX_NONE */
 static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step, int like) {
@@ -1777,7 +1975,9 @@ static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step,
     int smooth = Smooth && like != GFX_PSX_TEXELS;
     float heroes[4][4], pictures[PSX_PICTURES][4];
     int heroFaces[4] = { 0, 0, 0, 0 }, numPictures = 0;
-
+    if (like == GFX_PSX_NONE && NumShown >= PARTS_FROM && parts_ready() && put_tris_parts(gv, at, runs, &numRuns, step, smooth)) {
+        return numRuns;
+    }
     for (i = 0; i < NumShown; i++) {
         const Tri *t = &Shown[Order[i]];
         const GfxTex *tex = t->tex;
@@ -2447,6 +2647,13 @@ static uint32_t find_hash(uint64_t object, int face) {
 /* A triangle wholly off one side of the picture, by a sixth of it and more: not worth a frame's room. (Nearer than that it's
    kept, to be known by the time it comes on, for the steps between frames.) Not one with a corner behind the eye, whose place
    means nothing. */
+void gfx_screen_edges(float edge[4]) {
+    edge[0] = -(ScreenW / 6.0f + ViewExtra);
+    edge[1] = ScreenW + ScreenW / 6.0f + ViewExtra;
+    edge[2] = -ScreenH / 6.0f;
+    edge[3] = ScreenH + ScreenH / 6.0f;
+}
+
 int gfx_off_screen(const GfxVert v[3]) {
     float mx = ScreenW / 6.0f + ViewExtra, my = ScreenH / 6.0f;
 
@@ -2571,6 +2778,10 @@ static void time_add(int what, Uint64 from) {
     }
 }
 
+double gfx_now_ms(void) {
+    return (double)SDL_GetPerformanceCounter() * 1000 / (double)SDL_GetPerformanceFrequency();
+}
+
 static void find_movement(void) {
     static FindSlot slots[FIND_SLOTS];
     static int gen;
@@ -2658,7 +2869,10 @@ static void find_movement(void) {
             t->from[j].y = old->v[j].y;
             t->from[j].w = old->v[j].w;
             /* the far vertices of a huge model that's turning move this fast too, and stay off the screen */
-            if ((SDL_fabsf(t->from[j].x - t->v[j].x) > limit_x || SDL_fabsf(t->from[j].y - t->v[j].y) > limit_y)
+            float dx = t->from[j].x - t->v[j].x, dy = t->from[j].y - t->v[j].y;
+
+            /* (no call for the size of each: there are 400,000 of these a frame with the remaster's models) */
+            if ((dx > limit_x || dx < -limit_x || dy > limit_y || dy < -limit_y)
                 && (on_screen(t->from[j].x, t->from[j].y) || on_screen(t->v[j].x, t->v[j].y))) {
                 t->moving = 0;
             }

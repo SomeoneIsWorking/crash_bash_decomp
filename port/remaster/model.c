@@ -338,6 +338,7 @@ void remaster_mesh_free(RemasterMesh *m) {
     free(m->normal);
     free(m->uv);
     free(m->rgba);
+    free(m->surface);
     free(m->tri);
     free(m->parts);
     memset(m, 0, sizeof(*m));
@@ -669,9 +670,23 @@ static const char *const BuiltIn[] = {
     "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=6 box=-5200,5200,907,917,2497,3402",
     "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
     "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=-3 box=-5200,5200,207,217,-4629,-3229",
-    /* the temple */
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_Ziggurat01.igz "
-    "shade=0.8 turn=90 box=-1300,1300,0,2550,1450,3390",
+    /* the great stone head at the back, its mouth the way in (a wall in the dark inside it), and a mossy stack each side of it */
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash2/Temple/Ruin_BigHead_02.igz shade=0.85 turn=90 whole box=-1250,1250,60,3000,1400,3600",
+    "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_wall_Blue.igz "
+    "shade=0.1 turn=90 box=-900,900,60,1900,2650,2800",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 turn=90 shade=0.7 box=-1300,1300,55,65,1340,3400",
+    "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.8 whole box=-2500,-1300,700,1900,1750,2950",
+    "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.8 whole turn=180 box=1300,2500,700,1900,1750,2950",
+    /* painted idols at the back corners, and torches round the floor */
+    "36 20481 t111_crash_cove.pak models/Levels/Crash1/L107_HogWild/L107_VillageIdol01.igz whole turn=60 box=-3250,-2650,800,2400,1250,1850",
+    "36 20481 t111_crash_cove.pak models/Levels/Crash1/L107_HogWild/L107_VillageIdol01.igz whole turn=120 box=2700,3300,800,2400,1250,1850",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=-2760,-2440,230,1000,-2660,-2340",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=2490,2810,230,1000,-2660,-2340",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=-2760,-2440,230,1000,-860,-540",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=2490,2810,230,1000,-860,-540",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=-2760,-2440,230,1000,840,1160",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=2490,2810,230,1000,840,1160",
     /* the wall behind, each side of it */
     "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_Temple_Wall_Blue.igz "
     "shade=0.7 turn=90 box=-3900,-1300,850,2420,2700,3050",
@@ -708,6 +723,64 @@ static const char *const BuiltIn[] = {
     "shade=0.75 turn=180 box=-6200,-4900,800,2890,-3000,3300",
     "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
     "shade=0.75 box=4900,6200,800,2890,-3000,3300",
+    /* grass and flowers on the banks, as the other game has them: blades of their own, not a flat picture */
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-28 turn=15 box=-2743,-2057,142,472,-4132,-3446",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz "
+    "whole leaves roll=-24 turn=270 box=-3668,-3055,905,1235,-3840,-3227",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz "
+    "whole leaves roll=-24 turn=30 box=-3641,-3112,912,1242,-3462,-2933",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
+    "whole leaves roll=-28 turn=30 box=-2500,-2080,83,463,-2938,-2518",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-28 turn=105 box=-2607,-2056,105,435,-2622,-2071",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz "
+    "whole leaves roll=-24 turn=270 box=-3690,-3023,903,1233,-2312,-1645",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz "
+    "whole leaves roll=-28 turn=60 box=-2686,-2024,118,448,-2048,-1386",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole leaves roll=-28 turn=45 box=-2629,-2209,152,532,-1622,-1202",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-24 turn=270 box=-3646,-3100,910,1240,-1248,-702",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=-28 turn=255 box=-2669,-2125,140,470,-906,-362",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=-24 turn=90 box=-3696,-3018,903,1233,-584,93",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
+    "whole leaves roll=-24 turn=150 box=-3614,-3194,924,1304,-187,232",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-24 turn=105 box=-3494,-2898,831,1161,54,650",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=-9 turn=270 box=-3901,-3361,974,1304,536,1076",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz "
+    "whole leaves roll=-24 turn=210 box=-3546,-2840,830,1160,625,1331",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
+    "whole leaves roll=-28 turn=240 box=-2485,-2065,75,455,1105,1525",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-9 turn=225 box=-4222,-3664,1023,1353,1422,1980",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=9 turn=255 box=3301,4016,970,1300,-4094,-3379",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=9 turn=330 box=3686,4293,1022,1352,-3595,-2988",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz "
+    "whole leaves roll=24 turn=210 box=2912,3636,844,1174,-3353,-2629",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
+    "whole leaves roll=28 turn=225 box=2134,2554,85,465,-2923,-2503",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=28 turn=330 box=1963,2670,71,401,-2437,-1730",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=24 turn=330 box=3161,3753,925,1255,-2142,-1550",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=9 turn=210 box=3431,3956,976,1306,-1693,-1168",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole leaves roll=24 turn=225 box=3204,3624,906,1286,-1265,-845",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=9 turn=345 box=3709,4262,1022,1352,-1060,-507",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=24 turn=75 box=2993,3533,839,1169,-594,-54",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=24 turn=60 box=3062,3808,915,1245,-232,513",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
+    "whole leaves roll=9 turn=120 box=3810,4230,1027,1407,460,880",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=24 turn=60 box=2808,3387,765,1095,723,1302",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=28 turn=105 box=2085,2773,130,460,814,1502",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=9 turn=120 box=3742,4308,1028,1358,1234,1800",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves tilt=24 turn=270 box=-3819,-3143,762,1092,1833,2509",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=315 box=-3364,-2728,88,418,1113,1749",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves tilt=24 turn=45 box=-2734,-2114,851,1181,2061,2681",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
+    "whole leaves tilt=28 turn=30 box=-2347,-1927,136,516,1311,1731",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves tilt=28 turn=285 box=-1809,-1202,88,418,1127,1734",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves tilt=28 turn=45 box=1193,1850,136,466,1192,1849",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=90 box=1947,2690,88,418,1059,1802",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves tilt=24 turn=165 box=2260,2934,762,1092,1834,2508",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
+    "whole leaves tilt=24 turn=225 box=2749,3169,851,1231,2161,2581",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves tilt=28 turn=150 box=3027,3738,88,418,1075,1786",
     /* the jungle behind (the backdrop: its own space is the arena's less 104 across, 1516 up and 5040 away) */
     "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=-7104,-4704,-816,1344,-2340,300",
     "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=-5104,-2704,-816,1344,-2340,300",
@@ -981,6 +1054,8 @@ static void add_prop(const char *line) {
         }
         if (strcmp(word, "whole") == 0) {
             p->fit.whole = 1;
+        } else if (strcmp(word, "leaves") == 0) {
+            p->fit.leaves = 1;
         } else if (strcmp(word, "spin") == 0) {
             p->fit.spin = last - first + 1;
         } else if (strncmp(word, "size=", 5) == 0) {

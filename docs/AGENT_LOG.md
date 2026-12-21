@@ -691,6 +691,16 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-21 (late): the user's word on the Jungle Bash slice: flickering at the back, the temple didn't fit, the scene flat and
+  not Crash Bash, materials not working (Tiny's spikes), grass in the other game isn't flat; and it lagged again. Done: gloss and
+  metal read from each material's Composite3 picture and lit per point; warm and cool light; depths from 128 with the remaster
+  on (the flicker's cause: no precision at an arena's back); a great stone head for the temple, torches, idols, 42 grass and
+  flower pieces on the banks (`leaves`); and the speed work in REMASTER.md (Speed): placed pieces baked, early culling, no libm
+  calls in the loops, pictures built on four threads. 155,000 triangles at most, and a 3000-frame run at 120 with vsync keeps the
+  game's speed. Gotchas: `port/remaster` is built `-fno-builtin`, so `floorf`, `lrintf`, `powf` and friends are real calls: keep
+  them out of per-point loops. `CRASHBASH_GFX_TIME=1` prints where a frame's time goes. Not done, and what a "modern" look still
+  needs: light per pixel with the normal maps, shadows cast by the pieces, bloom; the steps between frames in the vertex shader
+  (the next speed step); the heroes' animation.
 - 2026-12-21 (night): the remaster lagged badly with the arena in (the user's report): 190,000 triangles a frame cost the
   renderer 14 ms matching them to the last frame's and 7 ms building each picture, four a frame at 120. Now the layer's
   triangles off the picture or turned away aren't drawn (105,000 left), the remaster's are matched by walking each model in

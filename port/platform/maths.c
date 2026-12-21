@@ -150,6 +150,24 @@ void project_point(const void *point, ViewPoint *out) {
     out->w = d;
 }
 
+void project_point_plain(const void *point, ViewPoint *out) {
+    const SVECTOR *v = point;
+    int32_t mac[3], ir[3], z;
+    float d;
+
+    rotate(Trans, v->vx, v->vy, v->vz, 1, mac, ir);
+    z = mac[2];
+    out->sz = z < 0 ? 0 : z > 0xFFFF ? 0xFFFF : z;
+    out->sx = out->sy = 0;
+    out->view[0] = ir[0];
+    out->view[1] = ir[1];
+    out->view[2] = ir[2];
+    d = z < 1 ? 1.0f : (float)z;
+    out->x = (float)CentreX / 65536.0f + (float)Distance * (float)ir[0] / d;
+    out->y = (float)CentreY / 65536.0f + (float)Distance * (float)ir[1] / d;
+    out->w = d;
+}
+
 void point_store_xy(const ViewPoint *p, void *xy) {
     *(uint32_t *)xy = (uint16_t)p->sx | ((uint32_t)(uint16_t)p->sy << 16);
 }

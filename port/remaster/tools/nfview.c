@@ -339,6 +339,19 @@ static void describe(const RemasterMesh *m) {
                p, part->count, part->image, sum[0] / (part->count * 3.0), sum[1] / (part->count * 3.0), sum[2] / (part->count * 3.0),
                sum[3] / (part->count * 3.0), lo, hi, low * 100 / (part->count * 3), up[1] > 0 ? up[0] / up[1] : -1,
                side[1] > 0 ? side[0] / side[1] : -1);
+        if (m->surface != NULL) {
+            double q[3] = { 0 };
+            int metal = 0;
+
+            for (t = part->first * 3; t < (part->first + part->count) * 3; t++) {
+                for (c = 0; c < 3; c++) {
+                    q[c] += (double)(m->surface[m->tri[t]] >> (8 * c) & 0xFF);
+                }
+                metal += (m->surface[m->tri[t]] >> 16 & 0xFF) >= 128;
+            }
+            printf("      its surface: %.0f, glossy %.0f, metal %.0f (%d%% of its points a metal)\n", q[0] / (part->count * 3.0),
+                   q[1] / (part->count * 3.0), q[2] / (part->count * 3.0), metal * 100 / (part->count * 3));
+        }
     }
 }
 
@@ -433,7 +446,8 @@ int main(int argc, char **argv) {
         RemasterMesh m;
         int x0 = i % cols * Cell, y0 = i / cols * Cell;
 
-        if (nitro_read_model(&m, Archives[i], Files[i], nitro)) {
+        /* "hero N": a hero's driver, as the game reads it (1 to 8) */
+        if (strcmp(Archives[i], "hero") == 0 ? nitro_read_hero(&m, atoi(Files[i]), nitro) : nitro_read_model(&m, Archives[i], Files[i], nitro)) {
             draw(&m, x0, y0, yaw * 3.14159265f / 180, pitch * 3.14159265f / 180);
             printf("%d: %s %s: %d triangles, %d pictures, %.2f wide, %.2f tall, %.2f deep\n", i, Archives[i], Files[i], m.ntri, m.nimages,
                    m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2]);

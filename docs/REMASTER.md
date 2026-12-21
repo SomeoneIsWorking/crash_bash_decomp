@@ -62,7 +62,8 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
 
   | Word | What it does |
   | --- | --- |
-  | `whole` | Its own shape kept: one size every way, the largest that fits the box (a plant, a fruit). A flat box, a picture that faces the eye, is fitted by its other two ways |
+  | `leaves` | Its faces show from both sides: grass blades, a flower |
+| `whole` | Its own shape kept: one size every way, the largest that fits the box (a plant, a fruit). A flat box, a picture that faces the eye, is fitted by its other two ways |
   | `spin` | The line's run of entities is a flat picture's frames of something turning once round: the model turns about its upright with them |
   | `size=N` | Times the size it's fitted to |
   | `shade=N` | Times as bright: another game's plant darkened to this arena |
@@ -92,6 +93,20 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   with its box). The snoop also logs the most triangles a frame has had and how often the atlas has filled: a frame holds 320,000
   with the layer built in (100,000 without, and on Android, where the new arena would lose faces), and Jungle Bash with four heroes
   is about 210,000; before the limit was raised, four heroes and the stone blocks were already past 100,000.
+  **Materials** (the user's report: Tiny's spikes didn't look metal): a Nitro-Fueled material's "Composite3" picture says how
+  glossy (green) and how much a metal (blue) the surface is; it's read at each point (`RemasterMesh.surface`), and a metal shows
+  a sky above, the jungle about and the ground below in its own colour, with the sun as a spot. The light is warm on the sun's
+  side and cool on the other, and an arena's standing pieces are darker towards their feet. Still per point, not per pixel, and
+  nothing casts a shadow: a real light (normal maps, shadows, bloom) is renderer work not started.
+  **Depth**: with the remaster on, depths start 128 out, not 1 (gfx.c, `DEPTH_NEAR_REMASTER`): from 1, two faces at an arena's back
+  had to be 140 apart to be told apart, and a wall's decals flickered through it (the user's report).
+  **Speed** (the user's report: it lagged badly at 120 pictures a second): an arena piece's points are placed once and lit again
+  only when the view turns (`Baked` in remaster.c); faces that can't be seen are left before anything is worked out for them, and
+  a point is lit when the first drawn face has it; no maths library call in those loops (the file is built with no built-ins,
+  and they were most of the time); each picture's vertices are made by four threads (`put_tris_parts`). Drawing the models went
+  from 24 ms a frame to 9 at 140,000 triangles, and a run keeps the game's speed at 120 with vsync. What's left is the
+  renderer's matching (6 ms a frame) and building (3.5 ms a picture, four a frame): moving the steps between frames into the
+  vertex shader would make that once a frame, and is the next thing if more is put in an arena.
   The layer's triangles that are off the picture, or (a solid part's) turned away from the eye, aren't given to the renderer:
   about 105,000 of the 190,000 are left. `CRASHBASH_GFX_TIME=1` logs what the renderer's own work takes (matching a frame's
   triangles to the last's for the steps between frames, sorting, building a picture): at 190,000 that was 14 ms a frame and
@@ -110,14 +125,17 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   - **Jungle Bash's plants**, in its arena (`DB_ArenaCrateJungleArena`, bank 36): 20482 (three red ones) and 20488 (one by the
     temple) are Inferno Island's red fern, darkened; 20485, the blue fern in the near corner, its blue bush; 20486 and 20484, at the
     sides, Skull Rock's ferns.
-  - **Jungle Bash's arena**, of placed pieces (the user's word: "place pieces for all"), 57 lines, its banks in steps (28, 48, 24 and 9 degrees) as the original's bowl is steep from the floor's edge and eases out (the user's word: the first, at 20 degrees, looked too flat). Its models are all in one
+  - **Jungle Bash's arena**, of placed pieces (the user's word: "place pieces for all"), 110 lines, its banks in steps (28, 48, 24 and 9 degrees) as the original's bowl is steep from the floor's edge and eases out (the user's word: the first, at 20 degrees, looked too flat). Its models are all in one
     space, x from -5075 to 5075, the floor at up 0 from z -3203 (near) to 1142, the eye at up 2431 and z -5553 looking 35 degrees
     down: 20481 the shell (banks, walls, the temple and its steps, every stone), 20492 the dirt floor, 20483 the backdrop behind
     each side (its own space is the arena's less 104 across, 1516 up and 5040 away), 20487 flat pictures of leaves overhead, 20491
     vines, 20490, 20493 and 20494 stones at the near edge, and 20489 and 20495 shafts of light, which stay the game's. As built:
     - the floor a square cut from Temple Turmoil's dirt (`crop=`), with strips of it leant up 46 degrees as the rim on three sides;
-    - four banks of Jungle Boogie's grass leant up from the rim (20 degrees at the sides, 8 at the back, 3 at the front);
-    - the temple Papu's Pyramid's ziggurat, turned so its carved face and gold door look at the floor;
+    - banks of Jungle Boogie's grass in steps up from the rim, with Nitro-Fueled's own grass blades and flower clumps scattered
+      over them (`leaves`; the user's word: grass there isn't a flat picture), 42 of them, leant as the bank is;
+    - at the back a great mossy stone head (`Ruin_BigHead_02`), its mouth the way in, with a dark wall inside it, a mossy stack
+      each side, painted idols at the back corners and six tiki torches round the floor. (The first, Papu's Pyramid's ziggurat,
+      flickered and didn't fit: the user's word);
     - Lost Ruins' walls (`H130_Big_Temple_Wall_Blue` behind, `H130_Big_wall_Blue` from the temple out to each side and down the
       left, `H130_Blue_brick_trim_09` as the low broken walls by the near edge);
     - Tiger Temple's stone face statue where the game's two pale stones stand, and `ZiggRoof01` and `03`, carved blocks, down the right;

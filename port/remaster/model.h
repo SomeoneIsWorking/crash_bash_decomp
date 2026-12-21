@@ -27,6 +27,8 @@ typedef struct {
     float *normal;  /* nvert * 3 */
     float *uv;      /* nvert * 2: 0 to 1 across a picture, and past it to repeat it */
     uint32_t *rgba; /* nvert: the vertex's colour, times its part's base colour */
+    uint32_t *surface; /* nvert, or NULL: what the surface is like there, from its material's other picture (Nitro-Fueled's
+                          "Composite3"), red in the low byte: green how glossy, blue how much a metal. 0 where it has none */
     uint32_t *tri;  /* ntri * 3 */
     RemasterPart *parts;
     int nparts;
@@ -53,6 +55,7 @@ void remaster_models_wait(void);
 const char *remaster_hero_source(int hero);
 /* How a prop's new model is put in the game's model's place: the words after the file on its line of props.txt */
 typedef struct {
+    int leaves;      /* "leaves": its faces show from both sides (grass, a flower: blades with no back of their own) */
     int whole;       /* "whole": its own shape kept, one size every way, the largest that fits the game's model's box (else it fills
                         the box each way, as a crate does) */
     int spin, first; /* "spin": the line's entities, spin of them from first, are a flat picture's frames of something turning once
