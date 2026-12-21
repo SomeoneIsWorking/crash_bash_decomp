@@ -687,11 +687,15 @@ typedef struct {
     char *space;
 } CallMaterial;
 
+/* A prop's draw calls' vertex elements are logged, to see what a model has that isn't read yet (a level's models' colours) */
+static int Describe;
+
 /* One draw call into m: its points turned to glTF's axes, its triangles; 0 if it isn't as expected */
 static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image) {
     uint64_t vb = s1_64(g, s1_64(g, call + 72) + 32), ib = s1_64(g, s1_64(g, call + 80) + 32), fmt, ep;
     uint32_t nv = (uint32_t)s1_64(g, vb + 96), stride, ni, isz, i, k;
-    int pos_t = -1, pos_o = 0, nrm_t = -1, nrm_o = 0, uv_t = -1, uv_o = 0, base = m->nvert, first = m->ntri;
+    int pos_t = -1, pos_o = 0, nrm_t = -1, nrm_o = 0, uv_t = -1, uv_o = 0, col_t = -1, col_o = 0, base = m->nvert, first = m->ntri;
+    char described[256] = "";
     const uint8_t *vdat, *idat;
     int wide;
 
@@ -710,7 +714,17 @@ static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image) {
             nrm_t = e[0], nrm_o = e[8] | e[9] << 8;
         } else if (e[4] == 5 && e[5] == 0) {
             uv_t = e[0], uv_o = e[8] | e[9] << 8;
+        } else if (e[4] == 4 && e[5] == 0) {
+            col_t = e[0], col_o = e[8] | e[9] << 8;
         }
+        if (Describe) {
+            size_t n = strlen(described);
+
+            SDL_snprintf(described + n, sizeof(described) - n, " %d/%d/%d@%d", e[4], e[5], e[0], e[8] | e[9] << 8);
+        }
+    }
+    if (Describe) {
+        remaster_note("remaster:  a draw call's points (usage/index/type@offset):%s, %u bytes each", described, stride);
     }
     ni = (uint32_t)s1_64(g, ib + 88);
     isz = (uint32_t)(s1_64(g, ib + 32) & 0xFFFFFF);
@@ -745,6 +759,22 @@ static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image) {
         m->uv[at * 2] = t[0];
         m->uv[at * 2 + 1] = t[1];
         m->rgba[at] = 0xFFFFFFFFu;
+        /* a colour of its own, as a level's models have: in floats (or halves) as read; else white */
+        if (col_t >= 0 && col_o + 8 <= (int)stride) {
+            float c[4] = { 1, 1, 1, 1 };
+
+            if (element(v + col_o, col_t, c) >= 3) {
+                uint32_t rgba = 0xFF000000u;
+                int j;
+
+                for (j = 0; j < 3; j++) {
+                    float x = c[j] < 0 ? 0 : c[j] > 1 ? 1 : c[j];
+
+                    rgba |= (uint32_t)(x * 255 + 0.5f) << (j * 8);
+                }
+                m->rgba[at] = rgba;
+            }
+        }
     }
     m->nvert += (int)nv;
     for (i = 0; i + 2 < ni; i += 3) {
@@ -1196,7 +1226,9 @@ int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, con
         goto done;
     }
     /* a level's model has its materials and pictures in its own archive */
+    Describe = 1;
     read_calls(&g, md, &k, m, file);
+    Describe = 0;
     ok = remaster_mesh_finish(m);
 done:
     igz_free(&g);

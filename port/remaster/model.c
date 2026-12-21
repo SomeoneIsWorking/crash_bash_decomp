@@ -496,7 +496,7 @@ static void load_hero(int i) {
 /* All eight are read at once, on a thread of their own, the first time they're wanted: reading them takes a second or two, which in
    the game's step would stop it. Until they're all read, every hero is the game's own. */
 static SDL_AtomicInt Phase; /* 0 not started, 1 reading, 2 read */
-static char Notes[4096];
+static char Notes[16384];
 static size_t NotesUsed;
 static int NotesLogged;
 

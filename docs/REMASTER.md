@@ -60,6 +60,11 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   the game's is. To find what to swap, `CRASHBASH_REMASTER_SNOOP=1` logs each model the game draws, once an overlay, with its extent
   (and how each hero is sized).
 
+- **Looking into Nitro-Fueled's models**: `port/remaster/tools/nfmat.py ARCHIVE.pak MODELPATH [OTHER.pak...]` (Python, in
+  `tools/dk`) prints which material file each of a model's draw calls names, whether it's in those archives, and each material's
+  pictures and shader constants; `pak.py ARCHIVE OUTDIR` takes every file out of an archive (into `scratch/`: never committed). A
+  prop's draw calls' vertex elements are in the log (`usage/index/type@offset`; usage 4 is a colour, read when it's floats or halves).
+
 ## Nitro-Fueled's files
 
 Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by reading the files):
