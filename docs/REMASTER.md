@@ -395,6 +395,63 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
     not mixed across it; a decal that fades in (a patch of mud, a grass trim) is left out, so a model that's only decals isn't
     read; and some leaves' pictures are white, coloured by something not found (`C1_Bush01`, `Shrub_Palm_02`, `FernAlien_01`).
 
+### Snow, Space and Drain Bash
+
+The other three crate arenas, to Jungle Bash's standard (the user's word, 2026-12-21: all the bash levels, following it): each
+an arena of placed Nitro-Fueled pieces in the built-in lines, with a light of its own, lamps, real shadows in place of the
+blobs, and crates that suit it. All of it seen in shots only, at 16:9; none of it played by hand.
+
+- **Snow Bash** (model bank 38): Polar Pass's ice for the rink and its lumpy snow for the banks, drifts along the rink's
+  edges, Crash 2's pines, Blizzard Bluff's cabin, lamp posts, fences, snow piles and bench, Polar Pass's snowman and
+  mountains, Glacier Park's mounds. Night: a blue moon, and warm lamps on the posts and in the cabin. The stone crate,
+  frosted. The game's own fairy lights across the back and its penguin stay.
+- **Space Bash** (34): Android Alley's metal panel on each of the floor's 64 tiles (each still the game's tile: it shakes and
+  drops as the game moves it), Android Alley's wall round the roof, Electron Avenue's and Android Alley's towers where the
+  game's stand, a hologram sign that glows on the left, street lights at the corners. Dusk, purple. The crate is Crash 1's
+  steel box. The yellow and black edges of a hole, the far skyline and the sky are gone with the game's models: what's
+  behind the towers is one colour.
+- **Drain Bash** (40): a metal grate for the floor, N. Gin Labs' striped wall pieces for its rim, Oxide Station's goo
+  barrels where the game's radioactive ones stand, each lit green from inside, Sewer Speedway's valve for the hatch at the
+  back (it doesn't turn, as the game's does), pipes, red barrels, brick walls, flood lights on the rim's corners, and the
+  green checkered strips. The crates are Nitro-Fueled's wooden ones, plain and "?".
+
+What it took, beside the lists:
+
+- **A light for each arena** (`Looks` in remaster.c): the sky's and the ground's light on a point, what a metal shows, where
+  the sun stands and its colour (`gfx_sun_look`: the sun's colour is a uniform of the fragment shader now, `sc`, in the HLSL
+  and the GLSL), the haze, what the picture starts as, and `figure`, which a hero's, a crate's and a fruit's light is
+  multiplied by so they keep their colours at night. The look is the arena's whose pieces are being drawn; everywhere else
+  it's Jungle Bash's, as before.
+- **`lamp=R,G,B[,UP,REACH,DX,DZ,SIZE]`** on a placed piece: a steady light on what's round it (`gfx_lamp`: as a torch's, without
+  the flicker) and a soft glow at the lamp (Nitro-Fueled's glow picture on a card that faces the eye). Six lights a frame at
+  most, the first six of the list, as before: Drain Bash has ten lamps, so its six barrels light what's round them and the
+  four flood lights only glow.
+- **A line with `-` for its archive and file**: the game's model isn't drawn and nothing stands in its place (the game's cabin,
+  towers, barrels: what the placed pieces stand in for). Off with the arena's pieces if one of them isn't read, so a
+  player with only some of the archives has the game's arena whole.
+- **The arenas are read in turns.** The heroes, the player's lines and the lines no arena owns are read at the start, as
+  before; then each arena's lines (`line_group`: by the model's bank or its `with=`), on the same thread, the arena the
+  game is drawing first (`remaster_arena`). The game reads only as many props as are finished (`Ready`). Until an arena's
+  are read, the game's own arena is drawn. The archives' reader is one thread's at a time: the reader holds a lock for
+  each model, and the game's thread (a hero's icon) is let in between two (`remaster_reading`). An arena's pictures aren't
+  put in the atlas ahead (`warm_pictures`): it hasn't room for four arenas', so they go in as the arena is first drawn.
+- **The game's one-quad models** (`draw_model_quad` in prims.c, Space Bash's standing tiles) are given to the remaster too, as
+  four points with no faces, so a placed piece can stand in for one. A frame holds 512 of the remaster's objects (128
+  before: the tiles are 64).
+- The blob shadows are left out in all four arenas, once the arena's pieces are read.
+
+Timed at the user's settings as the jungle was (600 and 1500 frames, the difference being the busiest 900; 15.0 s is full
+speed, and the two runs' starts differ by a few tenths): Snow Bash 14.7 s, Space Bash 15.0 s, Drain Bash 14.7 s, so all three
+hold the game's speed; Jungle Bash 15.5 s, as before the change. The snooped frames: 141,000 triangles in Snow Bash, 116,000 in
+Space Bash, 45,000 in Drain Bash (190,000 in Jungle Bash). Reading at the start takes as long as before for what's shared and
+the heroes, then 7 to 10 s an arena behind the game. With the remaster off the picture is the same to the pixel as before
+(`pngdiff.py`, Jungle Bash at frame 600).
+
+The lists are written by scripts in `scratch/nf/` (not committed, as the jungle's): `snow.py`, `space.py`, `drain.py` write a
+props list, `arena2c.py BANK NAME LIST` puts it between that arena's two marks in `BuiltIn`, `lvshot.sh MODE LIST NAME` shoots
+a level (an empty list for the built-in lines), `worldbox.py DUMPDIR REF` prints where each of an arena's models stands in one
+model's frame, from a `CRASHBASH_REMASTER_DUMP` of it (Space and Drain Bash's models each have a place of their own).
+
 ## Nitro-Fueled's files
 
 Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by reading the files):
@@ -438,7 +495,8 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
   those too (`pack_template_map`'s other kinds), with what's ridden to be left to the game. The pose takes no twist of an arm
   or a leg about its own length, nor the hands' and feet's own turns, and nothing of the face.
 - The new models are heroes, props and an arena's placed pieces, only what `draw_verts` draws, each in the place of one of the
-  game's. Only Jungle Bash's arena is laid out; every other arena is the game's own, relit. The new effects are a torch's
+  game's. The four crate arenas are laid out (Jungle, Snow, Space and Drain Bash); their crystal arenas and every other arena
+  are the game's own, relit. The new effects are a torch's
   fire (Fire, its light and the glow) and the crate games' explosions (The game's effects); every other effect (a crate's
   pieces, a pickup's sparkle, the shafts of light) is still the game's.
 - Nitro-Fueled's own moves aren't read (they're a kart's): Havok's, in `anims/Drivers/Driver<Name>.hka`, with the skeleton again in

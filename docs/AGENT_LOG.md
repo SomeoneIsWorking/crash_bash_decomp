@@ -67,7 +67,11 @@ The remaster layer (docs/REMASTER.md, REMASTER_PLAN.md; draft PR 34, branch `cla
 has Nitro-Fueled's heroes, posed every frame from the game's own moves (pose.c; on foot only), crates, stone blocks, fruit and
 plants, its whole arena of placed Nitro-Fueled pieces (a first layout, by eye; a ziggurat at its back and palms on its banks
 since the user's report of 2026-12-21), Nitro-Fueled's racer icons on the HUD, stretched to the faces' places, plants
-that sway, and the crate's explosion drawn with Nitro-Fueled's fire and smoke. Next there: the user's word on all of it, by
+that sway, and the crate's explosion drawn with Nitro-Fueled's fire and smoke. Snow, Space and Drain Bash are laid out to the
+same standard since 2026-12-22 (the user's word: all the bash levels; REMASTER.md, Snow, Space and Drain Bash), each with a
+light of its own (`Looks`), lamps (`lamp=`), the game's parts left out (a line with `-`) and its pieces read in their own turn
+after the start (`remaster_arena`); their lists come from `scratch/nf/snow.py`, `space.py`, `drain.py` through `arena2c.py`,
+and `lvshot.sh MODE empty.txt NAME` shoots a level from the built-in lines. Next there: the user's word on all of it, by
 playing (none of the last day's work has been played by hand, only seen in shots); `scratch/nf/edge.py` and `tobuiltin.py`
 write the arena's lines, and `shot.sh LIST NAME [wide]` beside them shoots the game with a list. Not done: the shafts of light,
 a crate's pieces and the pickups' sparkles are the game's; leaves drifting and dust in the light; heroes that ride or hold
@@ -706,6 +710,18 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-22: the user's goal: all the bash levels to Jungle Bash's standard. Snow Bash (a rink at night under a moon, pines,
+  a lit cabin, lamp posts), Space Bash (a panel on each of the floor's tiles, towers, a glowing sign, dusk) and Drain Bash (a
+  grate, goo barrels lit green, a valve for the hatch, pipes, brick walls) are placed Nitro-Fueled pieces in `BuiltIn`
+  (REMASTER.md, Snow, Space and Drain Bash). For them: a light per arena and the sun's colour as a shader uniform (HLSL and
+  GLSL), `lamp=`, lines that leave a game's model out, each arena's pieces read in turn after the shared ones with one thread
+  in the archives at a time, the game's one-quad models given to the remaster (`draw_model_quad`: Space Bash's standing
+  tiles), 512 objects a frame. Gotchas met: a frame's objects ran out at 128 with the tiles in (the arena's pieces vanished);
+  a hero's icon read by the game's thread while the reader was in an archive came back empty (the lock); the snoop's
+  "N points" is a frame's total for a model, so one tile shown isn't the floor. Timed at the user's settings, the busiest 900
+  frames: Snow 14.7 s, Space 15.0 s, Drain 14.7 s (15.0 is full speed), Jungle 15.5 s as before; remaster off, the picture
+  is unchanged to the pixel. Seen in shots at 16:9
+  only; not played by hand, no play-test suite, `identical` not run (the user's word).
 - 2026-12-21 (night): the user's report on the remaster's arena: a black square at the back, the back looked overlapped, stretch
   the HUD's icons, more jungle and fewer flowers. The square was the dark sheet in the stone head's mouth: the head, its two
   stacks and the two slanted walls went for Crash 1's ziggurat, solid (REMASTER.md, The back, again). The racer icons are cut
