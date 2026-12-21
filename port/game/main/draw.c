@@ -890,7 +890,7 @@ uint32_t draw_face_average(const DrawFace *f) {
 }
 
 void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const void *tex, const float uv[6], uint64_t object,
-                       int32_t face) {
+                       int32_t face, int32_t solid) {
     s32 key = key_of(layer);
     GfxVert v[3];
     s32 i;
@@ -905,6 +905,14 @@ void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[
         v[i].u = uv[i * 2];
         v[i].v = uv[i * 2 + 1];
         v[i].rgba = rgba[i];
+    }
+    /* another game's models have ten times the faces: those that can't be seen aren't given to the renderer at all */
+    if (gfx_off_screen(v)) {
+        return;
+    }
+    if (solid && q[0].w > 1 && q[1].w > 1 && q[2].w > 1 &&
+        (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[2].x - v[0].x) * (v[1].y - v[0].y) > 0) {
+        return;
     }
     gfx_mark(object, face);
     gfx_face_tri(key, v, tex, GFX_OPAQUE, 0, 0);

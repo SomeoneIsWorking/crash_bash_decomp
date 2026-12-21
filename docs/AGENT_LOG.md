@@ -691,6 +691,12 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-21 (night): the remaster lagged badly with the arena in (the user's report): 190,000 triangles a frame cost the
+  renderer 14 ms matching them to the last frame's and 7 ms building each picture, four a frame at 120. Now the layer's
+  triangles off the picture or turned away aren't drawn (105,000 left), the remaster's are matched by walking each model in
+  order (only its start in the table), and the table is larger: about 4 ms and 3 ms, and a run keeps the game's speed.
+  `CRASHBASH_GFX_TIME=1` logs these. Gotcha: never `getenv` per triangle (a test run took minutes). Asked for and not done yet:
+  the floor more of a bowl, as the original's (steep banks from the floor's edge; `scratch/nf/arena.py` has a first try, arena7).
 - 2026-12-21 (evening): Jungle Bash's arena of placed Nitro-Fueled pieces on PR 34, at the user's word ("place pieces for all"):
   45 built-in lines stand in for the shell, floor, backdrop, leaves, vines and near stones (REMASTER.md, Placed pieces and Built
   in). New in the props list: `box=` (several lines to one of the game's models, each piece in its own box), `tilt=`, `roll=`,

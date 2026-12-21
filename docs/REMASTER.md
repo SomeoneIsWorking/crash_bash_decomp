@@ -92,6 +92,10 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   with its box). The snoop also logs the most triangles a frame has had and how often the atlas has filled: a frame holds 320,000
   with the layer built in (100,000 without, and on Android, where the new arena would lose faces), and Jungle Bash with four heroes
   is about 210,000; before the limit was raised, four heroes and the stone blocks were already past 100,000.
+  The layer's triangles that are off the picture, or (a solid part's) turned away from the eye, aren't given to the renderer:
+  about 105,000 of the 190,000 are left. `CRASHBASH_GFX_TIME=1` logs what the renderer's own work takes (matching a frame's
+  triangles to the last's for the steps between frames, sorting, building a picture): at 190,000 that was 14 ms a frame and
+  7 ms a picture, too slow for 120 pictures a second (the user's report); now about 4 and 3.
   `CRASHBASH_REMASTER_WAIT=1` holds the first frame until the models are read (about 4 seconds with the arena's), for a shot at a
   frame of a `--turbo` run, which otherwise comes before them and shows the game's own look.
 

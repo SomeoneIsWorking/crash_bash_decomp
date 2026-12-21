@@ -641,7 +641,7 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                 uv[j * 2] = tex != NULL ? u * (float)img->w : 0;
                 uv[j * 2 + 1] = tex != NULL ? w * (float)img->h : 0;
             }
-            draw_remaster_tri(layer, q, rgba, tex, uv, name, t);
+            draw_remaster_tri(layer, q, rgba, tex, uv, name, t, img != NULL && !img->cutout);
         }
     }
     draw_depth(0);

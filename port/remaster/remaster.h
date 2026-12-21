@@ -53,8 +53,9 @@ static inline void remaster_frame_end(void) {
 
 /* draw.c: the colour of a face's picture taken all together, 0xBBGGRR (0: none), for the dump */
 uint32_t draw_face_average(const struct DrawFace *f);
-/* draw.c: one of the remaster's triangles, named object and face for the steps between frames, with real depth among the others */
+/* draw.c: one of the remaster's triangles, named object and face for the steps between frames, with real depth among the others.
+   Not drawn if it's off the picture, or (solid: a face of a closed shape, not a leaf's card) turned away from the eye. */
 void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const void *tex, const float uv[6], uint64_t object,
-                       int32_t face);
+                       int32_t face, int32_t solid);
 
 #endif

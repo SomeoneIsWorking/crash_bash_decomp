@@ -980,6 +980,8 @@ void gfx_begin_frame(void) {
 }
 
 static int MostTris; /* the most a frame has had (gfx_counts) */
+static void time_add(int what, Uint64 from);
+static int TimeRuns;
 
 void gfx_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend) {
     Tri *t;
@@ -2190,7 +2192,13 @@ static void draw_shown(float step) {
         r->clip = 0;
         r->sharp = 1;
     }
-    numRuns = put_tris(gv, &used, runs, numRuns, step, GFX_PSX_NONE);
+    {
+        Uint64 from = SDL_GetPerformanceCounter();
+
+        numRuns = put_tris(gv, &used, runs, numRuns, step, GFX_PSX_NONE);
+        TimeRuns = numRuns;
+        time_add(2, from);
+    }
     overlay_first = used;
     overlay = put_overlay(gv, used, &overlay_bodies, overlay_alpha);
     used += overlay;
@@ -2418,7 +2426,11 @@ static void draw_shown(float step) {
 }
 
 /* Finds each named triangle of the new frame in the one shown, to move it from there. */
-#define FIND_SLOTS (1 << 18)
+/* (several times the most triangles a frame has, so a look is one or two slots: with the remaster's 190,000 in a table of
+   262,144, finding them all took 14 ms a frame) */
+#define FIND_BITS (MAX_TRIS > 100000 ? 20 : 18)
+#define FIND_SLOTS (1 << FIND_BITS)
+#define FIND_START (-0x7FFFFFFF) /* in place of a face: where one of the remaster's models starts */
 #define MOVE_LIMIT 0.25f /* of the screen: further than this is a jump, not movement */
 
 typedef struct {
@@ -2429,7 +2441,20 @@ typedef struct {
 static uint32_t find_hash(uint64_t object, int face) {
     uint64_t h = (object ^ ((uint64_t)face * 0x9E3779B1u)) * 0x9E3779B97F4A7C15ULL;
 
-    return (uint32_t)(h >> 46);
+    return (uint32_t)(h >> (64 - FIND_BITS));
+}
+
+/* A triangle wholly off one side of the picture, by a sixth of it and more: not worth a frame's room. (Nearer than that it's
+   kept, to be known by the time it comes on, for the steps between frames.) Not one with a corner behind the eye, whose place
+   means nothing. */
+int gfx_off_screen(const GfxVert v[3]) {
+    float mx = ScreenW / 6.0f + ViewExtra, my = ScreenH / 6.0f;
+
+    if (!(v[0].w > 1 && v[1].w > 1 && v[2].w > 1)) {
+        return 0;
+    }
+    return (v[0].x < -mx && v[1].x < -mx && v[2].x < -mx) || (v[0].x > ScreenW + mx && v[1].x > ScreenW + mx && v[2].x > ScreenW + mx) ||
+           (v[0].y < -my && v[1].y < -my && v[2].y < -my) || (v[0].y > ScreenH + my && v[1].y > ScreenH + my && v[2].y > ScreenH + my);
 }
 
 static int on_screen(float x, float y) {
@@ -2523,61 +2548,124 @@ static void follow_owners(float limit_x, float limit_y) {
     }
 }
 
+/* CRASHBASH_GFX_TIME: how long the renderer's own work takes, a line every 300 pictures: matching a frame's triangles to the
+   last's, sorting them, and building a picture's vertices; with how many triangles and draw calls */
+static double TimeSpent[3];
+static int TimeCount[3], TimeOn = -1;
+
+static void time_add(int what, Uint64 from) {
+    if (TimeOn < 0) {
+        TimeOn = SDL_getenv("CRASHBASH_GFX_TIME") != NULL;
+    }
+    if (!TimeOn) {
+        return;
+    }
+    TimeSpent[what] += (double)(SDL_GetPerformanceCounter() - from) * 1000 / (double)SDL_GetPerformanceFrequency();
+    TimeCount[what]++;
+    if (what == 2 && TimeCount[2] % 300 == 0) {
+        fprintf(stderr, "gfx time: match %.2f ms, sort %.2f ms a frame; build %.2f ms a picture, %d triangles, %d draw calls\n",
+                TimeSpent[0] / (TimeCount[0] ? TimeCount[0] : 1), TimeSpent[1] / (TimeCount[1] ? TimeCount[1] : 1), TimeSpent[2] / TimeCount[2],
+                NumShown, TimeRuns);
+        memset(TimeSpent, 0, sizeof(TimeSpent));
+        memset(TimeCount, 0, sizeof(TimeCount));
+    }
+}
+
 static void find_movement(void) {
     static FindSlot slots[FIND_SLOTS];
     static int gen;
     float limit_x = ScreenW * MOVE_LIMIT, limit_y = ScreenH * MOVE_LIMIT;
-    int i, j;
+    int i, j, next = 0;
 
     gen++;
     for (i = 0; i < NumShown; i++) {
         const Tri *t = &Shown[i];
+        int face = t->face;
 
-        if (t->object != 0) {
-            uint32_t h = find_hash(t->object, t->face);
+        if (t->object == 0) {
+            continue;
+        }
+        /* the remaster's models, of thousands of faces each, in the same order every frame: only where each starts goes in the
+           table, and its faces are found by walking on from there (a slot for each was most of a frame's time) */
+        if (t->lit == 1) {
+            if (i > 0 && Shown[i - 1].lit == 1 && Shown[i - 1].object == t->object) {
+                continue;
+            }
+            face = FIND_START;
+        }
+        {
+            uint32_t h = find_hash(t->object, face);
 
             while (slots[h].gen == gen) {
                 h = (h + 1) & (FIND_SLOTS - 1);
             }
             slots[h].gen = gen;
             slots[h].object = t->object;
-            slots[h].face = t->face;
+            slots[h].face = face;
             slots[h].index = i;
         }
     }
     for (i = 0; i < NumTris; i++) {
         Tri *t = &Tris[i];
+        const Tri *old = NULL;
 
-        if (t->object != 0) {
+        if (t->object == 0) {
+            continue;
+        }
+        if (t->lit == 1) {
+            /* on from the last found; or, at a model's first face, from where it started */
+            if (!(next < NumShown && Shown[next].lit == 1 && Shown[next].object == t->object)) {
+                uint32_t h = find_hash(t->object, FIND_START);
+
+                while (slots[h].gen == gen && !(slots[h].object == t->object && slots[h].face == FIND_START)) {
+                    h = (h + 1) & (FIND_SLOTS - 1);
+                }
+                if (slots[h].gen != gen) {
+                    continue; /* it wasn't drawn last frame */
+                }
+                next = slots[h].index;
+            }
+            while (next < NumShown && Shown[next].lit == 1 && Shown[next].object == t->object && Shown[next].face < t->face) {
+                next++;
+            }
+            if (next < NumShown && Shown[next].lit == 1 && Shown[next].object == t->object && Shown[next].face == t->face) {
+                old = &Shown[next];
+            }
+        } else {
             uint32_t h = find_hash(t->object, t->face);
 
             while (slots[h].gen == gen) {
                 if (slots[h].object == t->object && slots[h].face == t->face) {
-                    const Tri *old = &Shown[slots[h].index];
-
-                    /* another texture is another thing here, however close, unless it's a model's: its face has only moved on a frame */
-                    if (old->tex != t->tex && !t->mesh) {
-                        break;
-                    }
-                    t->moving = 1;
-                    for (j = 0; j < 3; j++) {
-                        t->from[j].x = old->v[j].x;
-                        t->from[j].y = old->v[j].y;
-                        t->from[j].w = old->v[j].w;
-                        /* the far vertices of a huge model that's turning move this fast too, and stay off the screen */
-                        if ((SDL_fabsf(t->from[j].x - t->v[j].x) > limit_x || SDL_fabsf(t->from[j].y - t->v[j].y) > limit_y)
-                            && (on_screen(t->from[j].x, t->from[j].y) || on_screen(t->v[j].x, t->v[j].y))) {
-                            t->moving = 0;
-                        }
-                        /* a face turning away or back shows when its area says, which only means something for a sane shape */
-                        if ((t->hidden || old->hidden) && !(near_screen(t->from[j].x, t->from[j].y, t->from[j].w)
-                            && near_screen(t->v[j].x, t->v[j].y, t->v[j].w))) {
-                            t->moving = 0;
-                        }
-                    }
+                    old = &Shown[slots[h].index];
                     break;
                 }
                 h = (h + 1) & (FIND_SLOTS - 1);
+            }
+        }
+        if (old == NULL) {
+            continue;
+        }
+        if (t->lit != 1) {
+            next = (int)(old - Shown) + 1;
+        }
+        /* another texture is another thing here, however close, unless it's a model's: its face has only moved on a frame */
+        if (old->tex != t->tex && !t->mesh) {
+            continue;
+        }
+        t->moving = 1;
+        for (j = 0; j < 3; j++) {
+            t->from[j].x = old->v[j].x;
+            t->from[j].y = old->v[j].y;
+            t->from[j].w = old->v[j].w;
+            /* the far vertices of a huge model that's turning move this fast too, and stay off the screen */
+            if ((SDL_fabsf(t->from[j].x - t->v[j].x) > limit_x || SDL_fabsf(t->from[j].y - t->v[j].y) > limit_y)
+                && (on_screen(t->from[j].x, t->from[j].y) || on_screen(t->v[j].x, t->v[j].y))) {
+                t->moving = 0;
+            }
+            /* a face turning away or back shows when its area says, which only means something for a sane shape */
+            if ((t->hidden || old->hidden) && !(near_screen(t->from[j].x, t->from[j].y, t->from[j].w)
+                && near_screen(t->v[j].x, t->v[j].y, t->v[j].w))) {
+                t->moving = 0;
             }
         }
     }
@@ -2599,6 +2687,7 @@ void gfx_end_frame(void) {
         Uint64 now = SDL_GetPerformanceCounter(), freq = SDL_GetPerformanceFrequency();
 
         find_movement();
+        time_add(0, now);
         /* as many steps as this frame took to come round */
         if (StepsDone > 0) {
             StepsPerFrame = StepsDone;
@@ -2630,7 +2719,12 @@ void gfx_end_frame(void) {
         return;
     }
     DrawnSince = 0;
-    sort_tris();
+    {
+        Uint64 from = SDL_GetPerformanceCounter();
+
+        sort_tris();
+        time_add(1, from);
+    }
     if (!Stepping) {
         draw_shown(1);
     }
