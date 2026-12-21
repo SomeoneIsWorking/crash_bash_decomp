@@ -65,6 +65,8 @@ typedef struct {
                         round: the model turns about its upright with them */
     float size;      /* "size=N": times the size it's fitted to */
     float shade;     /* "shade=N": times as bright (a plant of another game's brighter level, darkened to this one's) */
+    float sway;      /* "sway=N": how much it sways in the wind, more the higher up it (1: a plant, which every piece with
+                        "leaves" is but a fringe; 0: not at all) */
     float tint[3];   /* "tint=R,G,B": its colours times these, each of 255 (a leaf that game colours itself; 1 each: as it is) */
     int with;        /* "with=BANK": only while a model of that bank is drawn too (an arena's: games share their objects), or -1 */
     int placed;      /* "box=X0,X1,UP0,UP1,Z0,Z1": a piece put in a place of its own within the game's model, which every such line

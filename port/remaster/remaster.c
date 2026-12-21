@@ -607,6 +607,7 @@ typedef struct {
     float tc, ts, rc, rs; /* leant about the middle of its foot: tilted, its far edge up, then rolled, its right up */
     float shade;          /* times as bright */
     float tint[3];        /* and each colour times this */
+    float sway;           /* how much it sways in the wind (gfx_sway), more the higher up it */
     float height;         /* how tall it stands, for its place in the frame's order */
     int each;             /* a placed piece of an arena: each face has a place of its own in the frame's order, as the faces of
                              the game's model it stands in for have, so what the game draws itself (a shadow on the floor, a crate's
@@ -618,6 +619,8 @@ typedef struct {
 
 /* A new model drawn, fitted so and projected through the game's own matrix: the game's object's, whose place in the frame it takes */
 /* Where one of a model's points is in the game's model, fitted so */
+#define SWAY_TALL 380.0f /* how far up a plant, in the game's units, its points sway wholly */
+
 static void place_point(const RemasterMesh *m, const Fit *f, int v, SVECTOR *at) {
     const float *q = &m->pos[v * 3];
     /* glTF's axes to the game's: turned about its upright, from the middle of its foot, and its front (+z) towards the eye, as
@@ -1010,6 +1013,7 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
             ViewPoint q[3];
             u32 rgba[3];
             signed char normals[3][3];
+            unsigned char sway[3] = { 0, 0, 0 };
             float uv[6], du, dw, was[9];
             int j, shadow_only = 0;
 
@@ -1114,12 +1118,23 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                 normals[j][0] = normal[i[j] * 3];
                 normals[j][1] = normal[i[j] * 3 + 1];
                 normals[j][2] = normal[i[j] * 3 + 2];
+                if (f->sway > 0) {
+                    /* in the wind: not at its foot, wholly from SWAY_TALL up it */
+                    float up = (m->pos[i[j] * 3 + 1] - f->my) * f->ky * (1.0f / SWAY_TALL);
+
+                    up = up < 0 ? 0 : up > 1 ? 1 : up;
+                    up = (up * up * 0.6f + up * 0.4f) * f->sway;
+                    sway[j] = (unsigned char)(up > 1 ? 127 : (int)(up * 127.0f));
+                }
                 u = u < 0 ? 0 : u > 1 ? 1 : u;
                 w = w < 0 ? 0 : w > 1 ? 1 : w;
                 uv[j * 2] = tex != NULL ? u * (float)img->w : 0;
                 uv[j * 2 + 1] = tex != NULL ? w * (float)img->h : 0;
             }
             StageCount[2]++;
+            if (f->sway > 0) {
+                gfx_sway(sway);
+            }
             draw_remaster_tri(layer, q, rgba, normals, tex, uv, name, t, solid, 0, had ? was : NULL);
         }
     }
@@ -1344,6 +1359,7 @@ static void draw_placed(const RemasterObject *o) {
         f.rs = sinf(a);
         f.shade = fit->shade;
         memcpy(f.tint, fit->tint, sizeof(f.tint));
+        f.sway = fit->sway;
         f.height = e[1];
         f.each = 1;
         f.prop = 1;
@@ -1414,6 +1430,7 @@ static void draw_new(const RemasterObject *o) {
         f.kz *= fit->size;
         f.shade = fit->shade;
         memcpy(f.tint, fit->tint, sizeof(f.tint));
+        f.sway = fit->sway;
         if (fit->spin > 0) {
             /* a picture's frames of something turning: the model turned as far round as the frame is */
             float turn = 6.2831853f * (float)(o->entity - fit->first) / (float)fit->spin;

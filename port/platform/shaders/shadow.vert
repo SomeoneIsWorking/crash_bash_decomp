@@ -7,15 +7,25 @@ layout(set = 1, binding = 0) uniform U {
     vec4 l0;
     vec4 l1;
     vec4 l2;
+    vec4 wind;
 };
 layout(location = 0) in vec4 pos;
 layout(location = 1) in vec2 uv;
 layout(location = 2) in vec4 col;
+layout(location = 3) in vec4 nrm;
 layout(location = 0) out vec2 v_uv;
 
+// Wind (gfx.c's VS_SRC): how much a vertex sways (nrm.w) moves it across and a little up and down, each a little out of step.
+vec4 swayed(vec4 p, float s, vec4 wind) {
+    float ph = p.x / max(p.w, 1.0) * 6.0 + p.w * 0.003;
+    float d = s * (0.6 + 0.4 * sin(wind.x * 0.31 + ph * 0.5)) * (sin(wind.x + ph) + 0.35 * sin(wind.x * 2.7 + ph * 1.9));
+    return vec4(p.x + d * wind.y, p.y + d * wind.z, p.z, p.w);
+}
+
 void main() {
-    float w = pos.w;
-    vec3 p = vec3((pos.x - view.x * w) * view.y, (view.z * w - pos.y) * view.w, w);
+    vec4 q = swayed(pos, nrm.w, wind);
+    float w = q.w;
+    vec3 p = vec3((q.x - view.x * w) * view.y, (view.z * w - q.y) * view.w, w);
     vec3 s = vec3(dot(l0.xyz, p) + l0.w, dot(l1.xyz, p) + l1.w, dot(l2.xyz, p) + l2.w);
     gl_Position = col.a > 0.1 && (col.a < 0.3 || col.a > 0.45) ? vec4(s.x * 2.0 - 1.0, 1.0 - s.y * 2.0, s.z, 1.0) : vec4(4.0, 4.0, 4.0, 1.0);
     v_uv = uv;

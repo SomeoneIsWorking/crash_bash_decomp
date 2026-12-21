@@ -802,25 +802,25 @@ static const char *const BuiltIn[] = {
     "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=4696,7096,-816,1344,-2340,300",
     /* the leaves overhead */
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
-    "shade=0.8 whole box=-6900,-4100,1196,2876,665,3465",
+    "shade=0.8 whole sway=0.3 box=-6900,-4100,1196,2876,665,3465",
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
-    "shade=0.8 whole box=-4860,-2830,1055,2273,2208,4238",
+    "shade=0.8 whole sway=0.3 box=-4860,-2830,1055,2273,2208,4238",
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
-    "shade=0.8 whole box=-4460,-2090,1890,3312,343,2713",
+    "shade=0.8 whole sway=0.3 box=-4460,-2090,1890,3312,343,2713",
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
-    "shade=0.8 whole box=2058,4470,2064,3511,1201,3613",
+    "shade=0.8 whole sway=0.3 box=2058,4470,2064,3511,1201,3613",
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
-    "shade=0.8 whole box=-718,1530,2194,3542,-3720,-1472",
+    "shade=0.8 whole sway=0.3 box=-718,1530,2194,3542,-3720,-1472",
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
-    "shade=0.8 whole box=-2745,-452,2007,3382,-1348,944",
+    "shade=0.8 whole sway=0.3 box=-2745,-452,2007,3382,-1348,944",
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
-    "shade=0.8 whole box=-4160,-1901,2262,3617,-1919,339",
+    "shade=0.8 whole sway=0.3 box=-4160,-1901,2262,3617,-1919,339",
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
-    "shade=0.8 whole box=-835,1413,2679,4027,1258,3506",
+    "shade=0.8 whole sway=0.3 box=-835,1413,2679,4027,1258,3506",
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
-    "shade=0.8 whole box=1915,4165,2401,3751,-611,1639",
+    "shade=0.8 whole sway=0.3 box=1915,4165,2401,3751,-611,1639",
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
-    "shade=0.8 whole box=1199,3449,2441,3791,-1553,697",
+    "shade=0.8 whole sway=0.3 box=1199,3449,2441,3791,-1553,697",
     /* the vines hung across */
     "36 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz "
     "shade=0.7 whole box=-4700,-1140,1521,3340,-1100,-900",
@@ -1685,6 +1685,7 @@ static int NumBroken;
 
 static void add_prop(const char *line) {
     char entity[32], archive[64], file[192], words[256] = "", *word, *next;
+    int sway;
     int bank, first, last, i;
     Prop *p;
 
@@ -1707,6 +1708,7 @@ static void add_prop(const char *line) {
     p->fit.with = -1;
     p->fit.first = first;
     p->tint[0] = p->tint[1] = p->tint[2] = 255;
+    sway = 0;
     for (word = words; word != NULL && *word; word = next) {
         next = strchr(word, ' ');
         if (next != NULL) {
@@ -1741,6 +1743,9 @@ static void add_prop(const char *line) {
             p->crops = sscanf(word + 5, "%f,%f,%f,%f", &p->crop[0], &p->crop[1], &p->crop[2], &p->crop[3]) == 4;
         } else if (strncmp(word, "fringe=", 7) == 0) {
             p->fringe = atoi(word + 7);
+        } else if (strncmp(word, "sway=", 5) == 0) {
+            p->fit.sway = (float)atof(word + 5);
+            sway = 1;
         } else if (strncmp(word, "wander=", 7) == 0) {
             p->wander = (float)atof(word + 7);
         } else if (strncmp(word, "bend=", 5) == 0) {
@@ -1752,6 +1757,10 @@ static void add_prop(const char *line) {
         } else if (strncmp(word, "tint=", 5) == 0) {
             sscanf(word + 5, "%f,%f,%f", &p->tint[0], &p->tint[1], &p->tint[2]);
         }
+    }
+    /* a plant sways in the wind unless the line says how much itself: whatever has leaves, but a strip of grass */
+    if (!sway) {
+        p->fit.sway = p->fit.leaves && p->fringe == 0 && !p->ground ? 1 : 0;
     }
     /* (a ground's tint is in its points' colours already: ground_mesh) */
     for (i = 0; i < 3; i++) {

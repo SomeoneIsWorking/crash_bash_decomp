@@ -91,6 +91,7 @@ typedef struct {
                    3 one that's turned from the eye and only casts its shadow, 4 one of the remaster's that isn't in the world (a
                    model in the HUD, gfx_unlit): the sun's on it, but it's in no shadow and casts none */
     signed char n[3][3]; /* its corners' normals in the view (gfx_normals), or all 0 */
+    unsigned char sway[3]; /* how much each corner sways in the wind, of 127 (gfx_sway) */
     char given;          /* where it was last frame came with it (gfx_was): it isn't looked for */
 } Tri;
 
@@ -265,13 +266,24 @@ static SDL_Rect Dirty[MAX_DIRTY];
 static int NumDirty;
 static const char *ShotPath;
 
-/* (a vertex alpha of 0.19 is a face that only casts a shadow: gfx_own_light. It's put where nothing's drawn.) */
+/* (a vertex alpha of 0.19 is a face that only casts a shadow: gfx_own_light. It's put where nothing's drawn.)
+ * Wind (gfx_sway): a vertex's nrm.w is how much it sways, 0 for nearly everything, and it's moved across and a little up and
+ * down in the picture by that: wind.x the time, wind.y and wind.z how far across and up a whole sway is (in clip space before
+ * the divide, so what's further off moves less). Each point's a little out of step with those beside it across the picture
+ * and in depth, so a gust passes over a plant, and the gusts come and go. Where the point is for its light (at) is left. The
+ * sun's map and the eye's depths move theirs the same (SHADOW_VS_SRC, EYE_VS_SRC). */
 static const char *const VS_SRC =
+    "cbuffer U : register(b0, space1) { float4 wind; };\n"
     "struct In { float4 pos : TEXCOORD0; float2 uv : TEXCOORD1; float4 col : TEXCOORD2; float4 nrm : TEXCOORD3; };\n"
     "struct Out { float2 uv : TEXCOORD0; float4 col : TEXCOORD1; float3 at : TEXCOORD2; float3 nrm : TEXCOORD3; float4 pos : SV_Position; };\n"
+    "float4 swayed(float4 p, float s, float4 wind) {\n"
+    "  float ph = p.x / max(p.w, 1.0) * 6.0 + p.w * 0.003;\n"
+    "  float d = s * (0.6 + 0.4 * sin(wind.x * 0.31 + ph * 0.5)) * (sin(wind.x + ph) + 0.35 * sin(wind.x * 2.7 + ph * 1.9));\n"
+    "  return float4(p.x + d * wind.y, p.y + d * wind.z, p.z, p.w);\n"
+    "}\n"
     "Out main(In i) {\n"
     "  Out o;\n"
-    "  o.pos = i.col.a > 0.1 && i.col.a < 0.25 ? float4(4.0, 4.0, 4.0, 1.0) : i.pos;\n"
+    "  o.pos = i.col.a > 0.1 && i.col.a < 0.25 ? float4(4.0, 4.0, 4.0, 1.0) : swayed(i.pos, i.nrm.w, wind);\n"
     "  o.uv = i.uv;\n"
     "  o.col = i.col;\n"
     "  o.at = i.pos.xyw;\n"
@@ -439,11 +451,17 @@ static const char *const POST_FS_SRC =
  * they're drawn, but only the world's (a vertex alpha over 0.45: gfx_own_light), the rest put where nothing's drawn. Its fragment
  * shader is the sun's map's. */
 static const char *const EYE_VS_SRC =
+    "cbuffer U : register(b0, space1) { float4 wind; };\n"
     "struct In { float4 pos : TEXCOORD0; float2 uv : TEXCOORD1; float4 col : TEXCOORD2; float4 nrm : TEXCOORD3; };\n"
     "struct Out { float2 uv : TEXCOORD0; float4 pos : SV_Position; };\n"
+    "float4 swayed(float4 p, float s, float4 wind) {\n"
+    "  float ph = p.x / max(p.w, 1.0) * 6.0 + p.w * 0.003;\n"
+    "  float d = s * (0.6 + 0.4 * sin(wind.x * 0.31 + ph * 0.5)) * (sin(wind.x + ph) + 0.35 * sin(wind.x * 2.7 + ph * 1.9));\n"
+    "  return float4(p.x + d * wind.y, p.y + d * wind.z, p.z, p.w);\n"
+    "}\n"
     "Out main(In i) {\n"
     "  Out o;\n"
-    "  o.pos = i.col.a > 0.45 ? i.pos : float4(4.0, 4.0, 4.0, 1.0);\n"
+    "  o.pos = i.col.a > 0.45 ? swayed(i.pos, i.nrm.w, wind) : float4(4.0, 4.0, 4.0, 1.0);\n"
     "  o.uv = i.uv;\n"
     "  return o;\n"
     "}\n";
@@ -542,13 +560,19 @@ static const char *const LIGHT_FS_SRC =
  * (an alpha over 0.1, but for 0.38's, a model of the remaster's in the HUD: FS_SRC, VS_SRC), the rest put where nothing's drawn. A
  * picture's clear texels cast nothing (mode.y: textured). */
 static const char *const SHADOW_VS_SRC =
-    "cbuffer U : register(b0, space1) { float4 view; float4 l0; float4 l1; float4 l2; };\n"
+    "cbuffer U : register(b0, space1) { float4 view; float4 l0; float4 l1; float4 l2; float4 wind; };\n"
     "struct In { float4 pos : TEXCOORD0; float2 uv : TEXCOORD1; float4 col : TEXCOORD2; float4 nrm : TEXCOORD3; };\n"
     "struct Out { float2 uv : TEXCOORD0; float4 pos : SV_Position; };\n"
+    "float4 swayed(float4 p, float s, float4 wind) {\n"
+    "  float ph = p.x / max(p.w, 1.0) * 6.0 + p.w * 0.003;\n"
+    "  float d = s * (0.6 + 0.4 * sin(wind.x * 0.31 + ph * 0.5)) * (sin(wind.x + ph) + 0.35 * sin(wind.x * 2.7 + ph * 1.9));\n"
+    "  return float4(p.x + d * wind.y, p.y + d * wind.z, p.z, p.w);\n"
+    "}\n"
     "Out main(In i) {\n"
     "  Out o;\n"
-    "  float w = i.pos.w;\n"
-    "  float3 p = float3((i.pos.x - view.x * w) * view.y, (view.z * w - i.pos.y) * view.w, w);\n"
+    "  float4 q = swayed(i.pos, i.nrm.w, wind);\n"
+    "  float w = q.w;\n"
+    "  float3 p = float3((q.x - view.x * w) * view.y, (view.z * w - q.y) * view.w, w);\n"
     "  float3 s = float3(dot(l0.xyz, p) + l0.w, dot(l1.xyz, p) + l1.w, dot(l2.xyz, p) + l2.w);\n"
     "  o.pos = i.col.a > 0.1 && (i.col.a < 0.3 || i.col.a > 0.45) ? float4(s.x * 2.0 - 1.0, 1.0 - s.y * 2.0, s.z, 1.0)\n"
     "                                                                : float4(4.0, 4.0, 4.0, 1.0);\n"
@@ -876,7 +900,7 @@ static void make_light(void) {
     if (PipePost == NULL || ShadowF == NULL || (e != NULL && e[0] == '0')) {
         return;
     }
-    EyeV = make_shader(EYE_VS_SRC, "vs_5_1", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 3);
+    EyeV = make_shader(EYE_VS_SRC, "vs_5_1", SDL_GPU_SHADERSTAGE_VERTEX, 0, 1, 3);
     LightF = make_shader(LIGHT_FS_SRC, "ps_5_1", SDL_GPU_SHADERSTAGE_FRAGMENT, 5, 1, 3);
     if (EyeV == NULL || LightF == NULL) {
         return;
@@ -1423,7 +1447,7 @@ int gfx_init(void *window, const GfxConfig *config) {
     if (!config->vsync) {
         set_vsync(0);
     }
-    ShaderV = make_shader(VS_SRC, "vs_5_1", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 0);
+    ShaderV = make_shader(VS_SRC, "vs_5_1", SDL_GPU_SHADERSTAGE_VERTEX, 0, 1, 0);
     ShaderF = make_shader(FS_SRC, "ps_5_1", SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1, 0);
     if (ShaderV == NULL || ShaderF == NULL) {
         return init_failed();
@@ -1595,6 +1619,9 @@ void gfx_unlit(int on) {
 }
 
 static signed char NextNormals[3][3];
+static unsigned char NextSway[3];
+static int HaveSway;
+#define WIND_REACH 42.0f /* how far a point that sways wholly goes each way, in the game's units */
 static int HaveNormals;
 
 static float NextWas[9];
@@ -1623,6 +1650,35 @@ void gfx_sun(float to[3]) {
 void gfx_normals(const signed char n[3][3]) {
     memcpy(NextNormals, n, sizeof(NextNormals));
     HaveNormals = 1;
+}
+
+void gfx_sway(const unsigned char s[3]) {
+    memcpy(NextSway, s, sizeof(NextSway));
+    HaveSway = 1;
+}
+
+/* The wind for the vertex shaders (VS_SRC): the time, and how far across and up a whole sway is, from the game's view back to
+   the picture's own space (view_back). All 0 with no remaster's look, for the launcher's examples, and for a test
+   (CRASHBASH_GFX_WIND=0), whose shots are then the same from run to run. */
+static void view_back(float view[4]);
+
+static void wind_now(float wind[4], int psx) {
+    static int on = -1;
+    float view[4];
+
+    if (on < 0) {
+        const char *e = getenv("CRASHBASH_GFX_WIND");
+
+        on = e == NULL || e[0] != '0';
+    }
+    wind[0] = wind[1] = wind[2] = wind[3] = 0;
+    if (!on || !ShownRelight || psx) {
+        return;
+    }
+    view_back(view);
+    wind[0] = (float)((double)(SDL_GetTicksNS() % 3600000000000ull) * 1.6e-9);
+    wind[1] = view[1] > 1e-9f ? WIND_REACH / view[1] : 0;
+    wind[2] = view[3] > 1e-9f ? WIND_REACH * 0.25f / view[3] : 0;
 }
 
 int gfx_mark_shows(int what) {
@@ -1710,6 +1766,12 @@ void gfx_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend) {
         HaveNormals = 0;
     } else {
         memset(t->n, 0, sizeof(t->n));
+    }
+    if (HaveSway) {
+        memcpy(t->sway, NextSway, sizeof(t->sway));
+        HaveSway = 0;
+    } else {
+        memset(t->sway, 0, sizeof(t->sway));
     }
     t->given = (char)(HaveWas != 0);
     if (!t->given) {
@@ -2431,7 +2493,7 @@ static float filtered_texel(float t, int size, int low_joined, int high_joined) 
 }
 
 static void put_vert(GpuVert *o, const GfxVert *v, const GfxPos *from, float step, const GfxTex *tex, int depth, int smooth, int lit,
-                     const signed char *n) {
+                     const signed char *n, int sway) {
     float x = v->x, y = v->y, w = v->w;
     float closest;
 
@@ -2470,7 +2532,7 @@ static void put_vert(GpuVert *o, const GfxVert *v, const GfxPos *from, float ste
     o->n[0] = n[0];
     o->n[1] = n[1];
     o->n[2] = n[2];
-    o->n[3] = 0;
+    o->n[3] = (signed char)sway;
 }
 
 /* The game's projection, from its screen back into its view (FS_SRC's view) */
@@ -2760,9 +2822,9 @@ static void part_build(Part *p) {
                 r->sharp = (short)(textured && tex->sharp);
                 r->clip = t->clip;
             }
-            put_vert(&o[0], &t->v[0], t->moving ? &t->from[0] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[0]);
-            put_vert(&o[1], &t->v[1], t->moving ? &t->from[1] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[1]);
-            put_vert(&o[2], &t->v[2], t->moving ? &t->from[2] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[2]);
+            put_vert(&o[0], &t->v[0], t->moving ? &t->from[0] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[0], t->sway[0]);
+            put_vert(&o[1], &t->v[1], t->moving ? &t->from[1] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[1], t->sway[1]);
+            put_vert(&o[2], &t->v[2], t->moving ? &t->from[2] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[2], t->sway[2]);
             if (PartJob.reach && b == BLEND_DEPTH && t->lit && t->lit != 4) {
                 reach_add(&p->reach, o);
             }
@@ -2940,9 +3002,9 @@ static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step,
                 r->sharp = (short)(textured && tex->sharp);
                 r->clip = t->clip;
             }
-            put_vert(&gv[used++], &t->v[0], t->moving ? &t->from[0] : NULL, step, tex, depth, smooth, t->lit, t->n[0]);
-            put_vert(&gv[used++], &t->v[1], t->moving ? &t->from[1] : NULL, step, tex, depth, smooth, t->lit, t->n[1]);
-            put_vert(&gv[used++], &t->v[2], t->moving ? &t->from[2] : NULL, step, tex, depth, smooth, t->lit, t->n[2]);
+            put_vert(&gv[used++], &t->v[0], t->moving ? &t->from[0] : NULL, step, tex, depth, smooth, t->lit, t->n[0], t->sway[0]);
+            put_vert(&gv[used++], &t->v[1], t->moving ? &t->from[1] : NULL, step, tex, depth, smooth, t->lit, t->n[1], t->sway[1]);
+            put_vert(&gv[used++], &t->v[2], t->moving ? &t->from[2] : NULL, step, tex, depth, smooth, t->lit, t->n[2], t->sway[2]);
             if (reaching && b == BLEND_DEPTH && t->lit && t->lit != 4) {
                 reach_add(&reach, &gv[used - 3]);
             }
@@ -3045,7 +3107,7 @@ static void draw_shadows(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) 
     SDL_GPUBufferBinding vb;
     SDL_GPUTextureSamplerBinding tb;
     SDL_GPUViewport port;
-    float rows[16], vu[16];
+    float rows[16], vu[20];
     int i;
 
     if (ShadowMap == NULL) {
@@ -3088,6 +3150,7 @@ static void draw_shadows(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) 
     vb.offset = 0;
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
     SDL_BindGPUGraphicsPipeline(pass, PipeShadow);
+    wind_now(&vu[16], 0);
     SDL_PushGPUVertexUniformData(cmd, 0, vu, sizeof(vu));
     tb.texture = Atlas;
     tb.sampler = Sampler;
@@ -3201,6 +3264,7 @@ static void draw_eye(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) {
     SDL_GPURenderPass *pass;
     SDL_GPUBufferBinding vb;
     SDL_GPUTextureSamplerBinding tb;
+    float wind[4];
     int i;
 
     SDL_zero(dt);
@@ -3219,6 +3283,8 @@ static void draw_eye(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) {
     vb.offset = 0;
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
     SDL_BindGPUGraphicsPipeline(pass, PipeEye);
+    wind_now(wind, 0);
+    SDL_PushGPUVertexUniformData(cmd, 0, wind, sizeof(wind));
     tb.texture = Atlas;
     tb.sampler = Sampler;
     SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
@@ -3239,8 +3305,11 @@ static void draw_eye(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) {
 static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const Run *runs, int first, int last, int psx) {
     SDL_GPUBufferBinding vb;
     SDL_GPUTextureSamplerBinding tb[3];
-    float view[4] = { 0, 1, 0, 1 }, rows[20], lights[GFX_MAX_LIGHTS * 8];
+    float view[4] = { 0, 1, 0, 1 }, rows[20], lights[GFX_MAX_LIGHTS * 8], wind[4];
     int i;
+
+    wind_now(wind, psx);
+    SDL_PushGPUVertexUniformData(cmd, 0, wind, sizeof(wind));
 
     /* the game's projection, from its screen back into its view (FS_SRC); the launcher's examples are as the game draws them */
     SDL_zero(rows);

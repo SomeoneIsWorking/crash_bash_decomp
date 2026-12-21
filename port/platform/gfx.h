@@ -134,6 +134,9 @@ const GfxTex *gfx_texture_art_lit(uint64_t id, const uint32_t *art, int art_w, i
 /* The next triangle's corners' normals in the game's view (x right, y down, z away), each -127 to 127: one of the remaster's
    (gfx_own_light), whose light from the sun is worked out at each pixel by them. Without, by the triangle's own slope. */
 void gfx_normals(const signed char n[3][3]);
+/* How much the next triangle's corners sway in the wind, each 0 to 127 (a leaf's tip; 0, and a triangle not told: not at all).
+   The renderer moves them, in its vertex shaders. */
+void gfx_sway(const unsigned char s[3]);
 /* Where the next triangle's corners were in the game's last frame (x, y and w of each), for the pictures between the two: one of
    the remaster's, which knows, so the renderer needn't look for it among the last frame's (it has ten times the game's
    triangles). NULL: it wasn't there. */
