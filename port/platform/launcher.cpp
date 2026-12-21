@@ -2623,6 +2623,9 @@ void launcher_show(const char *message) {
     }
     /* an Esc from the game before isn't for this */
     host_esc_pressed();
+    /* nor a button still held from it: the main menu's EXIT is Cross, which would be PLAY's here, and the game would start again (the
+       last step's buttons are from before PLAY, so unless PLAY was Cross too, the held Cross reads as new) */
+    read_presses();
     /* back from an online game: the ONLINE tab, its lobby put away */
     if (Sub == SUB_HOST || Sub == SUB_JOIN || Sub == SUB_JOINED) {
         Sub = SUB_NONE;
