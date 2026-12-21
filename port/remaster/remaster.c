@@ -1805,8 +1805,11 @@ int remaster_look(void) {
 
 /* A hero's face on the panel: Nitro-Fueled's icon of that racer from its menus (148 x 148, the head cut out, its rows from
    the bottom up), read the first time it's asked for. The game's face is tw x th texels, wider than tall, and a picture
-   standing for it fills it: the icon is put in the middle of a clear picture of that shape, so the head isn't stretched.
+   standing for it fills it. The game's own faces are drawn wide to fill that, and so is the icon (the user's word: stretch
+   them out): the head, without the clear margin round it, is as tall as the face's place and FACE_STRETCH times as wide
+   as it would be unstretched, or as wide as the place if that's less.
    Brio, Koala Kong and Rilla Roo have no icon in that game as it shipped, and keep the game's own. */
+#define FACE_STRETCH 1.45f
 const uint32_t *remaster_face(int hero, int tw, int th, int *w, int *h) {
     static const int Racer[8] = { 1, 12, 15, 0, 3, 0, 11, 0 };
     static struct {
@@ -1820,19 +1823,67 @@ const uint32_t *remaster_face(int hero, int tw, int th, int *w, int *h) {
     if (!Face[hero - 1].tried) {
         char file[160];
         uint32_t *icon, *out = NULL;
-        int iw = 0, ih = 0, ow, oh, x, y;
+        int iw = 0, ih = 0, ow = 0, oh = 0, x, y, x0, x1, y0, y1;
 
         Face[hero - 1].tried = 1;
         snprintf(file, sizeof(file), "GuiStandard_diffuse,textures@!ui!Octane!Customization!Icons!octane_ui_custo_ico_char_racer_%02d`tga,101.igz",
                  Racer[hero - 1]);
         icon = nitro_read_picture("juicedomain_race.pak", file, nitro_folder(), &iw, &ih, 0);
-        if (icon != NULL && iw > 0 && ih > 0) {
-            ow = tw * ih > th * iw ? ih * tw / th : iw;
-            oh = tw * ih > th * iw ? ih : iw * th / tw;
+        /* the head's own box in the icon: what isn't clear */
+        x0 = iw, x1 = -1, y0 = ih, y1 = -1;
+        for (y = 0; icon != NULL && y < ih; y++) {
+            for (x = 0; x < iw; x++) {
+                if ((icon[y * iw + x] >> 24) > 16) {
+                    x0 = x < x0 ? x : x0, x1 = x > x1 ? x : x1, y0 = y < y0 ? y : y0, y1 = y > y1 ? y : y1;
+                }
+            }
+        }
+        if (icon != NULL && x1 > x0 && y1 > y0) {
+            int bw = x1 - x0 + 1, bh = y1 - y0 + 1, dw, dh;
+
+            /* a picture of the place's shape with the head's box the whole of one side of it, and the head drawn over as much
+               of the other as the stretch allows, in the middle */
+            if (tw * bh > th * bw) {
+                oh = bh, ow = bh * tw / th;
+                dh = oh, dw = (int)((float)bw * FACE_STRETCH);
+                dw = dw > ow ? ow : dw;
+            } else {
+                ow = bw, oh = bw * th / tw;
+                dw = ow, dh = oh;
+            }
             out = calloc((size_t)ow * (size_t)oh, sizeof(uint32_t));
-            for (y = 0; out != NULL && y < ih; y++) {
-                for (x = 0; x < iw; x++) {
-                    out[((oh - ih) / 2 + y) * ow + (ow - iw) / 2 + x] = icon[(ih - 1 - y) * iw + x];
+            for (y = 0; out != NULL && y < dh; y++) {
+                /* (the icon's rows are from the bottom up) */
+                float fy = ((float)y + 0.5f) * (float)bh / (float)dh - 0.5f;
+                int ya = fy < 0 ? 0 : (int)fy, yb = ya + 1 < bh ? ya + 1 : bh - 1, c;
+                float ty = fy < 0 ? 0 : fy - (float)ya;
+                const uint32_t *ra = &icon[(y1 - ya) * iw + x0], *rb = &icon[(y1 - yb) * iw + x0];
+
+                for (x = 0; x < dw; x++) {
+                    float fx = ((float)x + 0.5f) * (float)bw / (float)dw - 0.5f;
+                    int xa = fx < 0 ? 0 : (int)fx, xb = xa + 1 < bw ? xa + 1 : bw - 1;
+                    float tx = fx < 0 ? 0 : fx - (float)xa, a[4] = { 0, 0, 0, 0 };
+                    const uint32_t from[4] = { ra[xa], ra[xb], rb[xa], rb[xb] };
+                    const float share[4] = { (1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty };
+                    uint32_t px = 0;
+                    int k;
+
+                    /* (colours weighed by how solid each is, so a clear pixel's colour doesn't come into the head's edge) */
+                    for (k = 0; k < 4; k++) {
+                        float solid = (float)(from[k] >> 24) * share[k];
+
+                        a[3] += solid;
+                        for (c = 0; c < 3; c++) {
+                            a[c] += (float)((from[k] >> (8 * c)) & 255) * solid;
+                        }
+                    }
+                    if (a[3] > 0.5f) {
+                        for (c = 0; c < 3; c++) {
+                            px |= (uint32_t)(a[c] / a[3] + 0.5f) << (8 * c);
+                        }
+                        px |= (uint32_t)(a[3] + 0.5f) << 24;
+                    }
+                    out[((oh - dh) / 2 + y) * ow + (ow - dw) / 2 + x] = px;
                 }
             }
             Face[hero - 1].w = ow;
