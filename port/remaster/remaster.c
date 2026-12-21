@@ -1279,6 +1279,11 @@ static void draw_fire(const RemasterObject *o, const RemasterFit *fit, const Fit
 }
 
 /* An arena's pieces: every placed line of the game's model (model.h, "box="), each fitted to its own box within the model */
+/* Jungle Bash's haze: the floor's far edge is about 7,400 from the eye, the stone head 8,500, the walls behind it 10,000 and more */
+#define HAZE_FROM 7000.0f
+#define HAZE_TO 11500.0f
+#define HAZE_MUCH 0.5f
+
 static void draw_placed(const RemasterObject *o) {
     int bank = (int)(o->sub->u6C.dbase - HeroModelBank), i;
 
@@ -1294,6 +1299,8 @@ static void draw_placed(const RemasterObject *o) {
         }
         gfx_clear(gaps ? 255 : 11, gaps ? 0 : 20, gaps ? 255 : 13);
     }
+    /* and what's far off is in a jungle's haze: none on the floor, most on the walls behind the stone head */
+    gfx_haze(HAZE_FROM, HAZE_TO, HAZE_MUCH, 0.62f, 0.78f, 0.80f);
     for (i = o->prop; i >= 0; i = remaster_prop_next(bank, o->entity, Drawn, i)) {
         const RemasterMesh *m = remaster_prop_index(i);
         const RemasterFit *fit = remaster_prop_fit(i);

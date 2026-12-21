@@ -148,6 +148,11 @@ int gfx_sun_casts(void);
 #define GFX_MAX_LIGHTS 6
 void gfx_light(float x, float y, float w, float reach, float r, float g, float b);
 
+/* Haze over the world in the frame being drawn, with the remaster's look: none nearer than from, the whole of it at to (both how
+   far from the eye, a GfxVert's w), much of the picture's colour given up to it at most (0 to 1), and its colour. A frame that
+   doesn't ask has none. */
+void gfx_haze(float from, float to, float much, float r, float g, float b);
+
 /* An icon, made sharp at 4x if icons is on (GfxConfig), or else as gfx_texture. Its id has to be another than the same pixels' as gfx_texture. */
 const GfxTex *gfx_texture_icon(uint64_t id, const void *pixels, int width_texels, int height, int bpp, const void *palette);
 int gfx_sharp_icons(void);

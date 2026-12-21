@@ -32,7 +32,9 @@ vec3 relit(vec3 c, vec3 n) {
 // And over that, colours a little richer: k of 1 as they are
 vec3 graded(vec3 c, float k) {
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    return clamp(mix(vec3(l), c, k), 0.0, 1.0);
+    // (and what's past 0.7 eases up to white, so a bright face keeps its colour and its shape)
+    c = max(mix(vec3(l), c, k), 0.0);
+    return mix(c, 1.0 - 0.3 * exp((0.7 - c) / 0.3), step(0.7, c));
 }
 
 // How much of the sun reaches a point of the view with that normal: 1 all of it, by nine reads of the sun's map round it

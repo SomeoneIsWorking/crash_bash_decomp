@@ -141,6 +141,22 @@ static SDL_GPUGraphicsPipeline *PipePost;
 static SDL_GPUSampler *SamplerPost;
 static SDL_GPUTexture *Glow, *BloomA, *BloomB, *BloomC, *BloomD;
 static int GlowW, GlowH;
+/* The remaster's light on the whole picture (draw_glow's last step, LIGHT_FS_SRC): the world's depths from the eye (EyeDepth, drawn
+   by draw_eye as the sun's map is), how open each point is to the sky from them (AoA, AoB: half the picture's size each way), and
+   the haze the frame asked for (gfx_haze: from, to, how much, its colour), the frame being drawn's and the shown one's */
+static SDL_GPUShader *EyeV, *LightF;
+static SDL_GPUGraphicsPipeline *PipeEye, *PipeLight;
+static SDL_GPUSampler *SamplerNear;
+static SDL_GPUTexture *EyeDepth, *AoA, *AoB;
+static int LightW, LightH, LightShow;
+static float Haze[6], ShownHaze[6];
+/* How far round a point counts for how open it is, in the view's units (a crate's about 250 across), how much it darkens, and the
+   most of the picture's width that's looked across; then how much darker the picture's corners are and how much more contrast */
+#define AO_REACH 130.0f
+#define AO_MUCH 3.0f
+#define AO_ACROSS 0.05f
+#define LOOK_CORNERS 0.3f
+#define LOOK_CONTRAST 0.22f
 /* The remaster's lights (gfx_light) and how many of the frame's triangles are its fire's (GFX_GLOW): the frame being drawn's, and
    the shown one's */
 typedef struct {
@@ -294,7 +310,9 @@ static const char *const FS_SRC =
     "}\n"
     "float3 graded(float3 c, float k) {\n"
     "  float l = dot(c, float3(0.2126, 0.7152, 0.0722));\n"
-    "  return saturate(lerp(float3(l, l, l), c, k));\n"
+    /* (what's past 0.7 eases up to white, so a bright face keeps its colour and its shape) */
+    "  c = max(lerp(float3(l, l, l), c, k), 0.0);\n"
+    "  return lerp(c, 1.0 - 0.3 * exp((0.7 - c) / 0.3), step(0.7, c));\n"
     "}\n"
     "float sunlit(float3 p, float3 n, float ndl) {\n"
     "  if (lp.z < 0.5) return 1.0;\n"
@@ -417,6 +435,109 @@ static const char *const POST_FS_SRC =
     "  return float4(1.0 - (1.0 - t) * (1.0 - saturate(g)), 1.0);\n"
     "}\n";
 
+/* The world's depths from the eye, for the remaster's light on the whole picture (LIGHT_FS_SRC): the picture's own vertices where
+ * they're drawn, but only the world's (a vertex alpha over 0.45: gfx_own_light), the rest put where nothing's drawn. Its fragment
+ * shader is the sun's map's. */
+static const char *const EYE_VS_SRC =
+    "struct In { float4 pos : TEXCOORD0; float2 uv : TEXCOORD1; float4 col : TEXCOORD2; float4 nrm : TEXCOORD3; };\n"
+    "struct Out { float2 uv : TEXCOORD0; float4 pos : SV_Position; };\n"
+    "Out main(In i) {\n"
+    "  Out o;\n"
+    "  o.pos = i.col.a > 0.45 ? i.pos : float4(4.0, 4.0, 4.0, 1.0);\n"
+    "  o.uv = i.uv;\n"
+    "  return o;\n"
+    "}\n";
+
+/* The remaster's light on the whole picture, from the world's depths from the eye (z: put_vert's, a layer and how far in it; 1
+ * where there's nothing). mode.x says which step.
+ * 0: how open each point is to the sky (1: wholly), from the points round it: the world's place at a pixel is worked back from
+ *    its depth (view, as FS_SRC's), its slope from the pixels beside it, and each of ten points round it, within ao.x of the
+ *    view's units, counts by how far it stands above that slope. ao.y: how much. ao.z: the furthest across the picture.
+ * 1: that blurred along mode.yz, a texel that way, but not across a step in depth.
+ * 2: the picture (a; its alpha how much of the world it is, so the HUD's left as it is) with all of it: the open-ness (o) darkens
+ *    it, a little blue, as a shadow's light is the sky's; haze by its distance (haze: from, 1 over how far to the whole of it, how
+ *    much at most; hazec its colour); the glow (b, c: mode.y and mode.z of each, as POST_FS_SRC's last step); then more contrast
+ *    (look.y), shadows a little cool and lights a little warm, and the picture's corners darker (look.x).
+ *    ao.w over 0.5: the open-ness alone, a test's.
+ * dz: x and y the nearest and furthest depths (put_vert), z and w a texel of z. */
+static const char *const LIGHT_FS_SRC =
+    "Texture2D<float4> a : register(t0, space2);\n"
+    "Texture2D<float4> b : register(t1, space2);\n"
+    "Texture2D<float4> c : register(t2, space2);\n"
+    "Texture2D<float4> o : register(t3, space2);\n"
+    "Texture2D<float> z : register(t4, space2);\n"
+    "SamplerState sa : register(s0, space2);\n"
+    "SamplerState sb : register(s1, space2);\n"
+    "SamplerState sc : register(s2, space2);\n"
+    "SamplerState so : register(s3, space2);\n"
+    "SamplerState sz : register(s4, space2);\n"
+    "cbuffer U : register(b0, space3) { float4 mode; float4 view; float4 dz; float4 ao; float4 haze; float4 hazec; float4 look; };\n"
+    "float eye(float2 uv) {\n"
+    "  float d = z.SampleLevel(sz, uv, 0.0) * 64.0;\n"
+    "  if (d > 63.9995) return 1e9;\n"
+    "  float n = d >= 63.0 ? 512.0 : dz.x;\n"
+    "  return n / (1.0 - frac(d) * (dz.y - n) / dz.y);\n"
+    "}\n"
+    "float3 at(float2 uv, float w) {\n"
+    "  return float3((uv.x * 2.0 - 1.0 - view.x) * view.y, (view.z - 1.0 + uv.y * 2.0) * view.w, 1.0) * w;\n"
+    "}\n"
+    "float4 main(float2 uv : TEXCOORD0) : SV_Target0 {\n"
+    "  float w0 = eye(uv);\n"
+    "  if (mode.x < 0.5) {\n"
+    "    if (w0 > 1e8) return float4(1.0, 1.0, 1.0, 1.0);\n"
+    "    float3 p = at(uv, w0);\n"
+    "    float2 tx = float2(dz.z, 0.0), ty = float2(0.0, dz.w);\n"
+    "    float wl = eye(uv - tx), wr = eye(uv + tx), wu = eye(uv - ty), wd = eye(uv + ty);\n"
+    "    float3 dx = abs(wl - w0) < abs(wr - w0) ? p - at(uv - tx, wl) : at(uv + tx, wr) - p;\n"
+    "    float3 dy = abs(wu - w0) < abs(wd - w0) ? p - at(uv - ty, wu) : at(uv + ty, wd) - p;\n"
+    "    float3 n = cross(dx, dy);\n"
+    "    if (dot(n, n) <= 0.0) return float4(1.0, 1.0, 1.0, 1.0);\n"
+    "    n = normalize(n);\n"
+    "    if (dot(n, p) > 0.0) n = -n;\n"
+    "    float2 r = min(float2(ao.x / (w0 * view.y), ao.x / (w0 * view.w)) * 0.5, float2(ao.z, ao.z * dz.w / dz.z));\n"
+    "    float2 px = uv / dz.zw;\n"
+    "    float turn = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715)))) * 6.2831853;\n"
+    "    float reach = 1.0 / (ao.x * ao.x * 2.25);\n"
+    "    float sum = 0.0;\n"
+    "    for (int k = 0; k < 10; k++) {\n"
+    "      float an = turn + float(k) * 2.3999632;\n"
+    "      float2 q = uv + float2(cos(an), sin(an)) * (sqrt((float(k) + 0.5) / 10.0) * r);\n"
+    "      float3 v = at(q, eye(q)) - p;\n"
+    "      float dd = dot(v, v);\n"
+    "      sum += saturate(dot(v, n) * rsqrt(dd + 1.0) - 0.12) * saturate(1.0 - dd * reach);\n"
+    "    }\n"
+    "    float open = saturate(1.0 - ao.y * sum / 8.8);\n"
+    "    return float4(open, open, open, 1.0);\n"
+    "  }\n"
+    "  if (mode.x < 1.5) {\n"
+    "    float sum = 0.0, all = 0.0;\n"
+    "    for (int k = -3; k <= 3; k++) {\n"
+    "      float2 q = uv + mode.yz * float(k);\n"
+    "      float g = exp(-float(k * k) / 6.0) * saturate(1.0 - abs(eye(q) - w0) / (0.012 * w0)) + 0.0001;\n"
+    "      sum += a.SampleLevel(sa, q, 0.0).r * g;\n"
+    "      all += g;\n"
+    "    }\n"
+    "    sum /= all;\n"
+    "    return float4(sum, sum, sum, 1.0);\n"
+    "  }\n"
+    "  float4 t = a.Sample(sa, uv);\n"
+    "  float open = o.Sample(so, uv).r;\n"
+    "  if (ao.w > 0.5) return float4(open, open, open, 1.0);\n"
+    "  float3 col = t.rgb;\n"
+    "  float l = dot(col, float3(0.2126, 0.7152, 0.0722));\n"
+    "  col *= 1.0 - (1.0 - open) * t.a * (1.0 - 0.2 * saturate(l * 1.3)) * float3(0.92, 0.86, 0.72);\n"
+    "  float f = w0 > 1e8 ? 0.0 : saturate((w0 - haze.x) * haze.y);\n"
+    "  col = lerp(col, hazec.rgb, f * f * (3.0 - 2.0 * f) * haze.z * t.a);\n"
+    "  float3 g = b.Sample(sb, uv).rgb * mode.y + c.Sample(sc, uv).rgb * mode.z;\n"
+    "  col = 1.0 - (1.0 - col) * (1.0 - saturate(g));\n"
+    "  float3 gr = lerp(col, col * col * (3.0 - 2.0 * col), look.y);\n"
+    "  l = dot(gr, float3(0.2126, 0.7152, 0.0722));\n"
+    "  gr += lerp(float3(-0.012, 0.0, 0.022), float3(0.02, 0.008, -0.022), l);\n"
+    "  float2 d = uv - 0.5;\n"
+    "  gr *= 1.0 - look.x * smoothstep(0.3, 2.0, dot(d, d) * 4.0);\n"
+    "  return float4(lerp(col, saturate(gr), t.a), 1.0);\n"
+    "}\n";
+
 /* The sun's map: the same vertices, each put where the sun sees it (view, l0, l1, l2 as FS_SRC's); only those of the world
  * (an alpha over 0.1, but for 0.38's, a model of the remaster's in the HUD: FS_SRC, VS_SRC), the rest put where nothing's drawn. A
  * picture's clear texels cast nothing (mode.y: textured). */
@@ -469,6 +590,10 @@ typedef long(__stdcall *D3DCompileFn)(const void *, size_t, const char *, const 
 #include "shaders/post_frag.h"
 #include "shaders/post_vert_msl.h"
 #include "shaders/post_frag_msl.h"
+#include "shaders/light_vert.h"
+#include "shaders/light_frag.h"
+#include "shaders/light_vert_msl.h"
+#include "shaders/light_frag_msl.h"
 #endif
 
 /* A shader from its code for the GPU API in use */
@@ -522,6 +647,10 @@ static SDL_GPUShader *make_shader(const char *src, const char *profile, SDL_GPUS
     (void)src;
     (void)profile;
     if (SDL_GetGPUShaderFormats(Device) & SDL_GPU_SHADERFORMAT_MSL) {
+        if (shadow == 3) {
+            return create_shader(vertex ? light_vert_msl : light_frag_msl, vertex ? sizeof(light_vert_msl) - 1 : sizeof(light_frag_msl) - 1,
+                                 "main0", SDL_GPU_SHADERFORMAT_MSL, stage, samplers, uniforms);
+        }
         if (shadow == 2) {
             return create_shader(vertex ? post_vert_msl : post_frag_msl, vertex ? sizeof(post_vert_msl) - 1 : sizeof(post_frag_msl) - 1, "main0",
                                  SDL_GPU_SHADERFORMAT_MSL, stage, samplers, uniforms);
@@ -532,6 +661,10 @@ static SDL_GPUShader *make_shader(const char *src, const char *profile, SDL_GPUS
         }
         return create_shader(vertex ? gfx_vert_msl : gfx_frag_msl, vertex ? sizeof(gfx_vert_msl) - 1 : sizeof(gfx_frag_msl) - 1, "main0",
                              SDL_GPU_SHADERFORMAT_MSL, stage, samplers, uniforms);
+    }
+    if (shadow == 3) {
+        return create_shader(vertex ? (const void *)light_vert_spv : (const void *)light_frag_spv,
+                             vertex ? sizeof(light_vert_spv) : sizeof(light_frag_spv), "main", SDL_GPU_SHADERFORMAT_SPIRV, stage, samplers, uniforms);
     }
     if (shadow == 2) {
         return create_shader(vertex ? (const void *)post_vert_spv : (const void *)post_frag_spv,
@@ -731,6 +864,48 @@ static int ready_glow(void) {
     return Glow != NULL && BloomA != NULL && BloomB != NULL && BloomC != NULL && BloomD != NULL;
 }
 
+/* What the remaster's light on the whole picture needs (LIGHT_FS_SRC), made as the renderer starts, after the sun's and the glow's:
+   without, the picture has its glow alone */
+static void make_light(void) {
+    SDL_GPUGraphicsPipelineCreateInfo p;
+    SDL_GPUColorTargetDescription c;
+    SDL_GPUSamplerCreateInfo sc;
+    const char *e = getenv("CRASHBASH_GFX_LIGHT"); /* a test's: 0 for none, ao for the contact shading alone */
+
+    LightShow = e != NULL && e[0] == 'a';
+    if (PipePost == NULL || ShadowF == NULL || (e != NULL && e[0] == '0')) {
+        return;
+    }
+    EyeV = make_shader(EYE_VS_SRC, "vs_5_1", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 3);
+    LightF = make_shader(LIGHT_FS_SRC, "ps_5_1", SDL_GPU_SHADERSTAGE_FRAGMENT, 5, 1, 3);
+    if (EyeV == NULL || LightF == NULL) {
+        return;
+    }
+    PipeEye = make_pipeline_for(EyeV, ShadowF, 0, 0, 0, 0, 1, SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_SAMPLECOUNT_1, 1);
+    SDL_zero(p);
+    SDL_zero(c);
+    c.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    p.vertex_shader = PostV;
+    p.fragment_shader = LightF;
+    p.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    p.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    p.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    p.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    p.target_info.color_target_descriptions = &c;
+    p.target_info.num_color_targets = 1;
+    PipeLight = SDL_CreateGPUGraphicsPipeline(Device, &p);
+    SDL_zero(sc);
+    sc.min_filter = SDL_GPU_FILTER_NEAREST;
+    sc.mag_filter = SDL_GPU_FILTER_NEAREST;
+    sc.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sc.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    SamplerNear = SDL_CreateGPUSampler(Device, &sc);
+    if (PipeEye == NULL || PipeLight == NULL || SamplerNear == NULL) {
+        fprintf(stderr, "No light on the whole picture: %s\n", SDL_GetError());
+        PipeLight = NULL;
+    }
+}
+
 /* One step of it: a (and b and c) drawn over the whole of to, as mode says (POST_FS_SRC) */
 static void post_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *to, SDL_GPUTexture *a, SDL_GPUTexture *b, SDL_GPUTexture *c, float m0, float m1,
                       float m2, float m3) {
@@ -756,7 +931,10 @@ static void post_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *to, SDL_GPUText
 }
 
 /* The picture with its glow, into Glow: the world's bright parts (a fire, the sun on pale stone) spread a little way and a long way */
-static void draw_glow(SDL_GPUCommandBuffer *cmd) {
+static void light_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *to, SDL_GPUTexture *a, SDL_GPUTexture *o, float m0, float m1, float m2, float m3);
+
+/* (lit: with the light on the whole picture too, the world's depths being in EyeDepth) */
+static void draw_glow(SDL_GPUCommandBuffer *cmd, int lit) {
     float aw = (float)(GlowW / 4 > 0 ? GlowW / 4 : 1), ah = (float)(GlowH / 4 > 0 ? GlowH / 4 : 1);
     float cw = (float)(GlowW / 16 > 0 ? GlowW / 16 : 1), ch = (float)(GlowH / 16 > 0 ? GlowH / 16 : 1);
 
@@ -766,7 +944,14 @@ static void draw_glow(SDL_GPUCommandBuffer *cmd) {
     post_pass(cmd, BloomC, BloomA, NULL, NULL, 2, 1 / aw, 1 / ah, 0);
     post_pass(cmd, BloomD, BloomC, NULL, NULL, 1, 1 / cw, 0, 0);
     post_pass(cmd, BloomC, BloomD, NULL, NULL, 1, 0, 1 / ch, 0);
-    post_pass(cmd, Glow, Target, BloomA, BloomC, 3, BLOOM_NEAR, BLOOM_WIDE, 0);
+    if (!lit) {
+        post_pass(cmd, Glow, Target, BloomA, BloomC, 3, BLOOM_NEAR, BLOOM_WIDE, 0);
+        return;
+    }
+    light_pass(cmd, AoA, Target, NULL, 0, 0, 0, 0);
+    light_pass(cmd, AoB, AoA, NULL, 1, 2.0f / (float)LightW, 0, 0);
+    light_pass(cmd, AoA, AoB, NULL, 1, 0, 2.0f / (float)LightH, 0);
+    light_pass(cmd, Glow, Target, AoA, 2, BLOOM_NEAR, BLOOM_WIDE, 0);
 }
 
 /* For the picture the game's drawn into */
@@ -1254,6 +1439,7 @@ int gfx_init(void *window, const GfxConfig *config) {
     }
     make_sun();
     make_glow();
+    make_light();
     Samples = sample_count(config->antialias);
     Smooth = config->smooth;
     if (!make_pipelines()) {
@@ -1462,7 +1648,17 @@ void gfx_light(float x, float y, float w, float reach, float r, float g, float b
     l->rgb[2] = b;
 }
 
+void gfx_haze(float from, float to, float much, float r, float g, float b) {
+    Haze[0] = from;
+    Haze[1] = to;
+    Haze[2] = much;
+    Haze[3] = r;
+    Haze[4] = g;
+    Haze[5] = b;
+}
+
 void gfx_begin_frame(void) {
+    Haze[2] = 0;
     NumLights = 0;
     NumGlow = 0;
     NumTris = 0;
@@ -2905,6 +3101,136 @@ static void draw_shadows(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) 
     SDL_EndGPURenderPass(pass);
 }
 
+/* Its pictures, the size of the glow's (ready_glow first): the world's depths from the eye, and two of half the size each way for
+   how open each point is */
+static int ready_light(void) {
+    SDL_GPUTextureCreateInfo t;
+
+    if (PipeLight == NULL) {
+        return 0;
+    }
+    if (EyeDepth != NULL && LightW == GlowW && LightH == GlowH) {
+        return AoA != NULL && AoB != NULL;
+    }
+    if (EyeDepth != NULL) {
+        SDL_ReleaseGPUTexture(Device, EyeDepth);
+    }
+    if (AoA != NULL) {
+        SDL_ReleaseGPUTexture(Device, AoA);
+    }
+    if (AoB != NULL) {
+        SDL_ReleaseGPUTexture(Device, AoB);
+    }
+    SDL_zero(t);
+    t.type = SDL_GPU_TEXTURETYPE_2D;
+    t.layer_count_or_depth = 1;
+    t.num_levels = 1;
+    t.width = (Uint32)GlowW;
+    t.height = (Uint32)GlowH;
+    t.format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    t.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    EyeDepth = SDL_CreateGPUTexture(Device, &t);
+    t.width = (Uint32)(GlowW / 2 > 0 ? GlowW / 2 : 1);
+    t.height = (Uint32)(GlowH / 2 > 0 ? GlowH / 2 : 1);
+    t.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    t.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    AoA = SDL_CreateGPUTexture(Device, &t);
+    AoB = SDL_CreateGPUTexture(Device, &t);
+    LightW = GlowW;
+    LightH = GlowH;
+    return EyeDepth != NULL && AoA != NULL && AoB != NULL;
+}
+
+/* One step of it: a (and the glow's two, and o) drawn over the whole of to, as mode says (LIGHT_FS_SRC) */
+static void light_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *to, SDL_GPUTexture *a, SDL_GPUTexture *o, float m0, float m1, float m2, float m3) {
+    SDL_GPUColorTargetInfo ct;
+    SDL_GPUTextureSamplerBinding tb[5];
+    SDL_GPURenderPass *pass;
+    float u[28];
+
+    SDL_zero(ct);
+    ct.texture = to;
+    ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    pass = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
+    SDL_BindGPUGraphicsPipeline(pass, PipeLight);
+    tb[0].texture = a;
+    tb[1].texture = BloomA;
+    tb[2].texture = BloomC;
+    tb[3].texture = o != NULL ? o : a;
+    tb[4].texture = EyeDepth;
+    tb[0].sampler = tb[1].sampler = tb[2].sampler = tb[3].sampler = SamplerPost;
+    tb[4].sampler = SamplerNear;
+    SDL_BindGPUFragmentSamplers(pass, 0, tb, 5);
+    u[0] = m0;
+    u[1] = m1;
+    u[2] = m2;
+    u[3] = m3;
+    view_back(&u[4]);
+    u[8] = DEPTH_NEAR_REMASTER;
+    u[9] = DEPTH_FAR;
+    u[10] = 1.0f / (float)LightW;
+    u[11] = 1.0f / (float)LightH;
+    u[12] = AO_REACH;
+    u[13] = AO_MUCH;
+    u[14] = AO_ACROSS;
+    u[15] = (float)LightShow;
+    u[16] = ShownHaze[0];
+    u[17] = ShownHaze[1] > ShownHaze[0] ? 1.0f / (ShownHaze[1] - ShownHaze[0]) : 0;
+    u[18] = ShownHaze[2];
+    u[19] = 0;
+    u[20] = ShownHaze[3];
+    u[21] = ShownHaze[4];
+    u[22] = ShownHaze[5];
+    u[23] = 0;
+    u[24] = LOOK_CORNERS;
+    u[25] = LOOK_CONTRAST;
+    u[26] = u[27] = 0;
+    SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof(u));
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+}
+
+/* The world's depths from the eye, into EyeDepth: the picture's solid runs again, as the sun's map's are (draw_shadows) */
+static void draw_eye(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) {
+    SDL_GPUDepthStencilTargetInfo dt;
+    SDL_GPURenderPass *pass;
+    SDL_GPUBufferBinding vb;
+    SDL_GPUTextureSamplerBinding tb;
+    int i;
+
+    SDL_zero(dt);
+    dt.texture = EyeDepth;
+    dt.clear_depth = 1;
+    dt.load_op = SDL_GPU_LOADOP_CLEAR;
+    dt.store_op = SDL_GPU_STOREOP_STORE;
+    dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    dt.cycle = true;
+    pass = SDL_BeginGPURenderPass(cmd, NULL, 0, &dt);
+    if (pass == NULL) {
+        return;
+    }
+    vb.buffer = VertexBuf;
+    vb.offset = 0;
+    SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
+    SDL_BindGPUGraphicsPipeline(pass, PipeEye);
+    tb.texture = Atlas;
+    tb.sampler = Sampler;
+    SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+    for (i = 0; i < count; i++) {
+        const Run *r = &runs[i];
+        float mode[4] = { 0, r->textured ? 1.0f : 0.0f, 0, 0 };
+
+        if (r->blend != BLEND_DEPTH) {
+            continue;
+        }
+        SDL_PushGPUFragmentUniformData(cmd, 0, mode, sizeof(mode));
+        SDL_DrawGPUPrimitives(pass, r->count, 1, r->first, 0);
+    }
+    SDL_EndGPURenderPass(pass);
+}
+
 /* Runs from first to last drawn, into the game's picture or the examples' (psx: its pipelines, its sampler, its clips) */
 static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const Run *runs, int first, int last, int psx) {
     SDL_GPUBufferBinding vb;
@@ -3197,6 +3523,7 @@ static void draw_shown(float step) {
     SDL_GPUTexture *swap = NULL, *shown = Target;
     Uint32 sw = 0, sh = 0;
     int shot_launcher = 0;
+    int glow, lit;
     GpuVert *gv;
     SDL_GPUCopyPass *copy;
     SDL_GPURenderPass *pass;
@@ -3394,6 +3721,12 @@ static void draw_shown(float step) {
     if (shadows_shown() && mainRuns != 0) {
         draw_shadows(cmd, runs, mainRuns);
     }
+    /* the remaster's look has a glow and a light on the whole picture, which needs the world's depths from the eye */
+    glow = ShownRelight && ready_glow();
+    lit = glow && ready_light();
+    if (lit) {
+        draw_eye(cmd, runs, mainRuns);
+    }
     SDL_zero(ct);
     ct.texture = Target;
     ct.clear_color.r = ClearRGB[0] / 255.0f;
@@ -3438,8 +3771,8 @@ static void draw_shown(float step) {
     }
 
     /* the remaster's look has a glow, in a picture of its own: the game's is what the next one starts from, and is left as it is */
-    if (ShownRelight && ready_glow()) {
-        draw_glow(cmd);
+    if (glow) {
+        draw_glow(cmd, lit);
         shown = Glow;
     }
     if (ShotPath != NULL) {
@@ -3843,6 +4176,7 @@ void gfx_end_frame(void) {
     ClearPending = 0;
     memcpy(ShownLights, Lights, sizeof(ShownLights));
     NumShownLights = NumLights;
+    memcpy(ShownHaze, Haze, sizeof(ShownHaze));
     NumShownGlow = NumGlow;
     /* a test run that's after speed draws now and then, when it wants a shot, and while new textures are waiting to go up */
     if (DrawEvery > 1 && ShotPath == NULL && NumDirty == 0 && ++DrawnSince < DrawEvery) {

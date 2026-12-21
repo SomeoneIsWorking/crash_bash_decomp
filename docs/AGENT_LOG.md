@@ -72,6 +72,9 @@ face by face, not mixed. The frame's triangles are the remaster's budget: the Ju
 at the user's settings (REMASTER.md, What paid for them), so whatever is added there has to be paid for, and timed
 (`--frames 600` and `1500` with `--fps 120 --vsync 1 --antialias 8 --upscale 4 --widescreen`, the difference being the
 busiest 900 frames, against the build before).
+For the look (the user's word: not AAA yet), told to the user biggest first and done one at a time at their word: the HUD
+(still the PS1's), the heroes' animation, the floor (plain, half the picture), things that move (wind, dust), sharper pictures
+(256 texels at most, no smaller copies), the game's own effects. The lighting pass is in (REMASTER.md, Light on the whole picture).
 **The remaster is Windows only for now (the user's word), and its
 shadow work stalls the Linux build in an arena under the container's software Vulkan, with the remaster off too
 (REMASTER.md, Windows only for now): that has to be fixed before PR 34 goes into `main`.**
@@ -696,6 +699,17 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 ## Session log
 
 Newest first, a few lines each. Details are in the commits.
+
+- 2026-12-21 (late night): the user asked what was still missing ("not AAA"): told, biggest first, the PS1 HUD, heroes that
+  don't move, flat light, a plain floor, nothing moving, mixed sharpness, the game's own effects. Their word: start the
+  lighting pass. Done (REMASTER.md, Light on the whole picture): the world's depths drawn once more from the eye, contact
+  shading from them, haze by distance (`gfx_haze`, asked for by Jungle Bash), bright faces eased up to white, and a look
+  (contrast, cool shadows, warm lights, darker corners) on the world only. HLSL in gfx.c and GLSL (`light.vert`, `light.frag`,
+  `gfx.frag`; `make.sh` knows them). No cost on the game's side; the card's load is 35% with it on or off. Gotcha for timing:
+  runs went erratic this session (the same build 35 s and 45 s) with the card at a third of its load: a Logitech program
+  (`logioptionsplus_agent`) had one core to itself all day. Time two builds in turn, take each one's best, and look at
+  what else is running first. Still on the list for the look, in the order told: the HUD, the heroes' animation (the plan's
+  phase 4), the floor, things that move (wind, dust), sharper pictures, the game's own effects.
 
 - 2026-12-21 (night, after that again): the user's word: the dirt meets the grass in a hard line, more foliage, Crash
   Bandicoot's look. Done (REMASTER.md, The floor's edge): a ragged strip of grass over the rim on all four sides (a new props

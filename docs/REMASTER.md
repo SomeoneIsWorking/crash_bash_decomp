@@ -181,8 +181,31 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   `CRASHBASH_GFX_TIME=1` now says how many of a frame's triangles were drawn and how many more were given for shadows. With
   the plants' pictures the atlas at the default size (no upscaling) fills and is emptied once more as the arena starts (twice,
   not once; never at 4X, whose atlas is four times the size): the next pictures added there need the atlas looked at.
+  **Light on the whole picture** (the user's word, 2026-12-21: better, but the scene "still feels wrong and not AAA"; of what
+  was missing, this first). All of it is the graphics card's work on the finished picture, so it costs the game's side
+  nothing: the frame's triangles are the remaster's budget, and none are added. With it on and off the card's load is the
+  same 35% at the user's settings and a timed run takes as long.
+  - **The world's depths from the eye** (`draw_eye`, `EyeDepth`). The picture's own depth buffer can't be read (it's
+    anti-aliased, and thrown away), so the frame's solid runs are drawn once more, depths only, as the sun's map is, but from
+    the eye (`EYE_VS_SRC`, with the sun's map's fragment shader) and only the world's vertices (an alpha over 0.45). A depth is
+    a layer and how far in it (`put_vert`), and the last step works the distance back from it (`eye` in `LIGHT_FS_SRC`).
+  - **Contact shading** (`LIGHT_FS_SRC`, step 0, at half the picture's size, then blurred each way but not across a step in
+    depth). Each point's place is worked back from its depth and its slope from the pixels beside it; ten points round it,
+    within 130 units (`AO_REACH`; a crate's about 250 across), count by how far each stands above that slope. What's shut in
+    is darkened, a little blue: under a crate, at a wall's foot, inside a plant. `CRASHBASH_GFX_LIGHT=ao` shows it alone.
+  - **Haze** (`gfx_haze`, a frame's own, as its lights are: none unless asked for). Jungle Bash asks in `draw_placed`: none
+    nearer than 7,000 from the eye, so none on the floor, and half the colour given up to a pale blue-green by 11,500, so the
+    walls behind the stone head stand back. Where nothing solid was drawn there's none.
+  - **Bright faces keep their colour** (`graded` in the main shader): what's past 0.7 eases up to white where it used to be
+    cut off at 1, so the sunlit dirt isn't one flat orange.
+  - **The look** (the last step): a little more contrast (`LOOK_CONTRAST`), shadows a little cool and lights a little warm, and
+    the picture's corners darker (`LOOK_CORNERS`), which draws the eye to the floor.
+  All but the bright faces' easing go by the picture's alpha, which says how much of a pixel is the world's, so the HUD is left
+  as it is. It's on wherever the remaster's look is (the game's own arenas too, but for the haze). `CRASHBASH_GFX_LIGHT=0`
+  leaves it out, for a test. Not seen by the user yet: how strong each part is was set by eye from shots.
   **Windows only for now** (the user's word, 2026-12-21: this proof of concept is Windows only). The same shaders are in GLSL
-  (`shaders/gfx.vert`, `gfx.frag`, `shadow.vert`, `shadow.frag`, and the glow's `post.vert`, `post.frag`) and compile, and the
+  (`shaders/gfx.vert`, `gfx.frag`, `shadow.vert`, `shadow.frag`, the glow's `post.vert`, `post.frag`, and the whole picture's
+  light's `light.vert`, `light.frag`) and compile, and the
   Linux build's menu draws with them, glow and all, but
   under the container's software Vulkan (lavapipe, Mesa 22.3) the Linux build stalls as an arena starts, **with the remaster
   off too**: each picture's 400 draw calls take over a second in the driver and its memory grows until it's killed (the last
