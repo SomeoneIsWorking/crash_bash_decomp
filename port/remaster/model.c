@@ -582,7 +582,7 @@ static void load_props(void) {
        crate games' objects) as Nitro-Fueled's, from its shared archive. Its plain crate is a stone block in the jungle, so stays. */
     add_prop(DB_CRATE_OBJECTS, 8193, "permanent.pak", "models/Levels/Crash1/crates/Crash_Crate_Nitro.igz");
     add_prop(DB_CRATE_OBJECTS, 8201, "permanent.pak", "actors/Octane/Levels/Crates/TNTCrate.igz");
-    add_prop(DB_CRATE_OBJECTS, 8210, "permanent.pak", "actors/Octane/Levels/Crates/TNTCrate.igz"); /* lit, counting down */
+    /* a lit TNT (8210) stays the game's: its countdown's number is in the game's model, and Nitro-Fueled's is a shader's */
 }
 
 const RemasterMesh *remaster_prop_mesh(int bank, int entity, int *index) {

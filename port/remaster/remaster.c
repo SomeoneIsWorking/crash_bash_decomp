@@ -498,6 +498,15 @@ static void draw_new(const RemasterObject *o) {
         const RemasterPart *part = &m->parts[p];
         const RemasterImage *img = part->image >= 0 ? &m->images[part->image] : NULL;
         const GfxTex *tex = img != NULL ? picture_of(key, part->image, img) : NULL;
+        /* a prop's part over another (a crate's lettering on its sides) drawn a little nearer, so the two don't flicker through each
+           other: a bit more each part, along its view of the eye */
+        float lift = o->prop >= 0 ? (float)p * 0.004f : 0;
+
+        /* a prop's part with no picture when it has others is what's not read (a blob shadow's material in another level's archive):
+           left out rather than drawn white */
+        if (o->prop >= 0 && img == NULL && m->nimages > 0) {
+            continue;
+        }
 
         for (t = part->first; t < part->first + part->count; t++) {
             const uint32_t *i = &m->tri[t * 3];
@@ -513,6 +522,7 @@ static void draw_new(const RemasterObject *o) {
                 float u = m->uv[i[j] * 2] - du, w = m->uv[i[j] * 2 + 1] - dw;
 
                 q[j] = proj[i[j]];
+                q[j].w -= lift * q[j].w;
                 rgba[j] = lit(m->rgba[i[j]], shade[i[j]], tex != NULL);
                 u = u < 0 ? 0 : u > 1 ? 1 : u;
                 w = w < 0 ? 0 : w > 1 ? 1 : w;
