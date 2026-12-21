@@ -200,8 +200,10 @@ static int hero_of(const struct subengine *sub, int *player) {
         for (i = 0; i < 4; i++) {
             const TitlesObj *o = (const TitlesObj *)&CharSelectors[i];
 
-            /* its model is the menu's, one for each hero; a hero of a pack (an extra card) is left as it is */
-            if (o->sub == sub && (o->flags & 1) && (u32)o->card < 8 && (u32)(CharCards[o->card].hero - 1) < 8) {
+            /* its model is the menu's, one for each hero; a hero of a pack (an extra card) is left as it is. The same object shows
+               the level select's previews after, with the pick still marked: only while it shows the card's own model */
+            if (o->sub == sub && (o->flags & 1) && (u32)o->card < 8 && (u32)(CharCards[o->card].hero - 1) < 8 &&
+                (u32)CharCards[o->card].model < DB_COUNT && sub->u6C.dbase == &HeroModelBank[CharCards[o->card].model]) {
                 *player = i;
                 return CharCards[o->card].hero;
             }
