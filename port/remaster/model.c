@@ -627,7 +627,7 @@ static const char *const BuiltIn[] = {
        from and to, z from and to, z growing away from the eye). The game's shell (20481) is one model of 642 faces: the banks, the
        walls, the temple and every stone. Nothing of Nitro-Fueled's is that arena, so it's built of its pieces, each a line. The light
        shafts (20489, 20495) stay the game's */
-    /* its floor: a square of Temple Turmoil's dirt, and strips of it leant up as the rim round it (not the near side, which the bank hides) */
+    /* the floor: dirt, and its rim up to the grass */
     "36 20492 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
     "crop=-215,-181,-17,17 shade=1.15 box=-2400,2450,-30,0,-3300,1450",
     "36 20481 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
@@ -636,46 +636,70 @@ static const char *const BuiltIn[] = {
     "crop=-215,-213,-17,17 shade=1.15 roll=46 box=2144,2406,85,95,-3400,1500",
     "36 20481 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
     "crop=-215,-181,-17,-15 shade=1.15 tilt=46 box=-2400,2450,85,95,1131,1393",
-    /* the banks: Jungle Boogie's grass, leant up away from the floor; where two cross at a corner the higher shows */
+    /* the banks: grass, steep from the floor as a bowl is, then easing out */
     "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 roll=-20 box=-5200,-2240,676,686,-4600,3300",
+    "crop=1.50,1.74,-2.60,-2.00 roll=-28 box=-2475,-2204,135,145,-4600,3300",
     "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 roll=20 box=2290,5250,676,686,-4600,3300",
+    "crop=1.50,1.74,-2.60,-2.00 roll=-48 box=-3113,-2306,491,501,-4600,3300",
     "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=8 box=-5200,5200,319,329,1371,3291",
+    "crop=1.50,1.74,-2.60,-2.00 roll=-24 box=-3504,-2935,899,909,-4600,3300",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 roll=-9 box=-5391,-3448,1158,1168,-4600,3300",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 roll=28 box=2254,2525,135,145,-4600,3300",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 roll=48 box=2356,3163,491,501,-4600,3300",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 roll=24 box=2985,3554,899,909,-4600,3300",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 roll=9 box=3498,5441,1158,1168,-4600,3300",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=28 box=-5200,-1250,135,145,1335,1606",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=48 box=-5200,-1250,491,501,1437,2244",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=24 box=-5200,-1250,899,909,2066,2635",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=28 box=1250,5200,135,145,1335,1606",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=48 box=1250,5200,491,501,1437,2244",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=24 box=1250,5200,899,909,2066,2635",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=6 box=-5200,5200,907,917,2497,3402",
     "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
     "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=-3 box=-5200,5200,207,217,-4629,-3229",
-    /* the temple at the back: Papu's Pyramid's ziggurat, its carved face to the floor */
+    /* the temple */
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_Ziggurat01.igz "
     "shade=0.8 turn=90 box=-1300,1300,0,2550,1450,3390",
     /* the wall behind, each side of it */
     "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_Temple_Wall_Blue.igz "
-    "shade=0.7 turn=90 box=-3900,-1300,380,2420,2700,3050",
+    "shade=0.7 turn=90 box=-3900,-1300,850,2420,2700,3050",
     "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_Temple_Wall_Blue.igz "
-    "shade=0.7 turn=90 box=1300,3900,380,2420,2700,3050",
+    "shade=0.7 turn=90 box=1300,3900,850,2420,2700,3050",
     /* the walls from the temple out to each side */
     "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_wall_Blue.igz "
-    "shade=0.7 turn=130 whole box=-3500,-1500,380,1380,600,2400",
+    "shade=0.7 turn=130 whole box=-3700,-1700,850,1850,800,2600",
     "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_wall_Blue.igz "
-    "shade=0.7 turn=50 whole box=1500,3500,380,1380,600,2400",
+    "shade=0.7 turn=50 whole box=1700,3700,850,1850,800,2600",
     /* the wall down the left */
     "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_wall_Blue.igz "
-    "shade=0.7 turn=180 box=-3350,-3070,420,1345,-3150,-1050",
-    /* a statue each side, where the game's two pale stones stand */
+    "shade=0.7 turn=180 box=-3550,-3270,880,1805,-3150,-1050",
+    /* a statue each side */
     "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_StoneFace.igz "
-    "shade=0.7 turn=135 whole box=-3800,-2800,450,1980,-500,500",
+    "shade=0.7 turn=135 whole box=-4000,-3000,880,2410,-500,500",
     "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_StoneFace.igz "
-    "shade=0.7 turn=45 whole box=2750,3750,400,1930,-3100,-2100",
+    "shade=0.7 turn=45 whole box=3000,4000,880,2410,-3100,-2100",
     /* carved blocks down the right */
-    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof01.igz shade=0.7 turn=45 whole box=2700,3400,400,1510,-1350,-650",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof03.igz shade=0.7 turn=45 whole box=2750,3450,400,1510,-550,150",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof01.igz shade=0.7 turn=45 whole box=2800,3500,400,1510,250,950",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof01.igz shade=0.7 turn=45 whole box=3000,3700,880,1990,-1350,-650",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof03.igz shade=0.7 turn=45 whole box=3050,3750,880,1990,-550,150",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof01.igz shade=0.7 turn=45 whole box=3100,3800,880,1990,250,950",
     /* the low broken walls along the near edge */
     "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
     "shade=0.7 turn=90 box=-2700,-1000,180,680,-4050,-3690",
     "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
     "shade=0.7 turn=270 box=500,2400,180,740,-4050,-3650",
-    /* the cliff round the back and the sides, which closes the view (a wide screen sees past the walls) */
+    /* the cliff round the back and the sides */
     "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
     "shade=0.75 turn=90 box=-5400,-100,300,2050,3100,4200",
     "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
@@ -684,12 +708,12 @@ static const char *const BuiltIn[] = {
     "shade=0.75 turn=180 box=-6200,-4900,800,2890,-3000,3300",
     "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
     "shade=0.75 box=4900,6200,800,2890,-3000,3300",
-    /* the trees behind (the game's backdrop, whose own space is the arena's less 104 across, 1516 up and 5040 away) */
+    /* the jungle behind (the backdrop: its own space is the arena's less 104 across, 1516 up and 5040 away) */
     "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=-7104,-4704,-816,1344,-2340,300",
     "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=-5104,-2704,-816,1344,-2340,300",
     "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=2696,5096,-816,1344,-2340,300",
     "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=4696,7096,-816,1344,-2340,300",
-    /* the leaves overhead: a clump of Jungle Boogie's canopy where each of the game's flat pictures of leaves hangs */
+    /* the leaves overhead */
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
     "shade=0.8 whole box=-6900,-4100,1196,2876,665,3465",
     "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
@@ -713,8 +737,7 @@ static const char *const BuiltIn[] = {
     /* the vines hung across */
     "36 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz "
     "shade=0.7 whole box=-4700,-1140,1521,3340,-1100,-900",
-    "36 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz "
-    "shade=0.7 whole box=1500,3752,926,2100,-500,-300",
+    "36 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz shade=0.7 whole box=1500,3752,926,2100,-500,-300",
     "36 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz "
     "shade=0.7 whole box=-1429,2546,2119,4148,1800,1900",
     /* the three stones by the near edge */

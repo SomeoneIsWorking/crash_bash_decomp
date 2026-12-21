@@ -110,7 +110,7 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   - **Jungle Bash's plants**, in its arena (`DB_ArenaCrateJungleArena`, bank 36): 20482 (three red ones) and 20488 (one by the
     temple) are Inferno Island's red fern, darkened; 20485, the blue fern in the near corner, its blue bush; 20486 and 20484, at the
     sides, Skull Rock's ferns.
-  - **Jungle Bash's arena**, of placed pieces (the user's word: "place pieces for all"), 45 lines. Its models are all in one
+  - **Jungle Bash's arena**, of placed pieces (the user's word: "place pieces for all"), 57 lines, its banks in steps (28, 48, 24 and 9 degrees) as the original's bowl is steep from the floor's edge and eases out (the user's word: the first, at 20 degrees, looked too flat). Its models are all in one
     space, x from -5075 to 5075, the floor at up 0 from z -3203 (near) to 1142, the eye at up 2431 and z -5553 looking 35 degrees
     down: 20481 the shell (banks, walls, the temple and its steps, every stone), 20492 the dirt floor, 20483 the backdrop behind
     each side (its own space is the arena's less 104 across, 1516 up and 5040 away), 20487 flat pictures of leaves overhead, 20491

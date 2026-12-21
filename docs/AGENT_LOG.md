@@ -696,7 +696,7 @@ Newest first, a few lines each. Details are in the commits.
   triangles off the picture or turned away aren't drawn (105,000 left), the remaster's are matched by walking each model in
   order (only its start in the table), and the table is larger: about 4 ms and 3 ms, and a run keeps the game's speed.
   `CRASHBASH_GFX_TIME=1` logs these. Gotcha: never `getenv` per triangle (a test run took minutes). Asked for and not done yet:
-  the floor more of a bowl, as the original's (steep banks from the floor's edge; `scratch/nf/arena.py` has a first try, arena7).
+  the floor more of a bowl, as the original's. Done after: the banks in four steps, steep from the floor's edge (57 lines).
 - 2026-12-21 (evening): Jungle Bash's arena of placed Nitro-Fueled pieces on PR 34, at the user's word ("place pieces for all"):
   45 built-in lines stand in for the shell, floor, backdrop, leaves, vines and near stones (REMASTER.md, Placed pieces and Built
   in). New in the props list: `box=` (several lines to one of the game's models, each piece in its own box), `tilt=`, `roll=`,
