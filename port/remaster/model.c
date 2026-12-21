@@ -649,9 +649,9 @@ static void load_hero(int i) {
 /* All eight are read at once, on a thread of their own, the first time they're wanted: reading them takes a second or two, which in
    the game's step would stop it. Until they're all read, every hero is the game's own. */
 static SDL_AtomicInt Phase; /* 0 not started, 1 reading, 2 read */
-static char Notes[65536];
-static size_t NotesUsed;
-static int NotesLogged;
+static char Notes[262144];
+static size_t NotesUsed, NotesShown; /* (shown: by the game's thread, up to what the reader has said is whole) */
+static SDL_AtomicInt NotesReady;
 
 void remaster_note(const char *format, ...) {
     va_list ap;
@@ -686,6 +686,7 @@ typedef struct {
                           wide, coloured "tint=R,G,B" (ground_mesh) */
     float rim, tint[3];
     int built_in;      /* one of the built-in lines, not the player's: a model's placed pieces are all of the one or of the other */
+    int group;         /* the arena it's for (line_group), or 0 */
     int off;           /* a placed piece of a model one of whose pieces wasn't read: none is drawn, and the model stays the game's */
     RemasterFit fit;
     int same;          /* the prop whose model it is: its own index, or an earlier one's of the same file and turn */
@@ -693,6 +694,53 @@ typedef struct {
 } Prop;
 static Prop Props[MAX_PROPS];
 static int NumProps;
+/* The props are read in turns (load_all): the heroes, the player's own lines and the built-in ones every game shares at the start,
+   then each arena's pieces, the arena the game is drawing first. The game reads only as many as the reader has finished (Ready),
+   which the reader never changes again. */
+static SDL_AtomicInt Ready;
+static const int Arenas[] = { 36, 38, 34, 40 }; /* Jungle, Snow, Space and Drain Bash's model banks */
+static SDL_AtomicInt ArenaRead[SDL_arraysize(Arenas)], Wanted;
+/* One thread in the archives at a time: the reader holds this for each model it reads, and lets the game's thread in first */
+static SDL_Mutex *Reading;
+static SDL_AtomicInt GameReads;
+
+void remaster_reading(int on) {
+    if (Reading == NULL) {
+        return;
+    }
+    if (on) {
+        SDL_AddAtomicInt(&GameReads, 1);
+        SDL_LockMutex(Reading);
+    } else {
+        SDL_UnlockMutex(Reading);
+        SDL_AddAtomicInt(&GameReads, -1);
+    }
+}
+
+static void reader_in(void) {
+    while (SDL_GetAtomicInt(&GameReads) > 0) {
+        SDL_Delay(1);
+    }
+    SDL_LockMutex(Reading);
+}
+
+static void reader_out(void) {
+    SDL_UnlockMutex(Reading);
+}
+
+static int AddingGroup = -1; /* the lines being added: an arena's bank, 0 for those that are no arena's, -1 for all */
+
+/* The arena a line is for: its model's bank, or the one it's drawn with ("with="), if that's an arena's; or 0 */
+static int line_group(int bank, int with) {
+    int i;
+
+    for (i = 0; i < (int)SDL_arraysize(Arenas); i++) {
+        if (bank == Arenas[i] || with == Arenas[i]) {
+            return Arenas[i];
+        }
+    }
+    return 0;
+}
 
 /* The built-in ones, after the player's, which come first. Bank 23 is the powerups (DB_Powerups), 24 the crate games' objects
    (DB_CrateObjects) and 36 Jungle Bash's arena (DB_ArenaCrateJungleArena), in game/include/bash/modelbank.h, which this part
@@ -1027,6 +1075,259 @@ static const char *const BuiltIn[] = {
     "36 20490 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Rock_Stack_3.igz whole shade=0.8",
     "36 20493 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Rock_Stack_4.igz whole shade=0.8",
     "36 20494 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Rock_Stack_3.igz whole shade=0.8 turn=120",
+    /* Snow Bash (model bank 38): its pieces, from here */
+    /* the ice the game is played on, and the snow about it, rising a little to each side and away */
+    "38 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
+    "ground=3 tint=205,235,255 shade=0.6 box=-2043,2040,2,12,-2033,2067",
+    "38 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=4.31 tint=225,238,255 shade=0.45 roll=-6 box=-7628,-2028,300,310,-5500,8200",
+    "38 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=4.31 tint=225,238,255 shade=0.45 roll=6 box=2025,7625,300,310,-5500,8200",
+    "38 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=11.85 tint=225,238,255 shade=0.45 tilt=7 box=-7700,7700,348,358,2046,7646",
+    "38 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=11.85 tint=225,238,255 shade=0.45 box=-7700,7700,7,17,-5500,-2033",
+    /* drifts along the ice on every side */
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=270 shade=0.75 box=-2805,-1581,19,230,-2241,-1018",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=90 shade=0.75 box=1610,2770,20,220,-2206,-1046",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=-2209,-990,22,232,1960,2474",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=90 shade=0.75 box=-2778,-1608,20,222,-1417,-248",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=270 shade=0.75 box=1722,2658,21,183,-1262,-326",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz whole shade=0.75 box=-1264,-311,24,188,2016,2418",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=270 shade=0.75 box=-2663,-1723,21,183,-414,525",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=90 shade=0.75 box=1620,2760,20,217,-534,606",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=-539,499,23,202,1998,2436",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=90 shade=0.75 box=-2673,-1713,21,187,413,1373",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=270 shade=0.75 box=1596,2784,20,225,278,1467",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz whole shade=0.75 box=279,1376,23,212,1985,2449",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=270 shade=0.75 box=-2806,-1580,19,231,1037,2264",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=90 shade=0.75 box=1578,2802,19,231,1070,2293",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=1054,2265,22,231,1961,2473",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=-1855,-1145,7,130,-2323,-2023",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=-555,155,7,130,-2323,-2023",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=945,1655,7,130,-2323,-2023",
+    /* the cabin at the back on the right, its fence, and what's by it */
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_HouseC.igz "
+    "whole lamp=250,170,70,0.3,1.1,-520,-660,200 box=1683,4617,79,2068,2605,3895",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_WoodenFence_01.igz whole turn=-17 box=1981,2819,37,373,621,1459",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_WoodenFence_02.igz whole turn=-17 box=2952,3448,121,457,1042,1538",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_WoodenFence_01.igz whole turn=-17 box=3531,4369,200,536,1121,1959",
+    "38 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_logpile_01.igz "
+    "whole turn=20 box=1331,1669,81,296,2531,2869",
+    "38 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Barrel.igz whole box=1119,1381,54,330,2365,2635",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SkiProps_01.igz whole turn=200 box=4495,4805,267,757,2345,2655",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Bench_01.igz whole box=1499,2301,53,206,2358,2542",
+    /* the snowman on the left */
+    "38 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Snowman.igz whole turn=270 shade=0.75 box=-3705,-2195,62,1215,-2005,-495",
+    /* the pines: the two stands on the left, the one near on the right, and more behind */
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=270 sway=0.25 box=-3902,-2698,44,2594,298,1502",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole sway=0.25 box=-4557,-3443,126,2472,-740,340",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree03.igz whole turn=90 sway=0.25 box=-3081,-2619,37,1567,-81,381",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole sway=0.25 box=-2981,-1819,-6,2442,2136,3264",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=180 sway=0.25 box=-3557,-2643,47,1985,1499,2401",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree03.igz whole turn=270 sway=0.25 box=-1958,-1342,90,2130,3042,3658",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=270 sway=0.25 box=2507,3393,34,1911,-2143,-1257",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole sway=0.25 box=4070,5330,188,2840,3089,4311",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=180 sway=0.25 box=4822,5978,269,2717,1630,2770",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=90 sway=0.25 box=-1078,78,202,2650,3822,4978",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole turn=90 sway=0.25 box=-30,1230,231,2883,4070,5330",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=270 sway=0.25 box=-5550,-4250,204,2958,2650,3950",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole turn=270 sway=0.25 box=-6054,-4746,257,3011,646,1954",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole sway=0.25 box=-5726,-4474,229,2881,-2117,-883",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole sway=0.25 box=4519,5681,238,2686,-464,664",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree03.igz whole turn=180 sway=0.25 box=5015,5785,265,2815,-1869,-1131",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole sway=0.25 box=-4378,-3022,199,3055,3843,5157",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=180 sway=0.25 box=1650,2950,264,3018,4359,5641",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole sway=0.25 box=3522,4878,285,3141,4543,5857",
+    /* lamps by the ice */
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Lamppost.igz "
+    "whole lamp=235,150,60,0.8,3.2,0,0,170 box=-2532,-2328,17,935,-2452,-2248",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Lamppost.igz "
+    "whole lamp=235,150,60,0.8,3.2,0,0,170 box=2328,2532,17,935,-2452,-2248",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Lamppost.igz "
+    "whole lamp=235,150,60,0.8,3.2,0,0,170 box=-2532,-2328,17,935,2298,2502",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Lamppost.igz "
+    "whole lamp=235,150,60,0.8,3.2,0,0,170 box=2148,2352,8,926,2228,2432",
+    /* snow heaped about, rocks, and hills behind */
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowPile.igz whole shade=0.75 box=-3052,-2348,69,375,-2920,-2280",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowPile.igz whole shade=0.75 box=2304,3196,71,459,-2906,-2094",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile02.igz whole shade=0.75 box=3174,4026,163,499,-172,972",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowPile.igz whole shade=0.75 box=-4093,-3107,159,587,-2749,-1851",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile02.igz "
+    "whole turn=270 shade=0.75 box=-1120,-80,102,408,2380,3420",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowPile.igz "
+    "whole turn=90 shade=0.75 box=-193,793,147,575,2807,3793",
+    "38 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Snowpile.igz whole turn=90 shade=0.75 box=-2935,-2065,50,315,765,1635",
+    "38 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Snowpile.igz whole turn=90 shade=0.75 box=2898,3902,143,449,-1302,-298",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowPile.igz whole shade=0.75 box=-4887,-3713,229,739,1666,2734",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile02.igz whole shade=0.75 box=3809,4791,234,622,441,1759",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Snow_Rock04.igz whole box=2339,2661,47,384,-3132,-2768",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Snow_Rock04.igz whole turn=90 box=-3709,-3291,150,538,-3209,-2791",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Snow_Rock01.igz whole turn=90 box=3532,4268,195,501,-2668,-1932",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Snow_Rock04.igz whole turn=180 box=-2017,-1783,68,313,2468,2732",
+    "38 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowBlocks01.igz "
+    "whole turn=90 shade=0.7 box=513,1087,68,303,2313,2887",
+    "38 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Snowmound_01.igz "
+    "whole shade=0.55 box=-7133,-3267,71,1601,3318,7882",
+    "38 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Snowmound_01.igz "
+    "whole shade=0.55 box=-2191,2191,144,1878,4014,9186",
+    "38 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Snowmound_01.igz "
+    "whole shade=0.55 box=3267,7133,144,1674,3918,8482",
+    "38 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Snowmound_01.igz "
+    "whole shade=0.55 box=-8475,-5125,187,1513,-478,3478",
+    "38 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Snowmound_01.igz "
+    "whole turn=90 shade=0.55 box=4922,8878,198,1524,-178,3778",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole turn=90 shade=0.6 box=-10478,-3523,275,6905,6022,12978",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole shade=0.6 box=-5512,2513,297,7947,6950,14050",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole turn=90 shade=0.6 box=862,8138,306,7242,6362,13638",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole shade=0.6 box=6290,12710,202,6322,5660,11340",
+    "38 20481 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole shade=0.6 box=-13710,-7290,301,6421,3660,9340",
+    /* the game's own cabin, pines, mound, snowman, backdrop, fence and tree: these stand in for them */
+    "38 20482-20485 - -",
+    "38 20487-20490 - -",
+    "38 20493 - -",
+    /* the plain crate here: the stone one, frosted */
+    "24 8211 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz with=38 tint=185,215,255",
+    /* Snow Bash: to here */
+    /* Space Bash (model bank 34): its pieces, from here */
+    /* the floor's tiles, each one of the game's own that falls away: Oxide Station's floor panel on each */
+    "34 20481-20545 t242_android_alley.pak ColorMap,textures@!levels!Octane!T242_Android_Alley!T242_MetalPanel_02_D`tga,111.igz "
+    "ground=1 shade=0.85 box=-261,261,0,8,-261,261",
+    /* the roof under them, seen where a tile has gone, and its edges */
+    "34 20570 t243_electron_avenue.pak ColorMap,textures@!levels!Octane!T243_Electron_Avenue!T243_Electron_Avenue_Hexsphalt_Road_C`tga,111.igz "
+    "ground=6 tint=120,110,160 shade=0.7 box=-2300,2300,-160,-150,-2300,2300",
+    "34 20570 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Walls_A.igz turn=90 shade=0.8 box=-2565,2570,-650,233,-2563,-2048",
+    "34 20570 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Walls_A.igz turn=270 shade=0.8 box=-2565,2570,-650,233,2048,2590",
+    "34 20570 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Walls_A.igz shade=0.8 box=-2565,-2048,-650,241,-2100,2100",
+    "34 20570 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Walls_A.igz turn=180 shade=0.8 box=2048,2570,-650,241,-2100,2100",
+    /* the towers round it, where the game has its own */
+    "34 20570 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building002_c.igz "
+    "tint=150,120,210 shade=0.75 box=-3570,-1570,-3200,1830,4830,6830",
+    "34 20570 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/T243_Electron_Avenue_Buildingkit_Antenna_Top.igz "
+    "tint=150,120,210 shade=0.75 box=-2640,-2440,1830,2910,5730,5930",
+    "34 20570 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_03.igz "
+    "whole tint=150,120,210 shade=0.75 box=1500,3100,-5390,3473,4450,6000",
+    "34 20570 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_05.igz "
+    "whole tint=150,120,210 shade=0.75 box=2870,4330,-13000,1514,5600,6400",
+    "34 20570 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building005_a.igz "
+    "tint=150,120,210 shade=0.75 box=3350,5150,-1840,700,650,2400",
+    "34 20570 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building006_c.igz "
+    "turn=90 tint=150,120,210 shade=0.75 box=-4460,-3200,-2765,2889,-1148,2284",
+    "34 20570 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/holoSign_burger.igz "
+    "leaves lamp=255,60,200,0.5,0.5,150,0,500 box=-3190,-3170,700,2500,-700,1800",
+    "34 20570 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_07.igz "
+    "whole tint=150,120,210 shade=0.75 box=4520,5700,-13500,3263,3030,4180",
+    "34 20570 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_06.igz "
+    "whole tint=150,120,210 shade=0.75 box=-5250,-3900,-14500,3191,7100,8220",
+    "34 20570 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_06.igz "
+    "whole turn=90 tint=150,120,210 shade=0.75 box=-7200,-5900,-13500,2400,3000,4300",
+    "34 20570 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_05.igz "
+    "whole turn=90 tint=150,120,210 shade=0.75 box=6300,7500,-12000,2000,300,1500",
+    "34 20570 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building003_a.igz "
+    "tint=150,120,210 shade=0.75 box=-600,1000,-4000,2600,7200,8800",
+    /* lamps at the corners */
+    "34 20570 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/streetlight_type_c.igz "
+    "whole turn=0 lamp=80,170,255,0.9,3,0,0,160 box=-2560,-2060,0,900,2085,2585",
+    "34 20570 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/streetlight_type_c.igz "
+    "whole turn=180 lamp=80,170,255,0.9,3,0,0,160 box=2060,2560,0,900,2085,2585",
+    "34 20570 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/streetlight_type_c.igz "
+    "whole turn=0 lamp=80,170,255,0.9,3,0,0,160 box=-2580,-2080,0,900,-2580,-2080",
+    "34 20570 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/streetlight_type_c.igz "
+    "whole turn=180 lamp=80,170,255,0.9,3,0,0,160 box=2080,2580,0,900,-2580,-2080",
+    /* the game's own edges, towers, signs and lamps: these stand in for them */
+    "34 20546-20569 - -",
+    "34 20571-20580 - -",
+    /* the plain crate here: a steel box */
+    "24 8211 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_Factory_SolidBox01.igz with=34",
+    /* Space Bash: to here */
+    /* Drain Bash (model bank 40): its pieces, from here */
+    /* the floor: a grate, and what is under and round it */
+    "40 20481 t114_sewer_speedway.pak ColorMap,textures@!levels!Outlands!OUT_Metal_Floor_02_C`tga,111.igz "
+    "ground=8 tint=120,170,235 shade=0.8 box=-2040,2075,0,8,-2045,2060",
+    "40 20481 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=10 tint=45,70,110 shade=0.6 box=-6500,6500,-720,-712,-3600,5600",
+    "40 20481 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=3 tint=110,255,120 shade=0.7 box=-3400,-2260,-420,-412,-40,2250",
+    "40 20481 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=3 tint=110,255,120 shade=0.7 box=2310,3720,-420,-412,-1800,-150",
+    /* its rim */
+    "40 20481 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_wall_crate_01.igz "
+    "shade=0.85 box=-2300,-2040,-300,254,-2045,2260",
+    "40 20481 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_wall_crate_01.igz "
+    "turn=180 shade=0.85 box=2075,2300,-300,254,-2045,2260",
+    "40 20481 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_wall_crate_01.igz "
+    "turn=90 shade=0.85 box=-2300,2300,-300,254,2060,2280",
+    "40 20481 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_wall_crate_01.igz "
+    "turn=270 shade=0.85 box=-2300,2300,-520,254,-2300,-2045",
+    /* the walls: brick, standing */
+    "40 20481 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Moss_Brick`tga,111.igz "
+    "ground=6 tilt=90 tint=80,115,165 shade=0.7 box=-6500,6500,1400,1410,2900,7700",
+    "40 20481 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Moss_Brick`tga,111.igz "
+    "ground=5 roll=-90 tint=70,100,150 shade=0.7 box=-8300,-4100,1400,1410,-3600,5300",
+    "40 20481 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Moss_Brick`tga,111.igz "
+    "ground=5 roll=90 tint=70,100,150 shade=0.7 box=4300,8500,1400,1410,-3600,5300",
+    /* the hatch at the back, and the pipes by it */
+    "40 20481 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T114_Valve.igz whole turn=90 box=-1449,1449,280,2980,3107,5493",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Crash2/Sewer/SEW_BonusBG01.igz whole turn=0 box=-3771,-1229,-700,1900,2490,6110",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Crash2/Sewer/SEW_BonusBG01.igz whole turn=180 box=1429,3971,-700,1900,2490,6110",
+    /* the goo barrels, lit from inside, and the red ones */
+    "40 20481 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_GooBarrel.igz "
+    "whole turn=0 lamp=70,255,90,0.45,1.3,0,-630,577 box=-3571,-2309,0,1750,1249,2511",
+    "40 20481 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_GooBarrel.igz "
+    "whole turn=0 lamp=70,255,90,0.45,1.3,0,-810,742 box=-4161,-2539,-720,1530,-2161,-539",
+    "40 20481 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_GooBarrel.igz "
+    "whole turn=0 lamp=70,255,90,0.45,1.3,0,-972,891 box=2497,4443,-300,2400,-1123,823",
+    "40 20481 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_GooBarrel.igz "
+    "whole turn=0 lamp=70,255,90,0.45,1.3,0,-684,627 box=2355,3725,-720,1180,1575,2945",
+    "40 20481 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_GooBarrel.igz "
+    "whole turn=0 lamp=70,255,90,0.45,1.3,0,-738,676 box=3011,4489,-720,1330,-119,1359",
+    "40 20481 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_GooBarrel.igz "
+    "whole turn=0 lamp=70,255,90,0.45,1.3,0,-828,759 box=2021,3679,60,2360,3021,4679",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole turn=0 box=-4254,-3546,-720,-20,184,1216",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole turn=90 box=-4757,-3843,-720,-100,-614,14",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole turn=0 box=4146,4854,-720,-20,1384,2416",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole turn=90 box=-3113,-2287,0,560,3016,3584",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole turn=0 box=1466,2034,0,560,2937,3763",
+    /* pipes up the walls */
+    "40 20481 t114_sewer_speedway.pak models/Levels/Crash2/L221_PistonItAway/PIST_Pipes01.igz whole turn=0 box=-3939,-2991,-1400,2000,1880,2720",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Crash2/L221_PistonItAway/PIST_Pipes01.igz whole turn=180 box=3640,4560,-700,2600,1343,2157",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Crash2/L221_PistonItAway/PIST_PipePlatform.igz whole turn=90 box=-4715,-3085,-720,2880,3296,4504",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Crash2/L221_PistonItAway/PIST_PipePlatform.igz whole turn=270 box=3730,5270,-720,2680,3129,4271",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T114_Pipe01.igz whole turn=0 box=-4692,-2708,-720,580,-4504,-96",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T114_Pipe01.igz whole turn=180 box=3308,5292,-720,580,-4104,304",
+    /* flood lights on the rim */
+    "40 20481 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=0 lamp=110,170,255,1,9,0,0,150 box=-2339,-2001,254,454,2028,2312",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=90 lamp=110,170,255,1,9,0,0,150 box=2048,2332,254,454,2001,2339",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=270 lamp=110,170,255,1,9,0,0,150 box=-2312,-2028,254,454,-2339,-2001",
+    "40 20481 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=180 lamp=110,170,255,1,9,0,0,150 box=2021,2359,254,454,-2312,-2028",
+    /* the game's own floor, strips, hatch, barrels, pipes and backdrop: these stand in for them */
+    "40 20482-20503 - -",
+    "40 8195 - -",
+    "40 8199 - -",
+    /* the crates here: wood */
+    "24 8200 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz with=40",
+    "24 8212 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz with=40",
+    /* Drain Bash: to here */
 };
 
 /* Turned about its upright, as a prop's line asks: its points and normals, and its extent after */
@@ -1724,6 +2025,11 @@ static void add_prop(const char *line) {
             p->fit.fire = 1;
         } else if (strncmp(word, "fire=", 5) == 0) {
             p->fit.fire = (float)atof(word + 5);
+        } else if (strncmp(word, "lamp=", 5) == 0) {
+            float *l = p->fit.lamp_at;
+
+            l[3] = 0.85f, l[4] = 3, l[5] = l[6] = 0, l[7] = 150;
+            p->fit.lamp = sscanf(word + 5, "%f,%f,%f,%f,%f,%f,%f,%f", &l[0], &l[1], &l[2], &l[3], &l[4], &l[5], &l[6], &l[7]) >= 3;
         } else if (strcmp(word, "spin") == 0) {
             p->fit.spin = last - first + 1;
         } else if (strncmp(word, "size=", 5) == 0) {
@@ -1768,6 +2074,10 @@ static void add_prop(const char *line) {
     for (i = 0; i < 3; i++) {
         p->fit.tint[i] = p->ground ? 1 : p->tint[i] / 255;
     }
+    p->group = line_group(bank, p->fit.with);
+    if (AddingGroup >= 0 && p->group != AddingGroup) {
+        return;
+    }
     if (p->fit.placed) {
         /* turned as it's drawn, so every place a piece is put shares the one model */
         p->fit.turn = p->turn;
@@ -1775,6 +2085,12 @@ static void add_prop(const char *line) {
     }
     p->built_in = AddingBuiltIn;
     p->same = NumProps;
+    if (strcmp(archive, "-") == 0) {
+        /* no model: the game's isn't drawn either (model.h, hides) */
+        p->fit.hides = 1;
+        NumProps++;
+        return;
+    }
     /* (a ground is made for its own box: no other line's is the same) */
     for (i = 0; i < NumProps && !p->ground && p->wander == 0 && p->bend == 0; i++) {
         if (!Props[i].ground && SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0 && Props[i].turn == p->turn &&
@@ -1848,8 +2164,8 @@ static void pieces_off(void) {
         for (i = 0; i < NumProps; i++) {
             Prop *p = &Props[i];
 
-            if (p->fit.placed && p->built_in == Broken[b].built_in && p->bank == Broken[b].bank &&
-                (p->entity < 0 || Broken[b].entity < 0 || (p->entity <= Broken[b].last && p->last >= Broken[b].entity))) {
+            if ((p->fit.placed || p->fit.hides) && p->built_in == Broken[b].built_in && p->bank == Broken[b].bank &&
+                (p->fit.hides || p->entity < 0 || Broken[b].entity < 0 || (p->entity <= Broken[b].last && p->last >= Broken[b].entity))) {
                 any += !p->off;
                 p->off = 1;
             }
@@ -1870,11 +2186,6 @@ static void load_fire(void) {
                                          "ColorMap,textures@!VFX!CTR!fxt_anim_fire_add`tga,111.igz" };
     int i, k;
 
-    for (i = 0; i < NumProps && Props[i].fit.fire <= 0; i++) {
-    }
-    if (i == NumProps) {
-        return;
-    }
     for (k = 0; k < 2; k++) {
         uint32_t *rgba = NULL;
         int w = 0, h = 0;
@@ -1981,9 +2292,32 @@ const RemasterImage *remaster_fire_image(int which) {
     return SDL_GetAtomicInt(&Phase) == 2 && FireImages[0].rgba != NULL && FireImages[1].rgba != NULL ? &FireImages[which != 0] : NULL;
 }
 
+/* The built-in lines of an arena, or with 0 those that are no arena's */
+static void load_built_in(int group) {
+    size_t i;
+
+    AddingBuiltIn = 1;
+    AddingGroup = group;
+    for (i = 0; i < SDL_arraysize(BuiltIn); i++) {
+        reader_in();
+        add_prop(BuiltIn[i]);
+        reader_out();
+    }
+    AddingBuiltIn = 0;
+    AddingGroup = -1;
+    whole_models_free();
+    pieces_off();
+}
+
+/* What's been read is the game's to draw from here */
+static void publish(void) {
+    SDL_SetAtomicInt(&NotesReady, (int)NotesUsed);
+    SDL_SetAtomicInt(&Ready, NumProps);
+}
+
 static void load_props(void) {
     char path[1024];
-    size_t size = 0, i;
+    size_t size = 0;
     char *text, *line, *next;
     const char *other = getenv("CRASHBASH_REMASTER_PROPS"); /* another list, to try one without changing the player's own */
 
@@ -1999,27 +2333,27 @@ static void load_props(void) {
         next = line + n;
         next += strspn(next, "\r\n");
         line[n] = 0;
+        reader_in();
         add_prop(line);
+        reader_out();
     }
     SDL_free(text);
-    AddingBuiltIn = 1;
-    for (i = 0; i < SDL_arraysize(BuiltIn); i++) {
-        add_prop(BuiltIn[i]);
-    }
-    AddingBuiltIn = 0;
-    whole_models_free();
-    pieces_off();
+    load_built_in(0);
+    reader_in();
     load_fire();
     load_burst();
+    reader_out();
 }
 
 const RemasterMesh *remaster_prop_mesh(int bank, int entity, const uint8_t *drawn, int *index) {
     int i;
 
+    int count = SDL_GetAtomicInt(&Ready);
+
     if (SDL_GetAtomicInt(&Phase) != 2) {
         return NULL;
     }
-    for (i = 0; i < NumProps; i++) {
+    for (i = 0; i < count; i++) {
         if (!Props[i].off && Props[i].bank == bank && (Props[i].entity < 0 || (entity >= Props[i].entity && entity <= Props[i].last)) &&
             (Props[i].fit.with < 0 || drawn[Props[i].fit.with])) {
             *index = i;
@@ -2030,9 +2364,9 @@ const RemasterMesh *remaster_prop_mesh(int bank, int entity, const uint8_t *draw
 }
 
 int remaster_prop_next(int bank, int entity, const uint8_t *drawn, int after) {
-    int i;
+    int i, count = SDL_GetAtomicInt(&Ready);
 
-    for (i = after + 1; i < NumProps; i++) {
+    for (i = after + 1; i < count; i++) {
         /* the player's pieces for a model stand in for the built-in ones, not among them */
         if (Props[i].fit.placed && !Props[i].off && Props[i].built_in == Props[after].built_in && Props[i].bank == bank &&
             (Props[i].entity < 0 || (entity >= Props[i].entity && entity <= Props[i].last)) && (Props[i].fit.with < 0 || drawn[Props[i].fit.with])) {
@@ -2043,15 +2377,59 @@ int remaster_prop_next(int bank, int entity, const uint8_t *drawn, int after) {
 }
 
 const RemasterMesh *remaster_prop_index(int index) {
-    return SDL_GetAtomicInt(&Phase) == 2 && index >= 0 && index < NumProps ? &Props[Props[index].same].mesh : NULL;
+    return SDL_GetAtomicInt(&Phase) == 2 && index >= 0 && index < SDL_GetAtomicInt(&Ready) ? &Props[Props[index].same].mesh : NULL;
 }
 
 int remaster_prop_pictures(int index) {
-    return index >= 0 && index < NumProps ? Props[index].same : index;
+    return index >= 0 && index < SDL_GetAtomicInt(&Ready) ? Props[index].same : index;
 }
 
 const RemasterFit *remaster_prop_fit(int index) {
-    return &Props[index >= 0 && index < NumProps ? index : 0].fit;
+    return &Props[index >= 0 && index < SDL_GetAtomicInt(&Ready) ? index : 0].fit;
+}
+
+int remaster_prop_count(void) {
+    return SDL_GetAtomicInt(&Ready);
+}
+
+int remaster_prop_shared(int index) {
+    return index >= 0 && index < SDL_GetAtomicInt(&Ready) && Props[index].group == 0;
+}
+
+int remaster_arena(int bank) {
+    static int on[SDL_arraysize(Arenas)], known[SDL_arraysize(Arenas)], wait = -1;
+    int a, i, count;
+
+    for (a = 0; a < (int)SDL_arraysize(Arenas) && Arenas[a] != bank; a++) {
+    }
+    if (a == (int)SDL_arraysize(Arenas) || SDL_GetAtomicInt(&Phase) != 2) {
+        return 0;
+    }
+    if (!SDL_GetAtomicInt(&ArenaRead[a])) {
+        SDL_SetAtomicInt(&Wanted, bank);
+        if (wait < 0) {
+            wait = getenv("CRASHBASH_REMASTER_WAIT") != NULL;
+        }
+        if (wait) {
+            /* a test's: until they're read, a minute at most */
+            Uint64 from = SDL_GetTicks();
+
+            while (!SDL_GetAtomicInt(&ArenaRead[a]) && SDL_GetTicks() - from < 60000) {
+                SDL_Delay(5);
+            }
+        }
+        if (!SDL_GetAtomicInt(&ArenaRead[a])) {
+            return 0;
+        }
+    }
+    if (!known[a]) {
+        known[a] = 1;
+        count = SDL_GetAtomicInt(&Ready);
+        for (i = 0; i < count; i++) {
+            on[a] |= Props[i].fit.placed && !Props[i].off && Props[i].bank == bank;
+        }
+    }
+    return on[a];
 }
 
 static int SDLCALL load_all(void *unused) {
@@ -2060,11 +2438,32 @@ static int SDLCALL load_all(void *unused) {
 
     (void)unused;
     for (i = 0; i < MAX_HEROES; i++) {
+        reader_in();
         load_hero(i);
+        reader_out();
     }
     load_props();
     remaster_note("remaster: the models read in %d ms", (int)(SDL_GetTicks() - start));
+    publish();
     SDL_SetAtomicInt(&Phase, 2);
+    /* then each arena's pieces, the one the game is drawing first */
+    for (;;) {
+        int want = SDL_GetAtomicInt(&Wanted), pick = -1;
+
+        for (i = 0; i < (int)SDL_arraysize(Arenas); i++) {
+            if (!SDL_GetAtomicInt(&ArenaRead[i]) && (pick < 0 || Arenas[i] == want)) {
+                pick = i;
+            }
+        }
+        if (pick < 0) {
+            break;
+        }
+        start = SDL_GetTicks();
+        load_built_in(Arenas[pick]);
+        remaster_note("remaster: arena %d's pieces read in %d ms", Arenas[pick], (int)(SDL_GetTicks() - start));
+        publish();
+        SDL_SetAtomicInt(&ArenaRead[pick], 1);
+    }
     return 0;
 }
 
@@ -2084,6 +2483,7 @@ int remaster_models_ready(void) {
         SDL_Thread *t;
 
         nitro_folder(); /* its path made here, before the thread reads it */
+        Reading = SDL_CreateMutex();
         t = SDL_CreateThread(load_all, "remaster models", NULL);
         if (t == NULL) {
             load_all(NULL);
@@ -2092,11 +2492,11 @@ int remaster_models_ready(void) {
         }
         phase = SDL_GetAtomicInt(&Phase);
     }
-    if (phase == 2 && !NotesLogged) {
-        char *line = Notes, *end;
+    if (phase == 2 && (size_t)SDL_GetAtomicInt(&NotesReady) > NotesShown) {
+        char *line = Notes + NotesShown, *end, *last = Notes + SDL_GetAtomicInt(&NotesReady);
 
-        NotesLogged = 1;
-        while ((end = strchr(line, '\n')) != NULL) {
+        NotesShown = (size_t)(last - Notes);
+        while (line < last && (end = strchr(line, '\n')) != NULL) {
             *end = 0;
             /* on stdout, as the game's own test lines are: a line on stderr can land in the middle of one of them */
             printf("%s\n", line);

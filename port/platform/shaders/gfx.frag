@@ -15,6 +15,7 @@ layout(set = 3, binding = 0) uniform U {
     vec4 sn;
     vec4 la[6];
     vec4 lc[6];
+    vec4 sc;
 };
 layout(location = 0) centroid in vec2 v_uv;
 layout(location = 1) centroid in vec4 v_col;
@@ -154,7 +155,7 @@ void main() {
             vec3 base = c;
             vec3 h = normalize(sn.xyz - normalize(p));
             float spot = pow(clamp(dot(n, h), 0.0, 1.0), 8.0 + gloss * gloss * 120.0) * lit * step(0.0, ndl);
-            c = base * (1.0 + vec3(1.5, 1.15, 0.65) * (clamp(ndl, 0.0, 1.0) * lit) + (v_col.a < 0.45 ? vec3(0.0) : torches(p, n)));
+            c = base * (1.0 + sc.rgb * (clamp(ndl, 0.0, 1.0) * lit) + (v_col.a < 0.45 ? vec3(0.0) : torches(p, n)));
             c += spot * mix(vec3(0.3) * gloss, base * 2.5, metal);
             c = graded(c * 1.15, 1.3);
         } else {

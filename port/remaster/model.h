@@ -62,6 +62,10 @@ void remaster_note(const char *format, ...) SDL_PRINTF_VARARG_FUNC(1);
 int remaster_models_ready(void);
 /* A test's (CRASHBASH_REMASTER_WAIT): waits until they are, a minute at most */
 void remaster_models_wait(void);
+/* Round a read of Nitro-Fueled's archives by the game's own thread (a hero's icon), 1 before and 0 after: the archives' reader
+   is one thread's at a time, and the models' reader, which goes on reading the arenas after the game has started, stands
+   back between two models while the game reads */
+void remaster_reading(int on);
 /* Where it came from, for the log: "file", "Nitro-Fueled", "stand-in" or "none" */
 const char *remaster_hero_source(int hero);
 /* How a prop's new model is put in the game's model's place: the words after the file on its line of props.txt */
@@ -84,6 +88,13 @@ typedef struct {
     float turn;      /* a placed piece's "turn=DEGREES" about its upright, before it's fitted */
     float fire;      /* "fire" or "fire=N": a fire burns on its top (a torch's bowl), N times as big as the piece is wide, and lights
                         what's round it (remaster.c, draw_fire). 0: none */
+    int hides;       /* a line with - for its archive and file: the game's model isn't drawn, and nothing is in its place (a part of
+                        an arena that the arena's placed pieces stand in for). Off with them, if one of them isn't read */
+    int lamp;        /* "lamp=R,G,B[,UP,REACH,DX,DZ,SIZE]": a steady light and its glow at the piece (remaster.c, draw_lamp): a lamp
+                        post's, a lit window's */
+    float lamp_at[8]; /* its colour (100 each: as bright as what it lights), how far up the piece it is (1: its top), how many of the
+                        piece's heights it reaches, how far right and away of the piece's middle it is, and its glow's size, in the
+                        game's units */
     float tilt, roll; /* "tilt=DEGREES": leant so its far edge rises; "roll=DEGREES": so its right does; about the middle of the
                         box's floor, after it's fitted (a bank of grass) */
     float min[3], max[3]; /* a placed piece's model's extent once turned */
@@ -99,9 +110,16 @@ int remaster_prop_pictures(int index);
 /* The next placed piece for that model after line `after`, or -1: all of them are drawn */
 int remaster_prop_next(int bank, int entity, const uint8_t *drawn, int after);
 /* The most lines there are */
-#define REMASTER_MAX_PROPS 400
+#define REMASTER_MAX_PROPS 1600
 /* How it's put in place */
 const RemasterFit *remaster_prop_fit(int index);
+/* How many props the game may read so far: an arena's pieces are read after the rest, each arena's in turn (model.c, Ready) */
+int remaster_prop_count(void);
+/* Whether a prop is no arena's: a crate's, a fruit's */
+int remaster_prop_shared(int index);
+/* An arena by its model bank, as the game draws it: whether its placed pieces are read and stand in for the game's. Asked of one
+   that isn't read yet, it's the next to be (and under CRASHBASH_REMASTER_WAIT, a test's, this waits for it) */
+int remaster_arena(int bank);
 /* A fire's pictures, for the pieces that burn (RemasterFit.fire): Nitro-Fueled's own, each REMASTER_FIRE_FRAMES frames a side in one
    picture, bright on black to be added to what's behind it. which 0: a flame's body, standing (its frames upside down, the last
    row first, as that game keeps them); 1: puffs of fire, each row after the last, for what rises off it. NULL if a piece has no

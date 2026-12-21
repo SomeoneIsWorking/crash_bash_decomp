@@ -1686,6 +1686,14 @@ void draw_model_quad(ModelObj *obj, void *arg1, s32 flags) {
     colors = obj->model->data;
     t = draw_model_quad_setup(obj, arg1, flags, colors, entity_address(obj->index, colors));
     t = (u8 *)&((MeshHeader *)t)->verts + ((MeshHeader *)t)->verts;
+    {
+        /* the remaster's, as draw_verts': a model of one quad (a tile of Space Bash's floor) is its four points, with no faces */
+        static const u8 quad[] = { 0, 2, 0, 0xFF };
+
+        if (remaster_take_verts(NULL, &((MeshVerts *)t)->v[0], quad)) {
+            return;
+        }
+    }
     project_point(&((MeshVerts *)t)->v[0], &c[0]);
     project_point(&((MeshVerts *)t)->v[1], &c[1]);
     project_point(&((MeshVerts *)t)->v[2], &c[2]);

@@ -162,6 +162,7 @@ static float Haze[6], ShownHaze[6];
    the shown one's */
 typedef struct {
     float x, y, w, reach, rgb[3];
+    int steady; /* a lamp's: it doesn't flicker as a fire's does */
 } Light;
 static Light Lights[GFX_MAX_LIGHTS], ShownLights[GFX_MAX_LIGHTS];
 static int NumLights, NumShownLights, NumGlow, NumShownGlow;
@@ -198,6 +199,10 @@ static int DepthOn;
    light, and shadows fall short, to the right and away. (In the view, not the world: an arena's camera moves but hardly turns.)
    A test can put it elsewhere: CRASHBASH_GFX_SUN=UP,ROUND in degrees, round from behind the eye towards its left. */
 static float SunAxes[3][3];
+/* the sun's light on a face it's full on, added to what the face has of the sky's (FS_SRC's sc), where it stands (degrees up from
+   the ground and round from behind the eye), and whether a test fixed that (CRASHBASH_GFX_SUN) */
+static float SunColour[3] = { 1.5f, 1.15f, 0.65f }, SunUp = 60, SunRound = 45;
+static int SunFixed;
 
 static void sun_set(float up, float round) {
     const float pitch = 35.3f * SDL_PI_F / 180;
@@ -302,7 +307,7 @@ static const char *const VS_SRC =
  * (clip x - view.x w) view.y, y (view.z w - clip y) view.w, and z is w.
  * l0, l1, l2: a point of the view's place in the sun's map, across, down and its depth there (each a row: x, y, z and what's added).
  * lp: x a texel of the map, y how far across the world a texel is, z 1 if there's a map, w how much nearer the sun a point is
- * taken to be, so a face doesn't shade itself. sn: the way to the sun, in the view (SunAxes). */
+ * taken to be, so a face doesn't shade itself. sn: the way to the sun, in the view (SunAxes). sc: the sun's colour (SunColour). */
 /* centroid: with anti-aliasing, a triangle that only just touches a pixel would otherwise be read at the pixel's middle, outside itself, and
  * pick up the next texture on the atlas or a clear texel. */
 static const char *const FS_SRC =
@@ -313,7 +318,7 @@ static const char *const FS_SRC =
     "SamplerState smp1 : register(s1, space2);\n"
     "SamplerComparisonState smp2 : register(s2, space2);\n"
     "cbuffer U : register(b0, space3) { float4 mode; float4 view; float4 l0; float4 l1; float4 l2; float4 lp; float4 sn;\n"
-    "                                   float4 la[6]; float4 lc[6]; };\n"
+    "                                   float4 la[6]; float4 lc[6]; float4 sc; };\n"
     "struct In { centroid float2 uv : TEXCOORD0; centroid float4 col : TEXCOORD1; float3 at : TEXCOORD2; float3 nrm : TEXCOORD3; };\n"
     "#define sun (sn.xyz)\n"
     "float3 relit(float3 c, float3 n) {\n"
@@ -404,7 +409,7 @@ static const char *const FS_SRC =
     "      float3 base = c;\n"
     "      float3 h = normalize(sun - normalize(p));\n"
     "      float spot = pow(saturate(dot(n, h)), 8.0 + gloss * gloss * 120.0) * lit * step(0.0, ndl);\n"
-    "      c = base * (1.0 + float3(1.5, 1.15, 0.65) * (saturate(ndl) * lit) + (i.col.a < 0.45 ? float3(0.0, 0.0, 0.0) : torches(p, n)));\n"
+    "      c = base * (1.0 + sc.rgb * (saturate(ndl) * lit) + (i.col.a < 0.45 ? float3(0.0, 0.0, 0.0) : torches(p, n)));\n"
     "      c += spot * lerp(float3(0.3, 0.3, 0.3) * gloss, base * 2.5, metal);\n"
     "      c = graded(c * 1.15, 1.3);\n"
     "    } else {\n"
@@ -1470,7 +1475,10 @@ int gfx_init(void *window, const GfxConfig *config) {
 
         if (sun != NULL) {
             SDL_sscanf(sun, "%f,%f", &up, &round);
+            SunFixed = 1;
         }
+        SunUp = up;
+        SunRound = round;
         sun_set(up, round);
     }
     make_sun();
@@ -1700,7 +1708,18 @@ int gfx_mark_shows(int what) {
     return was;
 }
 
-void gfx_light(float x, float y, float w, float reach, float r, float g, float b) {
+void gfx_sun_look(float up, float round, float r, float g, float b) {
+    if (!SunFixed && (up != SunUp || round != SunRound)) {
+        SunUp = up;
+        SunRound = round;
+        sun_set(up, round);
+    }
+    SunColour[0] = r;
+    SunColour[1] = g;
+    SunColour[2] = b;
+}
+
+static void add_light(float x, float y, float w, float reach, float r, float g, float b, int steady) {
     Light *l;
 
     if (NumLights >= GFX_MAX_LIGHTS || !(w > 1) || !(reach > 0)) {
@@ -1714,6 +1733,15 @@ void gfx_light(float x, float y, float w, float reach, float r, float g, float b
     l->rgb[0] = r;
     l->rgb[1] = g;
     l->rgb[2] = b;
+    l->steady = steady;
+}
+
+void gfx_light(float x, float y, float w, float reach, float r, float g, float b) {
+    add_light(x, y, w, reach, r, g, b, 0);
+}
+
+void gfx_lamp(float x, float y, float w, float reach, float r, float g, float b) {
+    add_light(x, y, w, reach, r, g, b, 1);
 }
 
 void gfx_haze(float from, float to, float much, float r, float g, float b) {
@@ -3354,7 +3382,7 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
     for (i = 0; ShownRelight && !psx && i < NumShownLights; i++) {
         const Light *l = &ShownLights[i];
         float t = (float)(SDL_GetTicks() % 100000) / 1000.0f;
-        float f = 0.84f + 0.10f * SDL_sinf(t * 9.7f + (float)i * 2.1f) + 0.06f * SDL_sinf(t * 23.3f + (float)i * 4.3f);
+        float f = l->steady ? 1.0f : 0.84f + 0.10f * SDL_sinf(t * 9.7f + (float)i * 2.1f) + 0.06f * SDL_sinf(t * 23.3f + (float)i * 4.3f);
         float cx = ((l->x + ViewExtra) / ((float)ScreenW + ViewExtra * 2) * 2.0f - 1.0f) * l->w, cy = (1.0f - l->y / (float)ScreenH * 2.0f) * l->w;
 
         lights[i * 4] = (cx - view[0] * l->w) * view[1];
@@ -3375,7 +3403,7 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
     for (i = first; i < last; i++) {
         const Run *r = &runs[i];
-        float mode[28 + GFX_MAX_LIGHTS * 8];
+        float mode[28 + GFX_MAX_LIGHTS * 8 + 4];
         int pipe;
 
         mode[1] = 1;
@@ -3436,6 +3464,8 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
         SDL_memcpy(&mode[4], view, sizeof(view));
         SDL_memcpy(&mode[8], rows, sizeof(rows)); /* l0, l1, l2, lp and sn */
         SDL_memcpy(&mode[28], lights, sizeof(lights)); /* la and lc */
+        SDL_memcpy(&mode[28 + GFX_MAX_LIGHTS * 8], SunColour, sizeof(SunColour)); /* sc */
+        mode[28 + GFX_MAX_LIGHTS * 8 + 3] = 0;
         SDL_BindGPUGraphicsPipeline(pass, psx ? PsxPipes[pipe] : *Pipes[pipe]);
         if (psx) {
             SDL_Rect c = ShownClips[r->clip];

@@ -153,6 +153,11 @@ int gfx_sun_casts(void);
    It flickers. GFX_MAX_LIGHTS a frame; more are left out. */
 #define GFX_MAX_LIGHTS 6
 void gfx_light(float x, float y, float w, float reach, float r, float g, float b);
+/* The same, but steady: a lamp's or a lit window's, not a fire's */
+void gfx_lamp(float x, float y, float w, float reach, float r, float g, float b);
+/* Where the remaster's sun stands from now on (degrees up from the ground, and round from behind the eye) and its colour: what it
+   adds to a face it's full on, over what the face has of the sky's. An arena's own: a jungle's noon, a moon over snow. */
+void gfx_sun_look(float up, float round, float r, float g, float b);
 
 /* Haze over the world in the frame being drawn, with the remaster's look: none nearer than from, the whole of it at to (both how
    far from the eye, a GfxVert's w), much of the picture's colour given up to it at most (0 to 1), and its colour. A frame that

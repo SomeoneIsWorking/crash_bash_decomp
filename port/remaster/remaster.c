@@ -21,7 +21,7 @@
 #include "pose.h"
 #include "remaster.h"
 
-#define MAX_OBJECTS 128
+#define MAX_OBJECTS 512 /* (Space Bash's floor is 64 tiles, each a model of its own) */
 
 static RemasterObject Objects[MAX_OBJECTS];
 static int Count;
@@ -57,6 +57,32 @@ static int NumSnooped, Snooping = -1, SnoopAt = -1, SnoopIn = -2;
 static int HideBank[HIDE_MAX], HideEntity[HIDE_MAX], NumHidden = -1, Hiding;
 static float Projection[3];    /* the game's projection for the world, as of its last frame (note_projection), for the light on it */
 static uint8_t Drawn[DB_COUNT]; /* the bank's models the game drew this frame or the last (a prop's with=) */
+
+/* An arena's own light: a jungle at noon, snow under a moon, a city at dusk, a drain. The first is every arena's that has none
+   of its own (and Jungle Bash's: the look was made there). */
+typedef struct {
+    int bank;                             /* the arena's model bank (its crystal arena's is the next) */
+    float sky[3], ground[3];              /* what the sky gives a point that faces up, and the ground one that faces down */
+    float above[3], about[3], below[3];   /* what a metal shows of the sky, of what's round it and of the ground */
+    float sun_up, sun_round, sun[3];      /* where the sun stands (gfx_sun_look) and what it adds to a face it's full on */
+    float haze_from, haze_to, haze_much, haze[3]; /* gfx_haze, over an arena's placed pieces */
+    uint8_t clear[3];                     /* what the picture starts as where no piece is */
+    float figure[3];                      /* a hero's, a crate's and a fruit's light times this: they keep their colours at night */
+} Look;
+static const Look Looks[] = {
+    { 36, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
+      60, 45, { 1.5f, 1.15f, 0.65f }, 7000, 11500, 0.5f, { 0.62f, 0.78f, 0.80f }, { 11, 20, 13 }, { 1, 1, 1 } },
+    /* Snow Bash (DB_ArenaCrateSnowArena): night, a moon on the snow, and the snow's own light on what stands in it */
+    { 38, { 0.26f, 0.40f, 0.76f }, { 0.20f, 0.30f, 0.56f }, { 0.4f, 0.6f, 1.2f }, { 0.25f, 0.38f, 0.75f }, { 0.4f, 0.5f, 0.8f },
+      48, -50, { 0.40f, 0.62f, 1.05f }, 7000, 12500, 0.6f, { 0.05f, 0.10f, 0.30f }, { 4, 8, 26 }, { 2.5f, 1.9f, 1.3f } },
+    /* Space Bash (DB_ArenaCrateSpaceArena): a city's roof at dusk */
+    { 34, { 0.62f, 0.60f, 0.80f }, { 0.40f, 0.36f, 0.50f }, { 1.1f, 0.9f, 1.4f }, { 0.8f, 0.5f, 0.9f }, { 0.25f, 0.2f, 0.35f },
+      64, 35, { 0.95f, 0.72f, 0.80f }, 7000, 13000, 0.5f, { 0.50f, 0.28f, 0.62f }, { 52, 26, 84 }, { 1.15f, 1.2f, 1.05f } },
+    /* Drain Bash (DB_ArenaCrateDrainArena): a drain's room, lit from above */
+    { 40, { 0.45f, 0.56f, 0.76f }, { 0.28f, 0.36f, 0.44f }, { 0.7f, 0.9f, 1.2f }, { 0.3f, 0.5f, 0.6f }, { 0.15f, 0.2f, 0.25f },
+      72, 20, { 0.55f, 0.75f, 0.95f }, 6500, 12000, 0.55f, { 0.04f, 0.10f, 0.18f }, { 3, 7, 14 }, { 1.4f, 1.2f, 1.0f } },
+};
+static const Look *Lit = &Looks[0];
 
 #define TITLES_ENTRY 722 /* the menus' overlay (platform/overlay_list.h) */
 
@@ -259,10 +285,16 @@ static void warm_pictures(void) {
     static int hero = 1, image = 0;
 
     while (hero <= 16 + REMASTER_MAX_PROPS) {
-        /* a prop's by the first line of its file: the lines after share them */
-        const RemasterMesh *m = hero <= 8                                             ? remaster_hero_mesh(hero)
-                                : hero >= 16 && remaster_prop_pictures(hero - 16) == hero - 16 ? remaster_prop_index(hero - 16)
-                                                                                      : NULL;
+        /* a prop's by the first line of its file: the lines after share them. An arena's pieces aren't done ahead: the atlas
+           hasn't room for every arena's, and they're put in it as the arena is first drawn. */
+        const RemasterMesh *m = hero <= 8 ? remaster_hero_mesh(hero)
+                                : hero >= 16 && remaster_prop_shared(hero - 16) && remaster_prop_pictures(hero - 16) == hero - 16
+                                      ? remaster_prop_index(hero - 16)
+                                      : NULL;
+
+        if (hero >= 16 + remaster_prop_count()) {
+            return;
+        }
 
         if (m != NULL && image < m->nimages) {
             const RemasterImage *img = &m->images[image];
@@ -416,6 +448,15 @@ void remaster_frame_end(void) {
     {
         int i;
 
+        /* the light is the arena's whose model was drawn last frame, or every other's */
+        Lit = &Looks[0];
+        for (i = 0; i < (int)SDL_arraysize(Looks); i++) {
+            /* (asked of an arena that's drawn, its pieces are read next) */
+            if (Drawn[Looks[i].bank] && settings()->remaster && remaster_arena(Looks[i].bank)) {
+                Lit = &Looks[i];
+            }
+        }
+        gfx_sun_look(Lit->sun_up, Lit->sun_round, Lit->sun[0], Lit->sun[1], Lit->sun[2]);
         for (i = 0; i < DB_COUNT; i++) {
             Drawn[i] -= Drawn[i] > 0;
         }
@@ -572,12 +613,15 @@ int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *
                 Snooped[SnoopAt].max[k] = p[k] > Snooped[SnoopAt].max[k] ? p[k] : Snooped[SnoopAt].max[k];
             }
         }
-        dump_verts(faces, v, runs, n);
+        if (faces != NULL) {
+            dump_verts(faces, v, runs, n);
+        }
     }
     if (Hiding) {
         return 1;
     }
-    if (o == NULL) {
+    /* (a model of one quad, which comes with no faces, only as a prop's: prims.c, draw_model_quad) */
+    if (o == NULL || (faces == NULL && o->prop < 0)) {
         return 0;
     }
     if (o->effect != 0 && o->verts == 0 && n > 0) {
@@ -643,9 +687,6 @@ int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *
    The world's up as the eye sees it in an arena, in the view's axes (x right, y down, z away): the game's camera looks down at about
    35 degrees in them all */
 static const float Up[3] = { 0, -0.816f, -0.578f };
-static const float SkyLight[3] = { 0.74f, 0.80f, 0.90f }, GroundLight[3] = { 0.52f, 0.47f, 0.38f };
-/* and what a metal shows of the sky, the jungle round it and the ground */
-static const float Sky[3] = { 1.55f, 1.5f, 1.35f }, Horizon[3] = { 0.75f, 0.85f, 0.6f }, Ground[3] = { 0.32f, 0.26f, 0.18f };
 
 static u32 lit(u32 rgba, const float shade[3], int textured) {
     float base = textured ? 128.0f / 255.0f : 1.0f;
@@ -767,7 +808,7 @@ static void light_point(const RemasterObject *o, const RemasterMesh *m, const Fi
     high = l > 0 ? 0.5f + 0.5f * (view[0] * Up[0] + view[1] * Up[1] + view[2] * Up[2]) : 1;
     s = 1 + 0.3f * rim * rim * rim;
     for (i = 0; i < 3; i++) {
-        col[i] = s * (GroundLight[i] + (SkyLight[i] - GroundLight[i]) * high);
+        col[i] = s * (Lit->ground[i] + (Lit->sky[i] - Lit->ground[i]) * high);
     }
     if (m->surface != NULL && m->surface[v] != 0 && l > 0) {
         /* what the other game's materials say of the surface here: how glossy it is and how much a metal. A metal shows what's
@@ -780,13 +821,13 @@ static void light_point(const RemasterObject *o, const RemasterMesh *m, const Fi
 
         sheen = (1 - ndv) * (1 - ndv) * (1 - ndv) * gloss * 0.45f;
         for (i = 0; i < 3; i++) {
-            env[i] = e > 0 ? Horizon[i] + (Sky[i] - Horizon[i]) * __builtin_sqrtf(e) : Horizon[i] + (Ground[i] - Horizon[i]) * -e;
+            env[i] = e > 0 ? Lit->about[i] + (Lit->above[i] - Lit->about[i]) * __builtin_sqrtf(e) : Lit->about[i] + (Lit->below[i] - Lit->about[i]) * -e;
             col[i] += sheen * env[i];
             col[i] += (env[i] * 0.6f - col[i]) * metal;
         }
     }
     for (i = 0; i < 3; i++) {
-        out[i] = col[i] * f->shade * f->tint[i] * (f->stands ? 0.58f + 0.42f * foot * (2 - foot) : 1);
+        out[i] = col[i] * f->shade * f->tint[i] * (f->stands ? 0.58f + 0.42f * foot * (2 - foot) : 1) * (f->each ? 1 : Lit->figure[i]);
     }
 }
 
@@ -1246,11 +1287,12 @@ static struct {
 } Fires[REMASTER_MAX_PROPS];
 
 static void fire_card(int slot, int card, uint64_t name, s32 layer, const GfxTex *tex, const ViewPoint *c, float hx, float hy, int frame,
-                      int flip, const float tint[3]) {
+                      int flip, const float tint[3], int across) {
     static const float Corner[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
     static const int Tri[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
-    float side = (float)(tex->w / REMASTER_FIRE_FRAMES), u0 = (float)(frame % REMASTER_FIRE_FRAMES) * side;
-    float v0 = (float)(frame / REMASTER_FIRE_FRAMES) * side, now[12];
+    /* (across: how many frames a side the picture has) */
+    float side = (float)(tex->w / across), u0 = (float)(frame % across) * side;
+    float v0 = (float)(frame / across) * side, now[12];
     int had = Fires[slot].had[card] && Fires[slot].frame + 1 == FrameNo, i, t;
     u32 rgba = 0xFF000000u;
 
@@ -1343,7 +1385,8 @@ static void draw_fire(const RemasterObject *o, const RemasterFit *fit, const Fit
 
             /* (kept upside down, the last row first) */
             fire_card(slot, card++, name, layer, tb, &c, wide * 0.95f * len[0] * per, wide * 1.2f * len[1] * per,
-                      (REMASTER_FIRE_FRAMES - 1 - n / REMASTER_FIRE_FRAMES) * REMASTER_FIRE_FRAMES + n % REMASTER_FIRE_FRAMES, 1, BodyTint);
+                      (REMASTER_FIRE_FRAMES - 1 - n / REMASTER_FIRE_FRAMES) * REMASTER_FIRE_FRAMES + n % REMASTER_FIRE_FRAMES, 1, BodyTint,
+                      REMASTER_FIRE_FRAMES);
         }
         /* its light, from the middle of the flame: warm, and as far as a few torches' lengths */
         gfx_light(c.x, c.y, c.w, wide * 7.0f * len[2], 2.6f, 1.25f, 0.42f);
@@ -1365,7 +1408,7 @@ static void draw_fire(const RemasterObject *o, const RemasterFit *fit, const Fit
             float tint[3] = { 1.3f * fade, 1.0f * fade, 0.8f * fade };
 
             fire_card(slot, card, name, layer, tp, &c, size * len[0] * per, size * 1.25f * len[1] * per,
-                      (int)((round * 23 + (unsigned)i * 17 + (unsigned)slot * 5 + tick % life) % 64), 0, tint);
+                      (int)((round * 23 + (unsigned)i * 17 + (unsigned)slot * 5 + tick % life) % 64), 0, tint, REMASTER_FIRE_FRAMES);
         }
         card++;
     }
@@ -1375,11 +1418,63 @@ static void draw_fire(const RemasterObject *o, const RemasterFit *fit, const Fit
     view_set_translation(&before);
 }
 
+/* A lamp on a placed piece (model.h, "lamp="): a steady light on what's round it (gfx_lamp) and a soft glow where it is, Nitro-
+   Fueled's own picture of one on a card that faces the eye, added to what's behind it. A lamp post's, a lit window's, a sign's. */
+static void draw_lamp(const RemasterObject *o, const RemasterFit *fit, const Fit *f, int slot, uint64_t name) {
+    const RemasterImage *glow = remaster_burst_image(REMASTER_BURST_GLOW);
+    const float *l = fit->lamp_at;
+    float tall = (fit->max[1] - fit->min[1]) * f->ky, len[3], pcx, pcy, pd;
+    const GfxTex *tex;
+    MATRIX before;
+    SVECTOR at;
+    ViewPoint c;
+    s32 otz, layer;
+    int i;
+
+    if (slot < 0 || slot >= REMASTER_MAX_PROPS) {
+        return;
+    }
+    tex = glow != NULL ? gfx_texture_art(0x52454D4C414D5030ULL, glow->rgba, glow->w, glow->h, glow->w, glow->h) : NULL;
+    if (Fires[slot].frame + 1 != FrameNo) {
+        memset(Fires[slot].had, 0, sizeof(Fires[slot].had));
+    }
+    view_get(&before);
+    view_set_rotation(&o->view);
+    view_set_translation(&o->view);
+    view_get_projection(&pcx, &pcy, &pd);
+    for (i = 0; i < 3; i++) {
+        len[i] = __builtin_sqrtf((float)o->view.m[i][0] * (float)o->view.m[i][0] + (float)o->view.m[i][1] * (float)o->view.m[i][1] +
+                                 (float)o->view.m[i][2] * (float)o->view.m[i][2]) / 4096.0f;
+    }
+    at.vx = (s16)lrintf(f->cx + l[5]);
+    at.vy = (s16)lrintf(f->foot - tall * l[3]);
+    at.vz = (s16)lrintf(f->cz + l[6]);
+    at.pad = 0;
+    project_point(&at, &c);
+    otz = ((s32)points_order(&c, &c, &c) + o->otz_add) >> 1;
+    if (otz >= o->ot_len) {
+        otz = o->ot_len - 1;
+    }
+    layer = o->layer + (otz < 1 ? 1 : otz);
+    project_point_plain(&at, &c);
+    if (c.w > 1) {
+        float per = pd / c.w, tint[3] = { l[0] * 0.006f, l[1] * 0.006f, l[2] * 0.006f };
+
+        if (tex != NULL && l[7] > 0) {
+            draw_depth(1);
+            fire_card(slot, 0, name, layer, tex, &c, l[7] * len[0] * per, l[7] * len[1] * per, 0, 0, tint, 1);
+            draw_depth(0);
+        }
+        gfx_lamp(c.x, c.y, c.w, l[4] * tall * len[2], l[0] * 0.01f, l[1] * 0.01f, l[2] * 0.01f);
+    }
+    Fires[slot].frame = FrameNo;
+    view_set_rotation(&before);
+    view_set_translation(&before);
+}
+
 /* An arena's pieces: every placed line of the game's model (model.h, "box="), each fitted to its own box within the model */
-/* Jungle Bash's haze: the floor's far edge is about 7,400 from the eye, the stone head 8,500, the walls behind it 10,000 and more */
-#define HAZE_FROM 7000.0f
-#define HAZE_TO 11500.0f
-#define HAZE_MUCH 0.5f
+/* (Jungle Bash's haze, Looks: the floor's far edge is about 7,400 from the eye, the ziggurat 8,500, the walls behind it 10,000 and
+   more) */
 
 static void draw_placed(const RemasterObject *o) {
     int bank = (int)(o->sub->u6C.dbase - HeroModelBank), i;
@@ -1394,10 +1489,10 @@ static void draw_placed(const RemasterObject *o) {
         if (gaps < 0) {
             gaps = getenv("CRASHBASH_REMASTER_GAPS") != NULL;
         }
-        gfx_clear(gaps ? 255 : 11, gaps ? 0 : 20, gaps ? 255 : 13);
+        gfx_clear(gaps ? 255 : Lit->clear[0], gaps ? 0 : Lit->clear[1], gaps ? 255 : Lit->clear[2]);
     }
-    /* and what's far off is in a jungle's haze: none on the floor, most on the walls behind the stone head */
-    gfx_haze(HAZE_FROM, HAZE_TO, HAZE_MUCH, 0.62f, 0.78f, 0.80f);
+    /* and what's far off is in the arena's haze: none on the floor, most on what's behind it */
+    gfx_haze(Lit->haze_from, Lit->haze_to, Lit->haze_much, Lit->haze[0], Lit->haze[1], Lit->haze[2]);
     for (i = o->prop; i >= 0; i = remaster_prop_next(bank, o->entity, Drawn, i)) {
         const RemasterMesh *m = remaster_prop_index(i);
         const RemasterFit *fit = remaster_prop_fit(i);
@@ -1451,6 +1546,9 @@ static void draw_placed(const RemasterObject *o) {
         if (fit->fire > 0) {
             draw_fire(o, fit, &f, i,
                       ((uint64_t)(uintptr_t)o->sub + (uint64_t)i * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D4649524521ULL);
+        } else if (fit->lamp) {
+            draw_lamp(o, fit, &f, i,
+                      ((uint64_t)(uintptr_t)o->sub + (uint64_t)i * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D4C414D5021ULL);
         }
     }
 }
@@ -1783,7 +1881,7 @@ static int hidden(const struct subengine *sub) {
    crate and a fruit (the powerups' 8193, one model for all), left out in an arena whose pieces are the remaster's (the user's
    word: hide them). In the game's other arenas it stays: what's not swapped there casts nothing else. */
 static int blob_left_out(const struct subengine *sub) {
-    static const int Arenas[] = { 36 }; /* Jungle Bash's (model.c, BuiltIn) */
+    static const int Arenas[] = { 36, 38, 34, 40 }; /* Jungle, Snow, Space and Drain Bash's (model.c, BuiltIn) */
     int i;
 
     if (sub == NULL || sub->u6C.dbase != &HeroModelBank[23] || sub->entity != 8193 || !settings()->remaster || launcher_open() ||
@@ -1791,11 +1889,22 @@ static int blob_left_out(const struct subengine *sub) {
         return 0;
     }
     for (i = 0; i < (int)SDL_arraysize(Arenas); i++) {
-        if (Drawn[Arenas[i]]) {
+        if (Drawn[Arenas[i]] && remaster_arena(Arenas[i])) {
             return 1;
         }
     }
     return 0;
+}
+
+/* Whether it's a part of an arena that the arena's placed pieces stand in for, and nothing is drawn in its place (model.h, hides) */
+static int left_out(const struct subengine *sub) {
+    int prop;
+
+    if (sub == NULL || !settings()->remaster || launcher_open() || sub->u6C.dbase < &HeroModelBank[0] ||
+        sub->u6C.dbase >= &HeroModelBank[DB_COUNT]) {
+        return 0;
+    }
+    return remaster_prop_mesh((int)(sub->u6C.dbase - HeroModelBank), sub->entity, Drawn, &prop) != NULL && remaster_prop_fit(prop)->hides;
 }
 
 /* Whether the remaster's look is on in the game being drawn */
@@ -1828,7 +1937,10 @@ const uint32_t *remaster_face(int hero, int tw, int th, int *w, int *h) {
         Face[hero - 1].tried = 1;
         snprintf(file, sizeof(file), "GuiStandard_diffuse,textures@!ui!Octane!Customization!Icons!octane_ui_custo_ico_char_racer_%02d`tga,101.igz",
                  Racer[hero - 1]);
+        /* (not while the models' reader is in an archive: remaster_reading) */
+        remaster_reading(1);
         icon = nitro_read_picture("juicedomain_race.pak", file, nitro_folder(), &iw, &ih, 0);
+        remaster_reading(0);
         /* the head's own box in the icon: what isn't clear */
         x0 = iw, x1 = -1, y0 = ih, y1 = -1;
         for (y = 0; icon != NULL && y < ih; y++) {
@@ -1902,7 +2014,7 @@ void remaster_owner(const struct subengine *sub) {
     int player = 0, hero;
 
     snoop(sub);
-    Hiding = hidden(sub) || blob_left_out(sub);
+    Hiding = hidden(sub) || blob_left_out(sub) || left_out(sub);
     if (sub != NULL && sub->u6C.dbase >= &HeroModelBank[0] && sub->u6C.dbase < &HeroModelBank[DB_COUNT]) {
         Drawn[sub->u6C.dbase - HeroModelBank] = 2;
     }
@@ -1937,7 +2049,8 @@ void remaster_owner(const struct subengine *sub) {
         /* one of the props swapped (remaster/props.txt) */
         int prop;
 
-        if (remaster_prop_mesh((int)(sub->u6C.dbase - HeroModelBank), sub->entity, Drawn, &prop) != NULL) {
+        if (remaster_prop_mesh((int)(sub->u6C.dbase - HeroModelBank), sub->entity, Drawn, &prop) != NULL &&
+            !remaster_prop_fit(prop)->hides) {
             RemasterObject *o = &Objects[Count++];
 
             o->sub = sub;
