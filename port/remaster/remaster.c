@@ -12,6 +12,7 @@
 #include "bash/modelbank.h"
 #include "bash/titles_ovl.h"
 #include "../platform/gfx.h"
+#include "../platform/launcher.h"
 #include "../platform/platform.h"
 #include "../platform/settings.h"
 #include "model.h"
@@ -140,9 +141,37 @@ const RemasterObject *remaster_objects(int *count) {
     return Objects;
 }
 
+/* A model's picture in the renderer's atlas */
+static const GfxTex *picture_of(int hero, int image, const RemasterImage *img) {
+    return gfx_texture_art(0x52454D0000000000ULL | (uint64_t)hero << 16 | (uint64_t)image, img->rgba, img->w, img->h, img->w, img->h);
+}
+
+/* The models' pictures put in the renderer's atlas one a frame once they're read, so a hero's first sight doesn't do them all at once */
+static void warm_pictures(void) {
+    static int hero = 1, image = 0;
+
+    while (hero <= 8) {
+        const RemasterMesh *m = remaster_hero_mesh(hero);
+
+        if (m != NULL && image < m->nimages) {
+            const RemasterImage *img = &m->images[image];
+
+            picture_of(hero, image, img);
+            image++;
+            return;
+        }
+        hero++;
+        image = 0;
+    }
+}
+
 void remaster_frame_end(void) {
     Count = 0;
     Taking = NULL;
+    /* the models read ahead, as soon as the look is on (in the launcher too, while it's open), so none is read as it's drawn */
+    if (settings()->remaster && remaster_models_ready()) {
+        warm_pictures();
+    }
     if (overlay_loaded() != TallestIn) {
         memset(Tallest, 0, sizeof(Tallest));
         TallestIn = overlay_loaded();
@@ -320,9 +349,7 @@ static void draw_new(const RemasterObject *o) {
     for (p = 0; p < m->nparts; p++) {
         const RemasterPart *part = &m->parts[p];
         const RemasterImage *img = part->image >= 0 ? &m->images[part->image] : NULL;
-        const GfxTex *tex = img != NULL ? gfx_texture_art(0x52454D0000000000ULL | (uint64_t)o->hero << 16 | (uint64_t)part->image, img->rgba,
-                                                          img->w, img->h, img->w, img->h)
-                                        : NULL;
+        const GfxTex *tex = img != NULL ? picture_of(o->hero, part->image, img) : NULL;
 
         for (t = part->first; t < part->first + part->count; t++) {
             const uint32_t *i = &m->tri[t * 3];
@@ -363,7 +390,8 @@ void remaster_owner(const struct subengine *sub) {
             draw_new(o);
         }
     }
-    hero = sub != NULL ? hero_of(sub, &player) : 0;
+    /* not under the launcher: its examples of the heroes are the game's own (the user's word) */
+    hero = sub != NULL && !launcher_open() ? hero_of(sub, &player) : 0;
     if (hero != 0 && Count < MAX_OBJECTS) {
         RemasterObject *o = &Objects[Count++];
 

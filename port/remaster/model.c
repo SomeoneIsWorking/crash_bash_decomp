@@ -26,7 +26,6 @@ static const uint32_t HeroColours[MAX_HEROES][2] = {
 };
 
 static RemasterMesh Meshes[MAX_HEROES];
-static int Tried[MAX_HEROES];
 static const char *Source[MAX_HEROES];
 
 static uint32_t rgba_of(uint32_t rrggbb) {
@@ -461,43 +460,78 @@ static void *load_from(const char *dir, const char *name, size_t *size) {
     return SDL_LoadFile(path, size);
 }
 
+static void load_hero(int i) {
+    size_t size = 0;
+    void *glb;
+
+    glb = load_from(SDL_GetBasePath(), HeroFiles[i], &size);
+    if (glb == NULL) {
+        glb = load_from(folders_user(), HeroFiles[i], &size);
+    }
+    if (glb != NULL && read_glb(&Meshes[i], glb, size)) {
+        Source[i] = "file";
+    } else {
+        if (glb != NULL) {
+            SDL_Log("remaster: remaster/%s.glb isn't a glTF with triangles", HeroFiles[i]);
+        }
+        remaster_mesh_free(&Meshes[i]);
+        if (nitro_read_hero(&Meshes[i], i + 1, nitro_folder())) {
+            Source[i] = "Nitro-Fueled";
+        } else if (getenv("CRASHBASH_REMASTER_STANDINS") != NULL) {
+            /* a stand-in only when asked for, to see the layer working without any art */
+            remaster_mesh_free(&Meshes[i]);
+            make_standin(&Meshes[i], i);
+            Source[i] = Meshes[i].ntri > 0 ? "stand-in" : "none";
+        } else {
+            /* none: the game's own model stays */
+            remaster_mesh_free(&Meshes[i]);
+            Source[i] = "none (the game's own)";
+        }
+    }
+    SDL_free(glb);
+    SDL_Log("remaster: %s's model: %s (%d triangles, %d pictures)", HeroFiles[i], Source[i], Meshes[i].ntri, Meshes[i].nimages);
+}
+
+/* All eight are read at once, on a thread of their own, the first time they're wanted: reading them takes a second or two, which in
+   the game's step would stop it. Until they're all read, every hero is the game's own. */
+static SDL_AtomicInt Phase; /* 0 not started, 1 reading, 2 read */
+
+static int SDLCALL load_all(void *unused) {
+    Uint64 start = SDL_GetTicks();
+    int i;
+
+    (void)unused;
+    for (i = 0; i < MAX_HEROES; i++) {
+        load_hero(i);
+    }
+    SDL_Log("remaster: the heroes' models read in %d ms", (int)(SDL_GetTicks() - start));
+    SDL_SetAtomicInt(&Phase, 2);
+    return 0;
+}
+
+int remaster_models_ready(void) {
+    int phase = SDL_GetAtomicInt(&Phase);
+
+    if (phase == 0 && SDL_CompareAndSwapAtomicInt(&Phase, 0, 1)) {
+        SDL_Thread *t;
+
+        nitro_folder(); /* its path made here, before the thread reads it */
+        t = SDL_CreateThread(load_all, "remaster models", NULL);
+        if (t == NULL) {
+            load_all(NULL);
+        } else {
+            SDL_DetachThread(t);
+        }
+        phase = SDL_GetAtomicInt(&Phase);
+    }
+    return phase == 2;
+}
+
 const RemasterMesh *remaster_hero_mesh(int hero) {
     int i = hero - 1;
 
-    if (i < 0 || i >= MAX_HEROES) {
+    if (i < 0 || i >= MAX_HEROES || !remaster_models_ready()) {
         return NULL;
-    }
-    if (!Tried[i]) {
-        size_t size = 0;
-        void *glb;
-
-        Tried[i] = 1;
-        glb = load_from(SDL_GetBasePath(), HeroFiles[i], &size);
-        if (glb == NULL) {
-            glb = load_from(folders_user(), HeroFiles[i], &size);
-        }
-        if (glb != NULL && read_glb(&Meshes[i], glb, size)) {
-            Source[i] = "file";
-        } else {
-            if (glb != NULL) {
-                SDL_Log("remaster: remaster/%s.glb isn't a glTF with triangles", HeroFiles[i]);
-            }
-            remaster_mesh_free(&Meshes[i]);
-            if (nitro_read_hero(&Meshes[i], hero, nitro_folder())) {
-                Source[i] = "Nitro-Fueled";
-            } else if (getenv("CRASHBASH_REMASTER_STANDINS") != NULL) {
-                /* a stand-in only when asked for, to see the layer working without any art */
-                remaster_mesh_free(&Meshes[i]);
-                make_standin(&Meshes[i], i);
-                Source[i] = Meshes[i].ntri > 0 ? "stand-in" : "none";
-            } else {
-                /* none: the game's own model stays */
-                remaster_mesh_free(&Meshes[i]);
-                Source[i] = "none (the game's own)";
-            }
-        }
-        SDL_free(glb);
-        SDL_Log("remaster: %s's model: %s (%d triangles, %d pictures)", HeroFiles[i], Source[i], Meshes[i].ntri, Meshes[i].nimages);
     }
     return Meshes[i].ntri > 0 ? &Meshes[i] : NULL;
 }

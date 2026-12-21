@@ -36,8 +36,10 @@ typedef struct {
 
 /* Hero n's model (1 to 8, the game's hero_name: crash, coco, cortex, brio, tiny, kong, dingodile, kanga), read once: remaster/NAME.glb
    beside the program or in the user's folder, or else that hero from the Nitro-Fueled archives in remaster/nitro/. With neither, a
-   stand-in of the hero's colours. NULL only if memory ran out. */
+   stand-in of the hero's colours if CRASHBASH_REMASTER_STANDINS is set. NULL for none, and until all are read (remaster_models_ready). */
 const RemasterMesh *remaster_hero_mesh(int hero);
+/* Whether the heroes' models are all read: the first call starts reading them, on a thread of their own */
+int remaster_models_ready(void);
 /* Where it came from, for the log: "file", "Nitro-Fueled", "stand-in" or "none" */
 const char *remaster_hero_source(int hero);
 

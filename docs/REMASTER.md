@@ -24,7 +24,8 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   extent and its place in the frame's order (`RemasterObject`, `remaster_objects`). A hero is a player's (`Heroes[]`), any of the
   model bank's hero models wherever it's drawn (the adventure hub's), or a picked hero on the character select's stands. It's filled
   on the way through `draw_verts` and `draw_owner`, and nothing the game reads is touched.
-- **The swap.** F3 anywhere but the launcher, `remaster=1` in `settings.ini` or `--remaster`. With it on, a hero's own triangles
+- **The swap.** REMASTER on the launcher's GAME page, F3 anywhere but the launcher, `remaster=1` in `settings.ini` or `--remaster`.
+  The launcher's examples of the heroes stay the game's own (the user's word). With it on, a hero's own triangles
   are left out and its new model is drawn in their place: as tall as the game's at its tallest (in this overlay: a menu's models
   are another size than a game's), its feet where the game's are, turned as it's turned, with real depth among its own triangles.
   It's lit as the game's heroes and hero packs are, wrapped (`0.85 + 0.5 N.L`, and a rim), with its normals made units again, as
@@ -40,6 +41,8 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   3. Neither: the game's own model stays. A stand-in in the hero's colours (a body, a head and a dark nose on the side it faces) is
      drawn instead only with `CRASHBASH_REMASTER_STANDINS` set, to see the layer work without any art.
 
+  All eight are read at once on a thread of their own as soon as the look is on (at start, with the option on), about a second, so
+  none is read as it's drawn; until then every hero is the game's own. Their pictures go into the renderer's atlas one a frame after.
   Pictures are made no bigger than 512 on a side (a box filter), and a model has up to 20,000 triangles. A picture repeated past
   its edge works triangle by triangle: each is moved back to its first copy, as the atlas doesn't repeat. The port ships no art.
 
