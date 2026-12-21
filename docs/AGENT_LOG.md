@@ -684,6 +684,11 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-21 (later): Remaster plan phases on PR 34: phase 1's identical cases pass 20/20; phase 2 relit classic in the shader
+  (`gfx_relight`); props swapped for Nitro-Fueled models (`props.txt`, built-in Crate Crush Nitro/TNT, bank 24 entities 8193/8201).
+  Checked in-game by shots and a separate reviewer: TNT passes, the Nitro's side label smears (no mipmaps in the atlas); the user said
+  leave the crates as they are. Heroes still unanimated (NF skeleton reader `hkx.py` in project files only). QA shots are staged from
+  `build\port\windows-clang\qa\` on the user's PC.
 - 2026-12-21: The remaster layer on its own (`port/remaster/`, CMake's `BASH_REMASTER`): its heroes read straight from the player's
   Nitro-Fueled archives in `remaster/nitro/` (`nitro.c`: Alchemy .pak, LZMA, .igz models, materials and BC pictures), lit as the
   game's heroes are (the matrix's scale had made them dark), pictures that repeat, and the menus' heroes (character select, hub).
