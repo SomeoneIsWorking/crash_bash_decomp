@@ -17,6 +17,7 @@
 #include "../platform/platform.h"
 #include "../platform/settings.h"
 #include "model.h"
+#include "nitro.h"
 #include "remaster.h"
 
 #define MAX_OBJECTS 128
@@ -1532,6 +1533,55 @@ static int blob_left_out(const struct subengine *sub) {
         }
     }
     return 0;
+}
+
+/* Whether the remaster's look is on in the game being drawn */
+int remaster_look(void) {
+    return settings()->remaster && !launcher_open();
+}
+
+/* A hero's face on the panel: Nitro-Fueled's icon of that racer from its menus (148 x 148, the head cut out, its rows from
+   the bottom up), read the first time it's asked for. The game's face is tw x th texels, wider than tall, and a picture
+   standing for it fills it: the icon is put in the middle of a clear picture of that shape, so the head isn't stretched.
+   Brio, Koala Kong and Rilla Roo have no icon in that game as it shipped, and keep the game's own. */
+const uint32_t *remaster_face(int hero, int tw, int th, int *w, int *h) {
+    static const int Racer[8] = { 1, 12, 15, 0, 3, 0, 11, 0 };
+    static struct {
+        uint32_t *rgba;
+        int w, h, tried;
+    } Face[8];
+
+    if (hero < 1 || hero > 8 || Racer[hero - 1] == 0 || tw < 1 || th < 1 || !settings()->remaster || launcher_open()) {
+        return NULL;
+    }
+    if (!Face[hero - 1].tried) {
+        char file[160];
+        uint32_t *icon, *out = NULL;
+        int iw = 0, ih = 0, ow, oh, x, y;
+
+        Face[hero - 1].tried = 1;
+        snprintf(file, sizeof(file), "GuiStandard_diffuse,textures@!ui!Octane!Customization!Icons!octane_ui_custo_ico_char_racer_%02d`tga,101.igz",
+                 Racer[hero - 1]);
+        icon = nitro_read_picture("juicedomain_race.pak", file, nitro_folder(), &iw, &ih, 0);
+        if (icon != NULL && iw > 0 && ih > 0) {
+            ow = tw * ih > th * iw ? ih * tw / th : iw;
+            oh = tw * ih > th * iw ? ih : iw * th / tw;
+            out = calloc((size_t)ow * (size_t)oh, sizeof(uint32_t));
+            for (y = 0; out != NULL && y < ih; y++) {
+                for (x = 0; x < iw; x++) {
+                    out[((oh - ih) / 2 + y) * ow + (ow - iw) / 2 + x] = icon[(ih - 1 - y) * iw + x];
+                }
+            }
+            Face[hero - 1].w = ow;
+            Face[hero - 1].h = oh;
+        }
+        free(icon);
+        Face[hero - 1].rgba = out;
+        remaster_note("remaster: hero %d's face on the panel %s", hero, out != NULL ? "is Nitro-Fueled's icon" : "has no icon read");
+    }
+    *w = Face[hero - 1].w;
+    *h = Face[hero - 1].h;
+    return Face[hero - 1].rgba;
 }
 
 void remaster_owner(const struct subengine *sub) {

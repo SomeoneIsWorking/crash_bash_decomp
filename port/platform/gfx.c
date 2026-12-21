@@ -2315,6 +2315,10 @@ const GfxTex *gfx_texture_icon(uint64_t id, const void *pixels, int w, int h, in
     return t;
 }
 
+const GfxTex *gfx_texture_crisp(uint64_t id, const void *pixels, int w, int h, int bpp, const void *palette) {
+    return texture_scaled(id, pixels, w, h, bpp, palette, UPSCALE_SHARP_FACTOR, 0, pixels, 0, NULL, 1);
+}
+
 int gfx_sharp_icons(void) {
     return Icons;
 }

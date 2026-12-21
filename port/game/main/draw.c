@@ -418,6 +418,20 @@ static const GfxTex *tex_of(u16 image, u16 palette) {
         if (face != NULL) {
             return face;
         }
+        /* PC: and with the remaster's look, the other game's own picture of that hero (remaster/remaster.c) */
+        if (DrawingSprite) {
+            s32 hero, fw, fh;
+
+            for (hero = 1; hero <= 8; hero++) {
+                if (IconImage[hero] != 0 && (IconImage[hero] & 0xFFF) == im->index) {
+                    const u32 *art = remaster_face(hero, t->w, t->h, &fw, &fh);
+
+                    if (art != NULL) {
+                        return gfx_texture_art(0x52454D4153464143ULL + (uint64_t)hero, art, fw, fh, t->w, t->h);
+                    }
+                }
+            }
+        }
     }
     if (ts == &HeroModelBank[DB_MainmenuModels].textures && DrawingSprite) {
         const GfxTex *face = extra_hero_menu_portrait(pal_mainmenu_usa(im->index), t->w, t->h);
@@ -451,6 +465,11 @@ static const GfxTex *tex_of(u16 image, u16 palette) {
         }
     }
     if (is_text(ts, im->index)) {
+        /* PC: with the remaster's look its edges are made smooth at four times the size, then sharp: blocks of the PS1's
+           size over a picture that's sharp everywhere else are what shows most */
+        if (remaster_look()) {
+            return gfx_texture_crisp(TEX_ID(image, palette, t->pix) ^ ICON_ID, base + t->pix, t->w, t->h, t->flag ? 8 : 4, pal);
+        }
         return gfx_texture_sharp(TEX_ID(image, palette, t->pix), base + t->pix, t->w, t->h, t->flag ? 8 : 4, pal);
     }
     if (gfx_smooth()) {

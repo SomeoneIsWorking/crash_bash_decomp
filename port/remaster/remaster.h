@@ -37,7 +37,25 @@ int remaster_take_verts(const struct DrawFace *faces, const SVECTOR *v, const ui
 void remaster_frame_end(void);
 /* This frame's snapshot so far */
 const RemasterObject *remaster_objects(int *count);
+/* draw.c's tex_of: a hero's face on the panel (hero from 1; the game's is tw x th texels) as the other game draws that racer,
+   w x h colours with red in the low byte and alpha in the top, while the remaster's look is on. NULL: the game's own (the
+   look's off, or no picture of that hero) */
+const uint32_t *remaster_face(int hero, int tw, int th, int *w, int *h);
+/* Whether the remaster's look is on in the game being drawn: draw.c's text is then made crisp, as the icons setting makes
+   icons (gfx_texture_crisp) */
+int remaster_look(void);
 #else
+static inline int remaster_look(void) {
+    return 0;
+}
+static inline const uint32_t *remaster_face(int hero, int tw, int th, int *w, int *h) {
+    (void)hero;
+    (void)tw;
+    (void)th;
+    (void)w;
+    (void)h;
+    return NULL;
+}
 static inline void remaster_owner(const struct subengine *sub) {
     (void)sub;
 }
