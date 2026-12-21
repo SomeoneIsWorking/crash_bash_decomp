@@ -28,6 +28,8 @@ static int Count;
 static RemasterObject *Taking; /* the hero being drawn now, or NULL */
 /* Whether the heroes are posed (CRASHBASH_REMASTER_POSE=0: they stand as their models rest, for looking at one) */
 static int Posing = 1;
+/* and whether the game's own effects are drawn anew (CRASHBASH_REMASTER_EFFECTS=0: they're the game's) */
+static int Effecting = 1;
 /* The game's own points of each hero drawn this frame (its model's first mesh), for its new model to be posed by (pose.c) */
 #define HERO_POINTS 2048
 static SVECTOR HeroPoints[REMASTER_POSE_SLOTS][HERO_POINTS];
@@ -432,6 +434,36 @@ void remaster_frame_end(void) {
     }
 }
 
+/* The game's own effects that are drawn anew (docs/REMASTER.md, The game's effects): each a flat model of the game's, a picture on
+   a card, that the game moves, sizes and fades itself. Its card is drawn where the game's is, as big and as bright, in the colour
+   of the game's picture, with one of Nitro-Fueled's pictures in place of it (model.h, a burst's), added to what's behind it.
+   The crate games' (their objects' file is one, whichever arena): a crate's explosion and its smoke. */
+enum { FX_NONE, FX_GLOW, FX_CLOUD, FX_SMOKE, FX_GROUND };
+static const struct {
+    short bank, first, last;
+    uint8_t kind;
+} Effects[] = {
+    { 24, 8214, 8214, FX_GROUND }, { 24, 8222, 8222, FX_GROUND }, /* the ring of light that spreads on the ground */
+    { 24, 8215, 8215, FX_CLOUD },  { 24, 8223, 8224, FX_CLOUD },  { 24, 8237, 8237, FX_CLOUD }, /* the ball of fire */
+    { 24, 8216, 8217, FX_GLOW },   { 24, 8225, 8226, FX_GLOW },   { 24, 8233, 8234, FX_GLOW },  /* the flash */
+    { 24, 8236, 8236, FX_SMOKE }, /* the smoke left after */
+};
+
+static int effect_of(const struct subengine *sub) {
+    int bank, i;
+
+    if (sub == NULL || sub->u6C.dbase < &HeroModelBank[0] || sub->u6C.dbase >= &HeroModelBank[DB_COUNT] || !Effecting) {
+        return 0;
+    }
+    bank = (int)(sub->u6C.dbase - HeroModelBank);
+    for (i = 0; i < (int)SDL_arraysize(Effects); i++) {
+        if (Effects[i].bank == bank && sub->entity >= Effects[i].first && sub->entity <= Effects[i].last) {
+            return Effects[i].kind;
+        }
+    }
+    return 0;
+}
+
 /* The hero the game's object is: only its own model, not what it rides or holds, which the game still draws. A player's in a game, a
    hero model of the bank wherever it's drawn (the adventure hub's), and a picked hero on the character select's stands */
 static int hero_of(const struct subengine *sub, int *player) {
@@ -548,7 +580,11 @@ int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *
     if (o == NULL) {
         return 0;
     }
-    if (o->prop < 0 && o->verts == 0 && n > 0) {
+    if (o->effect != 0 && o->verts == 0 && n > 0) {
+        o->effect_colour = faces[0].colour[0] & 0xFFFFFF;
+        o->effect_hue = draw_face_average(&faces[0]);
+    }
+    if (o->hero > 0 && o->verts == 0 && n > 0) {
         /* a flat model in a hero's file (a picture of it: all its points in one plane) is no hero: the game's own, as it is */
         int lo[3] = { 0x7FFF, 0x7FFF, 0x7FFF }, hi[3] = { -0x8000, -0x8000, -0x8000 };
 
@@ -597,7 +633,7 @@ int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *
         }
     }
     o->verts += n;
-    return settings()->remaster && mesh_of(o) != NULL;
+    return settings()->remaster && (o->effect != 0 || mesh_of(o) != NULL);
 }
 
 /* The light on a model, in two parts. What the sky and the ground give a point is worked out here, for each of its points
@@ -1419,6 +1455,138 @@ static void draw_placed(const RemasterObject *o) {
     }
 }
 
+/* One of the game's own effects (Effects), drawn anew: its card's corners are its model's box's, through the game's own matrix
+   (which faces it to the eye, or lays it on the ground), a little larger, as the new picture fades out to its edge where the
+   game's is cut off. Which of a picture's shapes it shows is its own for as long as it's there. Its corners are kept from one
+   frame to the next, for the pictures between. */
+#define FX_KEPT 48
+#define FX_LIFT 14 /* a ring on the ground is drawn this far over it, in the game's units: the new ground isn't quite the game's */
+static struct {
+    const struct subengine *sub;
+    unsigned frame;
+    float was[12];
+} FxKept[FX_KEPT];
+
+static void draw_effect(const RemasterObject *o) {
+    static const int Tri[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
+    /* how bright each kind is for the game's, and how much larger its card */
+    static const float Gain[] = { 0, 0.6f, 1.25f, 0.5f, 0.8f }, Grow[] = { 0, 1.3f, 1.25f, 1.5f, 1.2f };
+    int which = o->effect == FX_CLOUD ? REMASTER_BURST_CLOUD : o->effect == FX_SMOKE ? REMASTER_BURST_SMOKE : REMASTER_BURST_GLOW;
+    int frames = o->effect == FX_CLOUD ? REMASTER_BURST_CLOUD_FRAMES : o->effect == FX_SMOKE ? REMASTER_BURST_SMOKE_FRAMES : 1;
+    const RemasterImage *im = remaster_burst_image(which);
+    const GfxTex *tex;
+    uint64_t name = (uint64_t)(uintptr_t)o->sub * 0x9E3779B97F4A7C15ULL ^ 0x52454D4658000000ULL ^ (uint64_t)o->entity;
+    unsigned pick = (unsigned)((uintptr_t)o->sub * 2654435761u >> 12);
+    float hue[3] = { 1, 1, 1 }, tint[3], mid[3], half[3], now[12], side, u0, v0, most = 0;
+    MATRIX before;
+    ViewPoint c[4], cc;
+    SVECTOR at;
+    s32 otz, layer;
+    u32 rgba = 0xFF000000u;
+    int flat = o->min[1] == o->max[1] ? 1 : 2, i, t, slot = -1, had = 0;
+
+    if (im == NULL) {
+        return;
+    }
+    tex = gfx_texture_art(0x52454D4255525330ULL + (uint64_t)which, im->rgba, im->w, im->h, im->w, im->h);
+    if (tex == NULL) {
+        return;
+    }
+    /* the game's picture's colour, as bright as a colour can be: the new picture has the shape, and how bright each part is */
+    if (o->effect != FX_SMOKE && o->effect_hue != 0) {
+        for (i = 0; i < 3; i++) {
+            hue[i] = (float)(o->effect_hue >> (i * 8) & 0xFF);
+            most = hue[i] > most ? hue[i] : most;
+        }
+        for (i = 0; i < 3; i++) {
+            /* (and a little of white in it, as a fire's middle is) */
+            hue[i] = most > 0 ? hue[i] / most * 0.85f + 0.15f : 1;
+        }
+    }
+    for (i = 0; i < 3; i++) {
+        int level;
+
+        tint[i] = hue[i] * (float)(o->effect_colour >> (i * 8) & 0xFF) / 128.0f * Gain[o->effect];
+        level = (int)(tint[i] * 128.0f);
+        rgba |= (u32)(level < 0 ? 0 : level > 255 ? 255 : level) << (i * 8);
+    }
+    for (i = 0; i < 3; i++) {
+        mid[i] = (float)(o->min[i] + o->max[i]) / 2;
+        half[i] = (float)(o->max[i] - o->min[i]) / 2 * Grow[o->effect];
+    }
+    view_get(&before);
+    view_set_rotation(&o->view);
+    view_set_translation(&o->view);
+    at.pad = 0;
+    at.vx = (s16)lrintf(mid[0]);
+    at.vy = (s16)lrintf(mid[1]);
+    at.vz = (s16)lrintf(mid[2]);
+    project_point(&at, &cc);
+    otz = ((s32)points_order(&cc, &cc, &cc) + o->otz_add) >> 1;
+    if (otz >= o->ot_len) {
+        otz = o->ot_len - 1;
+    }
+    layer = o->layer + (otz < 1 ? 1 : otz);
+    for (i = 0; i < 4; i++) {
+        /* (flat on the ground: its box's x and z; else its x and y, which the game has facing the eye) */
+        float a = i & 1 ? 1.0f : -1.0f, b = i & 2 ? 1.0f : -1.0f;
+
+        at.vx = (s16)lrintf(mid[0] + a * half[0]);
+        at.vy = (s16)lrintf(flat == 1 ? mid[1] - FX_LIFT : mid[1] + b * half[1]);
+        at.vz = (s16)lrintf(flat == 1 ? mid[2] + b * half[2] : mid[2]);
+        project_point_plain(&at, &c[i]);
+        now[i * 3] = c[i].x;
+        now[i * 3 + 1] = c[i].y;
+        now[i * 3 + 2] = c[i].w;
+    }
+    view_set_rotation(&before);
+    view_set_translation(&before);
+    for (i = 0; i < FX_KEPT; i++) {
+        if (FxKept[i].sub == o->sub && FxKept[i].frame + 1 >= FrameNo) {
+            slot = i;
+            had = FxKept[i].frame + 1 == FrameNo;
+            break;
+        }
+        if (slot < 0 && FxKept[i].frame + 1 < FrameNo) {
+            slot = i;
+        }
+    }
+    side = (float)(tex->w / frames);
+    u0 = (float)(pick % (unsigned)frames) * side;
+    v0 = (float)(pick / (unsigned)frames % (unsigned)frames) * side;
+    draw_depth(1);
+    for (t = 0; t < 2; t++) {
+        ViewPoint q[3];
+        float uv[6], was[9];
+
+        for (i = 0; i < 3; i++) {
+            int k = Tri[t][i];
+
+            q[i] = c[k];
+            /* (a texel in from the shape's edge: the next shape is beside it) */
+            uv[i * 2] = u0 + (k & 1 ? side - 2 : 1);
+            uv[i * 2 + 1] = v0 + (k & 2 ? side - 2 : 1);
+            if (had) {
+                memcpy(&was[i * 3], &FxKept[slot].was[k * 3], sizeof(float) * 3);
+            }
+        }
+        draw_remaster_glow(layer, q, rgba, tex, uv, name, t, had ? was : NULL);
+    }
+    draw_depth(0);
+    /* a ball of fire lights what's round it, in its colour, if a light's left for it */
+    if (o->effect == FX_CLOUD && cc.w > 1) {
+        float len = __builtin_sqrtf((float)o->view.m[0][0] * (float)o->view.m[0][0] + (float)o->view.m[0][1] * (float)o->view.m[0][1] +
+                                    (float)o->view.m[0][2] * (float)o->view.m[0][2]) / 4096.0f;
+
+        gfx_light(cc.x, cc.y, cc.w, half[0] * 6.0f * len, tint[0] * 1.6f, tint[1] * 1.6f, tint[2] * 1.6f);
+    }
+    if (slot >= 0) {
+        FxKept[slot].sub = o->sub;
+        FxKept[slot].frame = FrameNo;
+        memcpy(FxKept[slot].was, now, sizeof(now));
+    }
+}
+
 /* The new model, fitted to what the game drew */
 static void draw_new(const RemasterObject *o) {
     const RemasterMesh *m = mesh_of(o);
@@ -1426,6 +1594,12 @@ static void draw_new(const RemasterObject *o) {
     float height, k, mx, mz;
     Fit f;
 
+    if (o->effect != 0) {
+        if (o->verts != 0) {
+            draw_effect(o);
+        }
+        return;
+    }
     if (m == NULL || o->verts == 0) {
         return;
     }
@@ -1549,6 +1723,8 @@ static void snoop(const struct subengine *sub) {
 
         Snooping = getenv("CRASHBASH_REMASTER_SNOOP") != NULL;
         Posing = e == NULL || e[0] != '0';
+        e = getenv("CRASHBASH_REMASTER_EFFECTS");
+        Effecting = e == NULL || e[0] != '0';
     }
     if (!Snooping || sub == NULL) {
         return;
@@ -1703,6 +1879,7 @@ void remaster_owner(const struct subengine *sub) {
         o->prop = -1;
         o->entity = sub->entity;
         o->verts = 0;
+        o->effect = 0;
         Taking = o;
     } else if (hero == 0 && sub != NULL && !launcher_open() && Count < MAX_OBJECTS && sub->u6C.dbase >= &HeroModelBank[0] &&
                sub->u6C.dbase < &HeroModelBank[DB_COUNT]) {
@@ -1718,6 +1895,18 @@ void remaster_owner(const struct subengine *sub) {
             o->prop = prop;
             o->entity = sub->entity;
             o->verts = 0;
+            o->effect = 0;
+            Taking = o;
+        } else if (effect_of(sub) != 0 && settings()->remaster && remaster_burst_image(0) != NULL) {
+            RemasterObject *o = &Objects[Count++];
+
+            o->sub = sub;
+            o->player = -1;
+            o->hero = 0;
+            o->prop = -1;
+            o->entity = sub->entity;
+            o->verts = 0;
+            o->effect = effect_of(sub);
             Taking = o;
         }
     }

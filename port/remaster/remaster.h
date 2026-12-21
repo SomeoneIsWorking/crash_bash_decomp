@@ -24,6 +24,9 @@ typedef struct RemasterObject {
     int16_t min[3], max[3];      /* its model's extent this frame, in its own axes (y down) */
     int32_t layer, otz_add, ot_len; /* where its view puts it in the frame's order */
     int32_t verts;               /* the game's points drawn: 0 for one that drew none */
+    int32_t effect;              /* one of the game's own effects (remaster.c, Effects): which kind, or 0 */
+    uint32_t effect_colour;      /* and its first face's colour this frame (0xBBGGRR, 128 a part its picture's own), and */
+    uint32_t effect_hue;         /* its picture's colour taken all together (0: none) */
 } RemasterObject;
 
 #ifdef BASH_REMASTER

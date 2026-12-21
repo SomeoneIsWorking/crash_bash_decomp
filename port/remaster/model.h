@@ -108,6 +108,13 @@ const RemasterFit *remaster_prop_fit(int index);
    fire, or they aren't read */
 #define REMASTER_FIRE_FRAMES 8
 const RemasterImage *remaster_fire_image(int which);
+/* A burst's pictures, for the game's own effects (remaster.c, Effects): Nitro-Fueled's, bright on black to be added to what's
+   behind them, and with no colour of their own (the game's effect gives its). Each is square, with REMASTER_BURST_..._FRAMES
+   shapes a side: a cloud of fire, a puff of smoke, and a soft round glow. NULL if they aren't read */
+enum { REMASTER_BURST_CLOUD, REMASTER_BURST_SMOKE, REMASTER_BURST_GLOW, REMASTER_BURSTS };
+#define REMASTER_BURST_CLOUD_FRAMES 2
+#define REMASTER_BURST_SMOKE_FRAMES 4
+const RemasterImage *remaster_burst_image(int which);
 
 /* Making one (model.c, for nitro.c): room for nvert points and ntri triangles in all, 0 if there's no memory */
 int remaster_mesh_reserve(RemasterMesh *m, int nvert, int ntri);

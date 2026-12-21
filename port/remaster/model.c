@@ -1960,6 +1960,65 @@ static void load_fire(void) {
     remaster_note("remaster: a fire's pictures read, %d and %d a side", FireImages[0].w, FireImages[1].w);
 }
 
+/* A burst's pictures (model.h), from the archive every level of Nitro-Fueled's has */
+static RemasterImage BurstImages[REMASTER_BURSTS];
+
+static void load_burst(void) {
+    static const char *const File[REMASTER_BURSTS] = { "ColorMap,textures@!VFX!Fire!FXT_RAND_Master_CloudFire_Crown`tga,111.igz",
+                                                       "ColorMap,textures@!VFX!Atmosphere!FXT_ANIM_Master_Smoke`tga,111.igz",
+                                                       "ColorMap,textures@!VFX!Flares!FXT_largeSoftGlow`tga,111.igz" };
+    static const int Side[REMASTER_BURSTS] = { 256, 256, 128 };
+    int i, k;
+
+    for (k = 0; k < REMASTER_BURSTS; k++) {
+        uint32_t *rgba = nitro_read_image("permanent.pak", File[k], nitro_folder(), &BurstImages[k].w, &BurstImages[k].h);
+        int w = BurstImages[k].w, h = BurstImages[k].h;
+
+        if (rgba == NULL || w != h || w > 2048 || w % 8 != 0) {
+            remaster_note("remaster: no picture of a burst is read (%s): the game's own effects stay as they are", File[k]);
+            free(rgba);
+            for (i = 0; i < k; i++) {
+                free(BurstImages[i].rgba);
+            }
+            memset(BurstImages, 0, sizeof(BurstImages));
+            return;
+        }
+        /* its alpha is its shape, and its brightness is all that's kept of its colours (the game's effect gives its own): as
+           it's added whole to what's behind it */
+        for (i = 0; i < w * h; i++) {
+            uint32_t c = rgba[i], a = c >> 24, l = (c & 0xFF) > (c >> 8 & 0xFF) ? c & 0xFF : c >> 8 & 0xFF;
+
+            l = (l > (c >> 16 & 0xFF) ? l : c >> 16 & 0xFF) * a / 255;
+            rgba[i] = 0xFF000000u | l | l << 8 | l << 16;
+        }
+        while (w > Side[k] && w % 2 == 0) {
+            int x, y, j;
+
+            for (y = 0; y < h / 2; y++) {
+                for (x = 0; x < w / 2; x++) {
+                    const uint32_t *q = &rgba[(size_t)y * 2 * w + x * 2];
+                    uint32_t out = 0xFF000000u;
+
+                    for (j = 0; j < 24; j += 8) {
+                        out |= (((q[0] >> j & 0xFF) + (q[1] >> j & 0xFF) + (q[w] >> j & 0xFF) + (q[w + 1] >> j & 0xFF) + 2) / 4) << j;
+                    }
+                    rgba[(size_t)y * (w / 2) + x] = out;
+                }
+            }
+            w /= 2;
+            h /= 2;
+        }
+        BurstImages[k].rgba = rgba;
+        BurstImages[k].w = w;
+        BurstImages[k].h = h;
+    }
+    remaster_note("remaster: a burst's pictures read, %d, %d and %d a side", BurstImages[0].w, BurstImages[1].w, BurstImages[2].w);
+}
+
+const RemasterImage *remaster_burst_image(int which) {
+    return SDL_GetAtomicInt(&Phase) == 2 && (unsigned)which < REMASTER_BURSTS && BurstImages[which].rgba != NULL ? &BurstImages[which] : NULL;
+}
+
 const RemasterImage *remaster_fire_image(int which) {
     return SDL_GetAtomicInt(&Phase) == 2 && FireImages[0].rgba != NULL && FireImages[1].rgba != NULL ? &FireImages[which != 0] : NULL;
 }
@@ -1993,6 +2052,7 @@ static void load_props(void) {
     whole_models_free();
     pieces_off();
     load_fire();
+    load_burst();
 }
 
 const RemasterMesh *remaster_prop_mesh(int bank, int entity, const uint8_t *drawn, int *index) {
