@@ -34,7 +34,9 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
      `dingodile`, `kanga`): its triangles, normals, vertex colours, base colour and base colour PNG.
   2. That hero from the player's own Crash Team Racing Nitro-Fueled files in `remaster/nitro/` in the user's folder (made, with a
      note, as the game starts): `driverNAME_outfit_default_skins.pak` and `driverNAME_outfit_default_materials.pak` from its
-     `archives` folder, or the whole folder. Nothing is written anywhere: they're read when the look first shows that hero.
+     `archives` folder, and the 1.21 update's `update2.pak`, which has the later Grand Prix drivers' archives inside it. Or a
+     `folders.txt` there names the folders that have them, a path a line, to read them where they are. Nothing is written
+     anywhere: they're read when the look first shows that hero.
   3. Neither: the game's own model stays. A stand-in in the hero's colours (a body, a head and a dark nose on the side it faces) is
      drawn instead only with `CRASHBASH_REMASTER_STANDINS` set, to see the layer work without any art.
 
@@ -47,6 +49,7 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
 
 - An archive (`.pak`, magic `IGA\x1A`, version 13): a file table (offset, size and packing), a name table, and block tables. A
   file is in 32 KB blocks, each stored or LZMA (5 bytes of properties, then the stream; zlib too in some archives, not the drivers').
+  An archive can be a file of another: the update's are in `update2.pak`, as `archives/DriverKKG_Outfit_Default_Skins.pak` and so on.
 - An object file (`.igz`, version 10): sections, the first of fixup tables (`TMET` the types, `TSTR` strings, `EXNM` handles' names
   as an object and the file it's in, and packed offsets: `RVTB` the objects, `ROFS` pointers, `RHND` handles). A pointer's top bits
   are its section, less one.
@@ -63,8 +66,9 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
 - **No animation.** The model stands in its rest pose (Nitro-Fueled's are in a T) and turns and moves with the hero. Next: pose its
   skeleton from the game's moves, as hero packs do (`packfollow.c`); the drivers' skins have their weights.
 - Only heroes, only what `draw_verts` draws. Levels, effects and the lighting of the game's own art are later steps of the plan.
-- N. Brio, Koala Kong and Rilla Roo aren't drivers in Nitro-Fueled, so they keep the game's models. The others are found by name
-  (`driver` with `crash`, `coco`, `cortex`, `tiny`, `dingo` in it, the shortest such name: `drivertinytiger` for Tiny); not `roo`,
-  which would find Ripper Roo.
+- Only Crash's archives have been read in the cloud. A hero's archives are found by the driver's name, exactly
+  (`driver<name>_outfit_default_skins.pak`): `crash`, `coco`, `cortex`, `tinytiger`, `dingodile`, and the Grand Prix drivers' codes in
+  `update2.pak`: N. Brio's model is `nbo` and his materials `nbrio`, Koala Kong is `kkg`, Rilla Roo `rra` or `rrr` (the one whose
+  model's name has "rilla" in it). Not by a part of a name: `roo` would find Ripper Roo.
 - Online, the look is each machine's own: it only draws, so the game's fingerprint is the same either way, but that's still to be
   checked with `playtest.mjs identical`.

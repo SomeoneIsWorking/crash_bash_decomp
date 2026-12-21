@@ -21,7 +21,6 @@
 #define PAK_BLOCK 32768
 #define IGZ_MAGIC 0x49475A01u
 #define MAX_SECTIONS 8
-#define MAX_PAKS 512
 
 /* --- archives --- */
 
@@ -33,6 +32,7 @@ typedef struct {
 
 typedef struct {
     SDL_IOStream *io;
+    uint8_t *bytes;      /* the whole archive, for one that's a file of another (it's read from these), or NULL */
     uint32_t version, sector;
     int count;
     PakFile *files;
@@ -73,10 +73,28 @@ static void pak_close(Pak *k) {
     free(k->t32);
     free(k->t16);
     free(k->t8);
+    free(k->bytes);
     memset(k, 0, sizeof(*k));
 }
 
+static int pak_open_io(Pak *k, SDL_IOStream *io, uint8_t *bytes);
+
 static int pak_open(Pak *k, const char *path) {
+    return pak_open_io(k, SDL_IOFromFile(path, "rb"), NULL);
+}
+
+/* An archive from a file of another (bytes, size: it's freed with it) */
+static int pak_open_bytes(Pak *k, uint8_t *bytes, size_t size) {
+    SDL_IOStream *io = bytes != NULL ? SDL_IOFromConstMem(bytes, size) : NULL;
+
+    if (io == NULL) {
+        free(bytes);
+        return 0;
+    }
+    return pak_open_io(k, io, bytes);
+}
+
+static int pak_open_io(Pak *k, SDL_IOStream *io, uint8_t *bytes) {
     uint8_t h[56], *ent = NULL, *names = NULL;
     uint64_t names_at;
     uint32_t names_size;
@@ -84,7 +102,8 @@ static int pak_open(Pak *k, const char *path) {
     int i, ok = 0;
 
     memset(k, 0, sizeof(*k));
-    k->io = SDL_IOFromFile(path, "rb");
+    k->io = io;
+    k->bytes = bytes;
     if (k->io == NULL || SDL_ReadIO(k->io, h, sizeof(h)) != sizeof(h) || rd32(h) != PAK_MAGIC) {
         pak_close(k);
         return 0;
@@ -744,67 +763,146 @@ static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image) {
 
 /* --- finding a hero's archives --- */
 
-/* What each hero is called in that game's archives' names (the game's hero_name order): not "roo", which is Ripper Roo's too, nor
-   "kong". N. Brio, Koala Kong and Rilla Roo aren't drivers in Nitro-Fueled, so in practice they have none */
-static const char *const HeroKeys[8][2] = {
-    { "crash", NULL }, { "coco", NULL }, { "cortex", NULL }, { "brio", NULL },
-    { "tiny", NULL },  { "koala", NULL }, { "dingo", NULL }, { "rilla", NULL },
+/* What each hero's archives are called in that game, its driver's name, in the order to try (the game's hero_name order). The later
+   Grand Prix drivers have short codes, and their archives are files of the update's own (update2.pak): N. Brio's model is NBO's, his
+   materials NBrio's. */
+static const char *const HeroKeys[8][4] = {
+    { "crash" }, { "coco" }, { "cortex" }, { "nbo", "nbrio" },
+    { "tinytiger", "tiny" }, { "kkg", "koalakong" }, { "dingodile" }, { "rra", "rrr", "rillaroo" },
 };
+/* and a word its model's name has, to know which of two codes is it */
+static const char *const HeroWords[8] = { "crash", "coco", "cortex", "brio", "tiny", "koala", "dingo", "rilla" };
+
+#define MAX_SOURCES 1024
+
+/* An archive that may hold a hero's: a file, or a file of a file (outer is then its index in the list, and inner its path in that) */
+typedef struct {
+    char *path;
+    int outer;
+    char *inner;
+} Source;
 
 typedef struct {
-    char **paths;
+    Source s[MAX_SOURCES];
     int n;
-} PakList;
+} Sources;
 
-static SDL_EnumerationResult SDLCALL list_one(void *ud, const char *dir, const char *name) {
-    PakList *l = ud;
+static void add_source(Sources *l, const char *path, int outer, const char *inner) {
+    if (l->n < MAX_SOURCES) {
+        l->s[l->n].path = SDL_strdup(path);
+        l->s[l->n].outer = outer;
+        l->s[l->n].inner = inner != NULL ? SDL_strdup(inner) : NULL;
+        l->n++;
+    }
+}
+
+static int is_driver_archive(const char *name) {
     size_t n = strlen(name);
 
-    if (n > 4 && SDL_strcasecmp(name + n - 4, ".pak") == 0 && l->n < MAX_PAKS) {
-        char *p = SDL_malloc(strlen(dir) + n + 2);
+    return SDL_strncasecmp(name, "driver", 6) == 0 &&
+           ((n > 25 && SDL_strcasecmp(name + n - 25, "_outfit_default_skins.pak") == 0) ||
+            (n > 29 && SDL_strcasecmp(name + n - 29, "_outfit_default_materials.pak") == 0));
+}
 
-        if (p != NULL) {
-            SDL_snprintf(p, strlen(dir) + n + 2, "%s%s", dir, name);
-            l->paths[l->n++] = p;
+static SDL_EnumerationResult SDLCALL list_one(void *ud, const char *dir, const char *name) {
+    Sources *l = ud;
+    size_t n = strlen(name);
+    char path[1024];
+
+    SDL_snprintf(path, sizeof(path), "%s%s", dir, name);
+    if (n > 4 && SDL_strcasecmp(name + n - 4, ".pak") == 0) {
+        Pak k;
+        int outer = l->n, i;
+
+        add_source(l, path, -1, NULL);
+        /* a pak that isn't a driver's may hold drivers' (the update's update2.pak does): only its table is read */
+        if (!is_driver_archive(name) && pak_open(&k, path)) {
+            for (i = 0; i < k.count; i++) {
+                if (is_driver_archive(base_name(k.files[i].path))) {
+                    add_source(l, path, outer, k.files[i].path);
+                }
+            }
+            pak_close(&k);
         }
     } else if (SDL_strcasecmp(name, "archives") == 0) {
-        char sub[1024];
-
-        SDL_snprintf(sub, sizeof(sub), "%s%s/", dir, name);
-        SDL_EnumerateDirectory(sub, list_one, l);
+        SDL_strlcat(path, "/", sizeof(path));
+        SDL_EnumerateDirectory(path, list_one, l);
     }
     return SDL_ENUM_CONTINUE;
 }
 
-/* The archive in the list for hero i whose name ends so (_outfit_default_skins.pak): the shortest such name, so Crash's own and not
-   another driver's that has his name in it */
-static const char *find_pak(const PakList *l, int i, const char *ending) {
-    const char *best = NULL;
-    size_t best_n = 0;
-    int k, key;
+/* Every archive in dir, and in the folders named in its folders.txt (a path a line: the game's own archives folder, say, to read them
+   where they are) */
+static void list_sources(Sources *l, const char *dir) {
+    char note[1100];
+    size_t size = 0;
+    char *text, *line, *next;
 
-    for (k = 0; k < l->n; k++) {
-        const char *b = base_name(l->paths[k]);
-        size_t n = strlen(b), e = strlen(ending);
+    l->n = 0;
+    SDL_EnumerateDirectory(dir, list_one, l);
+    SDL_snprintf(note, sizeof(note), "%sfolders.txt", dir);
+    text = SDL_LoadFile(note, &size);
+    for (line = text; line != NULL && *line; line = next) {
+        size_t n = strcspn(line, "\r\n");
+        char folder[1024];
 
-        if (n <= e || SDL_strcasecmp(b + n - e, ending) != 0 || SDL_strncasecmp(b, "driver", 6) != 0) {
+        next = line + n;
+        next += strspn(next, "\r\n");
+        while (n > 0 && (line[n - 1] == ' ' || line[n - 1] == '\t')) {
+            n--;
+        }
+        if (n == 0 || n + 2 >= sizeof(folder) || line[0] == '#' || line[0] == ';') {
             continue;
         }
-        for (key = 0; key < 2 && HeroKeys[i][key] != NULL; key++) {
-            char low[256];
-            size_t c;
+        SDL_snprintf(folder, sizeof(folder), "%.*s%s", (int)n, line, line[n - 1] == '/' || line[n - 1] == '\\' ? "" : "/");
+        SDL_EnumerateDirectory(folder, list_one, l);
+    }
+    SDL_free(text);
+}
 
-            for (c = 0; c < n - e && c + 1 < sizeof(low); c++) {
-                low[c] = (char)SDL_tolower((unsigned char)b[c]);
-            }
-            low[c] = 0;
-            if (SDL_strstr(low + 6, HeroKeys[i][key]) != NULL && (best == NULL || n < best_n)) {
-                best = l->paths[k];
-                best_n = n;
-            }
+static void free_sources(Sources *l) {
+    int i;
+
+    for (i = 0; i < l->n; i++) {
+        SDL_free(l->s[i].path);
+        SDL_free(l->s[i].inner);
+    }
+    l->n = 0;
+}
+
+/* The source called driver<key><ending> (no letter case), or -1 */
+static int find_source(const Sources *l, const char *key, const char *ending) {
+    char want[128];
+    int i;
+
+    SDL_snprintf(want, sizeof(want), "driver%s%s", key, ending);
+    for (i = 0; i < l->n; i++) {
+        const char *name = base_name(l->s[i].inner != NULL ? l->s[i].inner : l->s[i].path);
+
+        if (SDL_strcasecmp(name, want) == 0) {
+            return i;
         }
     }
-    return best;
+    return -1;
+}
+
+static int open_source(Pak *k, const Sources *l, int i) {
+    Pak outer;
+    const PakFile *f;
+    uint8_t *bytes;
+    uint32_t size;
+
+    if (l->s[i].outer < 0) {
+        return pak_open(k, l->s[i].path);
+    }
+    if (!pak_open(&outer, l->s[i].path)) {
+        return 0;
+    }
+    f = pak_find(&outer, l->s[i].inner);
+    size = f != NULL ? f->size : 0;
+    bytes = f != NULL ? pak_read(&outer, f) : NULL;
+    pak_close(&outer);
+    return bytes != NULL && pak_open_bytes(k, bytes, size);
 }
 
 /* The model at the least detail above the most (LOD 1), or the most if that's all there is */
@@ -857,16 +955,16 @@ static int add_picture(RemasterMesh *m, Pak *mats, const char *name, char **seen
 }
 
 int nitro_read_hero(RemasterMesh *m, int hero, const char *dir) {
-    PakList list;
-    const char *skins_path, *mats_path;
+    Sources *list;
     Pak skins, mats;
-    const PakFile *mf;
+    const PakFile *mf = NULL;
     uint8_t *model = NULL, *matfile = NULL;
     Igz g, mg;
-    int have_mg = 0, ok = 0, i, nseen = 0;
+    int have_mg = 0, ok = 0, i, k, nseen = 0, skins_at = -1, mats_at = -1;
     uint32_t md;
     char *seen_names[64];
     int seen_index[64];
+    const char *skins_path = "";
 
     memset(m, 0, sizeof(*m));
     memset(&skins, 0, sizeof(skins));
@@ -875,21 +973,44 @@ int nitro_read_hero(RemasterMesh *m, int hero, const char *dir) {
     if (hero < 1 || hero > 8 || dir == NULL) {
         return 0;
     }
-    list.paths = SDL_calloc(MAX_PAKS, sizeof(char *));
-    list.n = 0;
-    if (list.paths == NULL) {
+    list = SDL_calloc(1, sizeof(*list));
+    if (list == NULL) {
         return 0;
     }
-    SDL_EnumerateDirectory(dir, list_one, &list);
-    skins_path = find_pak(&list, hero - 1, "_outfit_default_skins.pak");
-    mats_path = find_pak(&list, hero - 1, "_outfit_default_materials.pak");
-    if (skins_path == NULL || !pak_open(&skins, skins_path)) {
+    list_sources(list, dir);
+    /* its model: the first of its names with one, and of two, the one whose model's name says it's this hero */
+    for (k = 0; k < 4 && HeroKeys[hero - 1][k] != NULL; k++) {
+        Pak try;
+        const PakFile *f;
+        int at = find_source(list, HeroKeys[hero - 1][k], "_outfit_default_skins.pak");
+
+        if (at < 0 || !open_source(&try, list, at)) {
+            continue;
+        }
+        f = find_model(&try);
+        if (f != NULL && (skins_at < 0 || SDL_strcasestr(f->path, HeroWords[hero - 1]) != NULL)) {
+            int better = skins_at < 0 || SDL_strcasestr(mf->path, HeroWords[hero - 1]) == NULL;
+
+            if (better) {
+                pak_close(&skins);
+                skins = try;
+                skins_at = at;
+                mf = f;
+                continue;
+            }
+        }
+        pak_close(&try);
+    }
+    for (k = 0; k < 4 && HeroKeys[hero - 1][k] != NULL && mats_at < 0; k++) {
+        mats_at = find_source(list, HeroKeys[hero - 1][k], "_outfit_default_materials.pak");
+    }
+    if (skins_at < 0) {
         goto done;
     }
-    if (mats_path != NULL && !pak_open(&mats, mats_path)) {
-        SDL_Log("remaster: %s isn't an archive that can be read: no pictures", mats_path);
+    skins_path = list->s[skins_at].inner != NULL ? list->s[skins_at].inner : list->s[skins_at].path;
+    if (mats_at >= 0 && !open_source(&mats, list, mats_at)) {
+        SDL_Log("remaster: %s isn't an archive that can be read: no pictures", list->s[mats_at].path);
     }
-    mf = find_model(&skins);
     model = mf != NULL ? pak_read(&skins, mf) : NULL;
     if (model == NULL || !igz_open(&g, model, mf->size) || !igz_first(&g, "igModelData", &md)) {
         SDL_Log("remaster: %s has no driver's model that can be read", skins_path);
@@ -938,10 +1059,8 @@ done:
     for (i = 0; i < nseen; i++) {
         SDL_free(seen_names[i]);
     }
-    for (i = 0; i < list.n; i++) {
-        SDL_free(list.paths[i]);
-    }
-    SDL_free(list.paths);
+    free_sources(list);
+    SDL_free(list);
     return ok;
 }
 
@@ -958,12 +1077,14 @@ const char *nitro_folder(void) {
         SDL_snprintf(note, sizeof(note), "%sPUT NITRO-FUELED FILES HERE.txt", path);
         if (!SDL_GetPathInfo(note, NULL)) {
             static const char Text[] =
-                "The remaster layer (F3 in a game) draws the heroes with their models from your own copy of\r\n"
-                "Crash Team Racing Nitro-Fueled. Put that game's driver archives here, from its archives folder:\r\n"
+                "The remaster layer (F3) draws the heroes with their models from your own copy of Crash Team\r\n"
+                "Racing Nitro-Fueled. Put that game's driver archives here, from its archives folder\r\n"
+                "(drivercrash_outfit_default_skins.pak, drivercrash_outfit_default_materials.pak and so on),\r\n"
+                "and the update's update2.pak for N. Brio, Koala Kong and Rilla Roo, which are inside it.\r\n"
                 "\r\n"
-                "    driver<NAME>_outfit_default_skins.pak and driver<NAME>_outfit_default_materials.pak\r\n"
+                "Or leave them where they are: write the folders that have them in a file here called\r\n"
+                "folders.txt, one a line (the game's archives folder and the update's).\r\n"
                 "\r\n"
-                "for each hero (drivercrash_outfit_default_skins.pak and so on), or the whole archives folder.\r\n"
                 "They're read when the remaster's look first shows a hero, and nothing is copied anywhere.\r\n"
                 "A hero with a remaster/NAME.glb of its own uses that instead.\r\n";
             SDL_IOStream *io = SDL_IOFromFile(note, "wb");
