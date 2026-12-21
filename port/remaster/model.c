@@ -662,7 +662,7 @@ typedef struct {
                           other one for N less than 0 (fringe_mesh) */
     float wander;      /* "wander=A": a fringe's ragged edge wanders, over that much of its width (fringe_mesh) */
     float bend;        /* "bend=B": a fringe lies down a bank, to B of its width, and flat from its foot */
-    int ground;        /* "ground=N": the file is a ground's picture, and the piece a floor of it, N copies across, with a rim "rim=W"
+    float ground;      /* "ground=N": the file is a ground's picture, and the piece a floor of it, N copies across, with a rim "rim=W"
                           wide, coloured "tint=R,G,B" (ground_mesh) */
     float rim, tint[3];
     int built_in;      /* one of the built-in lines, not the player's: a model's placed pieces are all of the one or of the other */
@@ -700,44 +700,44 @@ static const char *const BuiltIn[] = {
     "36 20492 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_Dirt01_C`tga,111.igz "
     "ground=6 rim=182 tint=255,172,104 shade=1.3 box=-2311,2366,0,188,-3300,1353",
     /* the banks: grass, steep from the floor as a bowl is, then easing out */
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 roll=-28 box=-2475,-2204,135,145,-4600,3300",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 roll=-48 box=-3113,-2306,491,501,-4600,3300",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 roll=-24 box=-3504,-2935,899,909,-4600,3300",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 roll=-9 box=-5391,-3448,1158,1168,-4600,3300",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 roll=28 box=2254,2525,135,145,-4600,3300",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 roll=48 box=2356,3163,491,501,-4600,3300",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 roll=24 box=2985,3554,899,909,-4600,3300",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 roll=9 box=3498,5441,1158,1168,-4600,3300",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=28 box=-5200,-1250,135,145,1335,1606",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=48 box=-5200,-1250,491,501,1437,2244",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=24 box=-5200,-1250,899,909,2066,2635",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=28 box=1250,5200,135,145,1335,1606",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=48 box=1250,5200,491,501,1437,2244",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=24 box=1250,5200,899,909,2066,2635",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=6 box=-5200,5200,907,917,2497,3402",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=-3 box=-5200,5200,207,217,-4629,-3229",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=0.59 tint=170,215,140 shade=0.74 roll=-28 box=-2475,-2204,135,145,-4600,3300",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.75 tint=170,215,140 shade=0.74 roll=-48 box=-3113,-2306,491,501,-4600,3300",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.24 tint=170,215,140 shade=0.74 roll=-24 box=-3504,-2935,899,909,-4600,3300",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=4.22 tint=170,215,140 shade=0.74 roll=-9 box=-5391,-3448,1158,1168,-4600,3300",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=0.59 tint=170,215,140 shade=0.74 roll=28 box=2254,2525,135,145,-4600,3300",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.75 tint=170,215,140 shade=0.74 roll=48 box=2356,3163,491,501,-4600,3300",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.24 tint=170,215,140 shade=0.74 roll=24 box=2985,3554,899,909,-4600,3300",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=4.22 tint=170,215,140 shade=0.74 roll=9 box=3498,5441,1158,1168,-4600,3300",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=28 box=-5200,-1250,135,145,1335,1606",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=48 box=-5200,-1250,491,501,1437,2244",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=24 box=-5200,-1250,899,909,2066,2635",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=28 box=1250,5200,135,145,1335,1606",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=48 box=1250,5200,491,501,1437,2244",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=24 box=1250,5200,899,909,2066,2635",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=22.61 tint=170,215,140 shade=0.74 tilt=6 box=-5200,5200,907,917,2497,3402",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=22.61 tint=170,215,140 shade=0.74 tilt=-3 box=-5200,5200,207,217,-4629,-3229",
     /* the great stone head at the back, its mouth the way in (a wall in the dark inside it), and a mossy stack each side of it */
     "36 20481 a135_rampage_ruins.pak models/Levels/Crash2/Temple/Ruin_BigHead_02.igz shade=0.85 turn=90 whole box=-1250,1250,60,3000,1400,3600",
     "36 20481 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
     "crop=-215,-181,-17,17 shade=0.06 tilt=90 box=-900,900,1560,1570,1635,3115",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 turn=90 shade=0.7 box=-1300,1300,55,65,1340,3400",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=5.65 tint=170,215,140 shade=0.74 shade=0.7 box=-1300,1300,55,65,1340,3400",
     "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.8 whole box=-2500,-1300,700,1900,1750,2950",
     "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.8 whole turn=180 box=1300,2500,700,1900,1750,2950",
     /* and a wall across the back of the cut the head stands in, from its ground up to the cliff's foot */
@@ -828,14 +828,14 @@ static const char *const BuiltIn[] = {
     "36 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz "
     "shade=0.7 whole box=-1429,2546,2119,4148,1800,1900",
     /* the grass grown over the rim's edge on every side: a strip of it with blades cut out, lying on the rim (and hung off the near grass) */
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 fringe=5 wander=0.74 bend=0.547 leaves box=-2318,-1980,8,196,-3400,1500",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 fringe=-5 wander=0.74 bend=0.547 leaves box=2035,2373,8,196,-3400,1500",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 fringe=5 wander=0.74 bend=0.547 leaves turn=90 box=-2400,2450,8,196,1022,1360",
-    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 fringe=5 wander=0.4 turn=90 tilt=-3 box=-2400,2450,172,182,-3250,-3010",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=0.73 tint=170,215,140 shade=0.74 fringe=5 wander=0.74 bend=0.547 leaves box=-2318,-1980,8,196,-3400,1500",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=0.73 tint=170,215,140 shade=0.74 fringe=-5 wander=0.74 bend=0.547 leaves box=2035,2373,8,196,-3400,1500",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=10.54 tint=170,215,140 shade=0.74 fringe=5 wander=0.74 bend=0.547 leaves turn=90 box=-2400,2450,8,196,1022,1360",
+    "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=10.54 tint=170,215,140 shade=0.74 fringe=5 wander=0.4 turn=90 tilt=-3 box=-2400,2450,172,182,-3250,-3010",
     /* Crash 1's jungle over the banks, spread: ferns, bushes and big leaves up the slopes, tufts and flowers between them and on the rim's lip, a few stones and mushrooms */
     "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomBig01.igz whole turn=45 box=-2260,-1980,131,671,1308,1588",
     "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomSmall02.igz whole turn=165 box=-1980,-1780,143,423,1303,1503",
@@ -1225,7 +1225,9 @@ static float ground_noise(float x, float z);
    So grass comes down a bowl's side and out over its floor, here a little and there a lot.
    where: any number, for one strip's wander not to be another's. */
 static int fringe_mesh(RemasterMesh *m, int n, float wander, float where, float bend, float rise) {
-    enum { W = 256, CLUMPS = 10, EACH = 7, LOOSE = 16, BLADES = CLUMPS * EACH + LOOSE, SUB = 6, MOST = 32 };
+    /* (the blades are worked out 256 across, U, and the picture made twice as fine along the strip, where it's stretched
+       furthest, with each texel's share of a blade for its alpha, FINE points each way: an edge that isn't in steps) */
+    enum { U = 256, W = 512, FINE = 3, CLUMPS = 10, EACH = 7, LOOSE = 16, BLADES = CLUMPS * EACH + LOOSE, SUB = 6, MOST = 32 };
     const int tall = wander > 0 || bend > 0, H = tall ? 256 : 128, cols = bend > 0 ? 3 : 2;
     /* along the strip's surface, of its width: its bank, and all of it */
     const float bank = bend > 0 ? sqrtf(bend * bend + rise * rise) : 0, all = bank + 1 - bend;
@@ -1237,7 +1239,7 @@ static int fringe_mesh(RemasterMesh *m, int n, float wander, float where, float 
     const RemasterImage *src = m->nimages > 0 ? &m->images[0] : NULL;
     RemasterMesh out;
     uint32_t *px, seed = 0x4A554E47u, mean[3] = { 0, 0, 0 };
-    float base[W], x0 = m->min[0], x1 = m->max[0], z0 = m->min[2], z1 = m->max[2], up[3] = { 0, 0, 0 }, l;
+    float base[U], x0 = m->min[0], x1 = m->max[0], z0 = m->min[2], z1 = m->max[2], up[3] = { 0, 0, 0 }, l;
     int i, k, x, row, image, nb = 0, other = n < 0;
 
     n = n < 0 ? -n : n;
@@ -1268,14 +1270,14 @@ static int fringe_mesh(RemasterMesh *m, int n, float wander, float where, float 
         mean[k] /= (uint32_t)(src->w * src->h);
     }
     /* how far the grass is whole, at each texel along: a slow wander and a little roughness */
-    for (x = 0; x < W; x++) {
-        float a = (float)x * (6.2831853f / W);
+    for (x = 0; x < U; x++) {
+        float a = (float)x * (6.2831853f / U);
 
         base[x] = 0.24f + 0.07f * sinf(a + 1.3f) + 0.04f * sinf(a * 3 + 4.1f) + 0.03f * (fringe_rand(&seed) - 0.5f);
     }
     /* the tufts: each a fan of blades, the middle ones the longest, and a few blades on their own between them */
     for (i = 0; i < CLUMPS; i++) {
-        float at = ((float)i + 0.2f + 0.6f * fringe_rand(&seed)) * W / CLUMPS, tall = 0.45f + 0.55f * fringe_rand(&seed);
+        float at = ((float)i + 0.2f + 0.6f * fringe_rand(&seed)) * U / CLUMPS, tall = 0.45f + 0.55f * fringe_rand(&seed);
 
         for (k = 0; k < EACH; k++, nb++) {
             float off = ((float)k - (EACH - 1) * 0.5f) / ((EACH - 1) * 0.5f);
@@ -1288,43 +1290,59 @@ static int fringe_mesh(RemasterMesh *m, int n, float wander, float where, float 
         }
     }
     for (i = 0; i < LOOSE; i++, nb++) {
-        blade[nb].c = fringe_rand(&seed) * W;
+        blade[nb].c = fringe_rand(&seed) * U;
         blade[nb].len = 0.1f + 0.16f * fringe_rand(&seed);
         blade[nb].half = 2.2f + 2 * fringe_rand(&seed);
         blade[nb].lean = (fringe_rand(&seed) - 0.5f) * 1.6f;
         blade[nb].tint = 0.88f + 0.24f * fringe_rand(&seed);
     }
     for (row = 0; row < H; row++) {
-        /* (a wandering strip's picture: its first half all whole, the picture as it was in its second) */
-        float v = tall ? ((float)row + 0.5f) / (float)H * 2 - 1 : ((float)row + 0.5f) / (float)H;
-
         for (x = 0; x < W; x++) {
             uint32_t from = src->rgba[(size_t)(row * src->h / H) * (size_t)src->w + (size_t)(x * src->w / W)], c[3];
-            float tint = 1, best = -1;
-            int in = v < base[x];
+            float tint = 0;
+            int in = 0, sx, sy;
 
-            for (i = 0; !in && i < nb; i++) {
-                float foot = base[(int)blade[i].c & (W - 1)] - 0.05f, rel = (v - foot) / blade[i].len, d;
+            for (sy = 0; sy < FINE; sy++) {
+                /* (a wandering strip's picture: its first half all whole, the picture as it was in its second) */
+                float v = ((float)row + ((float)sy + 0.5f) / FINE) / (float)H;
 
-                if (rel < 0 || rel >= 1 || blade[i].len < best) {
-                    continue;
-                }
-                d = (float)x + 0.5f - (blade[i].c + blade[i].lean * rel * rel * blade[i].len * (128 * 0.6f));
-                d -= W * (float)(int)(d / W + (d < 0 ? -0.5f : 0.5f)); /* the picture's two ends meet */
-                d = d < 0 ? -d : d;
-                if (d < blade[i].half * (1 - rel) * (1.6f - 0.6f * (1 - rel))) {
-                    best = blade[i].len;
-                    tint = blade[i].tint * (0.9f + 0.3f * rel);
+                v = tall ? v * 2 - 1 : v;
+                for (sx = 0; sx < FINE; sx++) {
+                    float at = ((float)x + ((float)sx + 0.5f) / FINE) * U / W, best = -1, shade = 1;
+
+                    if (v < base[(int)at & (U - 1)]) {
+                        in++;
+                        tint += 1;
+                        continue;
+                    }
+                    for (i = 0; i < nb; i++) {
+                        float foot = base[(int)blade[i].c & (U - 1)] - 0.05f, rel = (v - foot) / blade[i].len, d;
+
+                        if (rel < 0 || rel >= 1 || blade[i].len < best) {
+                            continue;
+                        }
+                        d = at - (blade[i].c + blade[i].lean * rel * rel * blade[i].len * (128 * 0.6f));
+                        d -= U * (float)(int)(d / U + (d < 0 ? -0.5f : 0.5f)); /* the picture's two ends meet */
+                        d = d < 0 ? -d : d;
+                        if (d < blade[i].half * (1 - rel) * (1.6f - 0.6f * (1 - rel))) {
+                            best = blade[i].len;
+                            shade = blade[i].tint * (0.9f + 0.3f * rel);
+                        }
+                    }
+                    if (best >= 0) {
+                        in++;
+                        tint += shade;
+                    }
                 }
             }
-            in |= best >= 0;
+            tint = in ? tint / (float)in : 1;
             for (k = 0; k < 3; k++) {
                 /* the grass's own picture, half way to its mean colour: the strip lies against grass drawn far coarser */
                 float t = ((float)((from >> (k * 8)) & 0xFF) + (float)mean[k]) * 0.5f * tint;
 
                 c[k] = in ? (uint32_t)(t > 255 ? 255 : t) : mean[k];
             }
-            px[row * W + x] = c[0] | c[1] << 8 | c[2] << 16 | (in ? 0xFF000000u : 0);
+            px[row * W + x] = c[0] | c[1] << 8 | c[2] << 16 | (uint32_t)(in * 255 / (FINE * FINE)) << 24;
         }
     }
     memset(&out, 0, sizeof(out));
@@ -1456,7 +1474,7 @@ static float ground_noise(float x, float z) {
     return a + (b - a) * fz;
 }
 
-static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, int n, float rim, const float box[6], const float tint[3]) {
+static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, float n, float rim, const float box[6], const float tint[3]) {
     enum { EACH = 2, MOST = 96 };
     static const float WANDER = 0.25f; /* how much of the rim's width its foot wanders */
     float xs[MOST], zs[MOST], us[MOST], vs[MOST];
@@ -1465,12 +1483,16 @@ static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, i
     uint32_t *rgba, *normal = NULL;
     const char *at;
     int w = 0, h = 0, nw = 0, nh = 0, nx = 0, nz = 0, i, j, k, image;
+    /* with no rim it's a plain sheet (a bank of grass): N needn't be whole, the last copy across is cut where the sheet ends;
+       its edge is still turned up by the box's height, as a rim's top is, so the sheet has some thickness (a piece with none
+       has no way up left once it's fitted), but nothing's worn or darker there */
+    const int flat = rim <= 0;
 
     memset(m, 0, sizeof(*m));
-    if (n < 1 || rim <= 0 || tall <= 0 || wide <= rim * 2 || deep <= rim) {
+    if (n <= 0 || rim < 0 || tall <= 0 || wide <= rim * 2 || deep <= rim || (!flat && n != (float)(int)n)) {
         return 0;
     }
-    tile = (wide - rim * 2) / (float)n;
+    tile = (wide - rim * 2) / n;
     slope = sqrtf(rim * rim + tall * tall); /* how far it is up the rim */
     step = tile / EACH;
     if (slope >= tile / 2 || rim >= step * 1.5f) {
@@ -1480,15 +1502,17 @@ static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, i
        the far rim's top to its foot and on to the near edge. No face crosses from one copy of the picture to the next. */
     /* (the picture starts half a copy out from the rim's foot, so the rim and the foot's wander are within one copy) */
     xs[nx] = 0;
-    us[nx++] = 0.5f - slope / tile;
-    for (i = 0; i <= n * EACH; i++) {
+    us[nx++] = flat ? 0.5f : 0.5f - slope / tile;
+    for (i = 0; nx < MOST - 2 && rim + step * (float)i < wide - rim - step * 0.01f; i++) {
         xs[nx] = rim + step * (float)i;
         us[nx++] = 0.5f + (float)i / EACH;
     }
+    xs[nx] = wide - rim;
+    us[nx++] = 0.5f + n;
     xs[nx] = wide;
-    us[nx++] = 0.5f + (float)n + slope / tile;
+    us[nx++] = flat ? 0.5f + n : 0.5f + n + slope / tile;
     zs[nz] = 0;
-    vs[nz++] = 0.5f - slope / tile;
+    vs[nz++] = flat ? 0.5f : 0.5f - slope / tile;
     for (i = 0; nz < MOST - 1; i++) {
         float z = rim + step * (float)i;
 
@@ -1501,7 +1525,7 @@ static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, i
             break;
         }
     }
-    if (nx > MOST || zs[nz - 1] < deep) {
+    if (nx > MOST || xs[nx - 3] >= wide - rim || zs[nz - 1] < deep) {
         return 0;
     }
     rgba = nitro_read_picture(archive, file, nitro_folder(), &w, &h, 0);
@@ -1550,7 +1574,7 @@ static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, i
             m->pos[v * 3 + 1] = left || right || far ? tall : 0;
             m->pos[v * 3 + 2] = z;
             /* the rim leans in over the floor: its points' way up leans in with it (its foot's is the floor's, so it curves) */
-            if (left || right || far) {
+            if (!flat && (left || right || far)) {
                 nrm[0] = left ? tall : right ? -tall : 0;
                 nrm[1] = rim;
                 nrm[2] = far ? tall : 0;
@@ -1568,12 +1592,12 @@ static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, i
             /* patches: some a little darker, some warmer; worn dark and damp by the rim, and up it under the grass */
             patch = ground_noise(x / (tile * 1.7f) + 3.1f, z / (tile * 1.7f) + 7.3f) * 0.7f + ground_noise(x / (tile * 0.6f), z / (tile * 0.6f)) * 0.3f;
             warm = ground_noise(x / (tile * 2.3f) + 11.7f, z / (tile * 2.3f) + 5.9f);
-            wear = in <= 0 ? 1 : in < tile * 0.75f ? 1 - in / (tile * 0.75f) : 0;
+            wear = flat ? 0 : in <= 0 ? 1 : in < tile * 0.75f ? 1 - in / (tile * 0.75f) : 0;
             wear *= wear;
             c[0] = tint[0] * (0.84f + 0.26f * patch) * (0.97f + 0.08f * warm) * (1 - 0.30f * wear);
             c[1] = tint[1] * (0.84f + 0.26f * patch) * (1.03f - 0.08f * warm) * (1 - 0.24f * wear);
             c[2] = tint[2] * (0.84f + 0.26f * patch) * (1.05f - 0.12f * warm) * (1 - 0.20f * wear);
-            if (in < 0) {
+            if (in < 0 && !flat) {
                 c[0] *= 0.78f;
                 c[1] *= 0.80f;
                 c[2] *= 0.82f;
@@ -1751,7 +1775,7 @@ static void add_prop(const char *line) {
         } else if (strncmp(word, "bend=", 5) == 0) {
             p->bend = (float)atof(word + 5);
         } else if (strncmp(word, "ground=", 7) == 0) {
-            p->ground = atoi(word + 7);
+            p->ground = (float)atof(word + 7);
         } else if (strncmp(word, "rim=", 4) == 0) {
             p->rim = (float)atof(word + 4);
         } else if (strncmp(word, "tint=", 5) == 0) {
@@ -1784,8 +1808,26 @@ static void add_prop(const char *line) {
             return;
         }
     }
+    /* (but a plain sheet of the same picture and size, as the bank across the arena is) */
+    for (i = 0; i < NumProps && p->ground && p->rim <= 0 && p->wander == 0 && p->bend == 0 && p->fit.placed; i++) {
+        const Prop *o = &Props[i];
+
+        if (o->same == i && o->ground == p->ground && o->rim <= 0 && o->fringe == p->fringe && o->wander == 0 && o->bend == 0 && o->fit.placed &&
+            SDL_strcasecmp(o->archive, archive) == 0 && SDL_strcasecmp(o->file, file) == 0 && memcmp(o->tint, p->tint, sizeof(p->tint)) == 0 &&
+            o->fit.box[1] - o->fit.box[0] == p->fit.box[1] - p->fit.box[0] && o->fit.box[3] - o->fit.box[2] == p->fit.box[3] - p->fit.box[2] &&
+            o->fit.box[5] - o->fit.box[4] == p->fit.box[5] - p->fit.box[4]) {
+            p->same = o->same;
+            turned_extent(&Props[p->same].mesh, &p->fit);
+            NumProps++;
+            return;
+        }
+    }
     if (p->ground) {
         i = p->fit.placed && ground_mesh(&p->mesh, archive, file, p->ground, p->rim, p->fit.box, p->tint);
+        /* (a strip of grass can be cut from a sheet of it, as from a piece of a model) */
+        if (i && p->fringe != 0 && !fringe_mesh(&p->mesh, p->fringe, p->wander, p->fit.box[0] * 0.013f + p->fit.box[4] * 0.007f, p->bend, fringe_rise(&p->fit))) {
+            remaster_note("remaster: model %d entity %s: no fringe made of %s's %s", bank, entity, archive, file);
+        }
     } else if (p->crops) {
         const RemasterMesh *whole = whole_model(archive, file);
 

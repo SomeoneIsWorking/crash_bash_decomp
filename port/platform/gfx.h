@@ -22,7 +22,8 @@ enum { GFX_OPAQUE = -1, GFX_HALF = 0, GFX_ADD = 1, GFX_SUB = 2, GFX_ADD_QUARTER 
 
 typedef struct GfxTex {
     float u0, v0, us, vs; /* where it is in the atlas: origin and scale per texel */
-    int sharp;            /* always as it was: not upscaled, and not filtered */
+    int sharp;            /* always as it was: not upscaled, and not filtered; less than 0: always filtered, whatever the
+                             setting (a picture of the remaster's, made for it) */
     int w, h;             /* in its own texels */
     int joined;           /* filtered, which sides blend into the next tile (GFX_LEFT and so on) */
     int icon;             /* a hero's or boss's picture (gfx_texture_icon) */
@@ -126,6 +127,8 @@ const GfxTex *gfx_texture_sharp(uint64_t id, const void *pixels, int width_texel
 /* A picture made on the player's machine, art_w x art_h colours (red in the low byte, alpha in the top), standing for a texture
  * width_texels x height, as a mod's picture does: the extra heroes' faces (game/main/extraheroes.c). */
 const GfxTex *gfx_texture_art(uint64_t id, const uint32_t *art, int art_w, int art_h, int width_texels, int height);
+/* As gfx_texture_art, always filtered whatever the settings: a picture of the remaster's in the HUD (a racer's icon). */
+const GfxTex *gfx_texture_art_smooth(uint64_t id, const uint32_t *art, int art_w, int art_h, int width_texels, int height);
 /* As gfx_texture_art, for a picture of the remaster's, lit at each pixel (gfx_relight): with what its surface is like there, sw by sh
    texels (any size: it's kept at half the picture's), red in the low byte: red and green the surface's slope across and up the
    picture (128 none), blue how glossy it is, alpha how much a metal. NULL: flat and dull. */

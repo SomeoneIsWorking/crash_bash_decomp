@@ -349,16 +349,28 @@ static const char *const FS_SRC =
     "  }\n"
     "  return sum;\n"
     "}\n"
-    "float4 main(In i) : SV_Target0 {\n"
+    /* (cov: which of the pixel's samples it's drawn in. A cut-out picture of the remaster's is tested at each of them, where
+       the game's own are at the pixel's middle alone, so the edge of a leaf is as smooth as a face's is; at[]: where the
+       eight samples are, which with fewer are still eight places about the pixel) */
+    "static const float2 at[8] = { float2(0.0625, -0.1875), float2(-0.0625, 0.1875), float2(0.3125, 0.0625), float2(-0.1875, -0.3125),\n"
+    "                              float2(-0.3125, 0.3125), float2(-0.4375, -0.0625), float2(0.1875, 0.4375), float2(0.4375, -0.4375) };\n"
+    "float4 main(In i, out uint cov : SV_Coverage) : SV_Target0 {\n"
     "  float3 p = float3((i.at.x - view.x * i.at.z) * view.y, (view.z * i.at.z - i.at.y) * view.w, i.at.z);\n"
     "  float3 px = ddx(p), py = ddy(p);\n"
     "  float2 ux = ddx(i.uv), uy = ddy(i.uv);\n"
     "  float3 fn = cross(px, py);\n"
+    "  cov = 0xFFFFFFFFu;\n"
     "  if (mode.y > 3.5) return tex.Sample(smp, i.uv);\n"
     "  float3 c = i.col.rgb;\n"
     "  if (mode.y > 0.5) {\n"
     "    float4 t = tex.Sample(smp, i.uv);\n"
-    "    if (t.a < 0.25) discard;\n"
+    "    if (mode.z > 0.5 && mode.y < 1.5 && i.col.a > 0.3 && i.col.a < 0.75 && t.a > 0.004 && t.a < 0.996) {\n"
+    "      uint m = 0u;\n"
+    "      for (int k = 0; k < 8; k++)\n"
+    "        if (tex.SampleLevel(smp, i.uv + ux * at[k].x + uy * at[k].y, 0.0).a >= 0.4) m |= 1u << k;\n"
+    "      if (m == 0u) discard;\n"
+    "      cov = m;\n"
+    "    } else if (t.a < 0.25) discard;\n"
     "    if (mode.y > 1.5 && mode.y < 2.5 && t.a < 0.75) discard;\n"
     "    if (mode.y > 2.5 && t.a > 0.75) discard;\n"
     "    c = c * t.rgb * 2.0;\n"
@@ -2343,6 +2355,8 @@ static const GfxTex *texture_art(uint64_t id, const uint32_t *art, int art_w, in
     c->t.v0 = (float)(ShelfY + 1) / AtlasSize;
     c->t.us = (float)art_w / w / AtlasSize;
     c->t.vs = (float)art_h / h / AtlasSize;
+    /* the remaster's own pictures are made to be filtered: unfiltered, as the PS1's art is drawn, they're blocks up close */
+    c->t.sharp = lit ? -1 : 0;
     for (y = 0; y < art_h; y++) {
         memcpy((uint32_t *)AtlasPixels + (ShelfY + 1 + y) * AtlasSize + ShelfX + 1, art + (size_t)y * art_w, (size_t)art_w * 4);
     }
@@ -2360,6 +2374,15 @@ static const GfxTex *texture_art(uint64_t id, const uint32_t *art, int art_w, in
 
 const GfxTex *gfx_texture_art(uint64_t id, const uint32_t *art, int art_w, int art_h, int w, int h) {
     return texture_art(id, art, art_w, art_h, w, h, 0, NULL, 0, 0);
+}
+
+const GfxTex *gfx_texture_art_smooth(uint64_t id, const uint32_t *art, int art_w, int art_h, int w, int h) {
+    GfxTex *t = (GfxTex *)texture_art(id, art, art_w, art_h, w, h, 0, NULL, 0, 0);
+
+    if (t != NULL) {
+        t->sharp = -1;
+    }
+    return t;
 }
 
 const GfxTex *gfx_texture_art_lit(uint64_t id, const uint32_t *art, int art_w, int art_h, int w, int h, const uint32_t *surface, int sw, int sh) {
@@ -2516,7 +2539,7 @@ static void put_vert(GpuVert *o, const GfxVert *v, const GfxPos *from, float ste
     o->w = w;
     if (tex != NULL) {
         /* filtered, a whole number's the middle of a texel, or it would blend with the next */
-        if (smooth && !tex->sharp) {
+        if (tex->sharp < 0 || (smooth && !tex->sharp)) {
             o->u = tex->u0 + filtered_texel(v->u, tex->w, tex->joined & (1 << GFX_LEFT), tex->joined & (1 << GFX_RIGHT)) * tex->us;
             o->v = tex->v0 + filtered_texel(v->v, tex->h, tex->joined & (1 << GFX_TOP), tex->joined & (1 << GFX_BOTTOM)) * tex->vs;
         } else {
@@ -2813,13 +2836,13 @@ static void part_build(Part *p) {
             if (depth && b == GFX_OPAQUE) {
                 b = BLEND_DEPTH;
             }
-            if (r == NULL || r->blend != b || r->textured != textured || r->clip != t->clip || r->sharp != (textured && tex->sharp)) {
+            if (r == NULL || r->blend != b || r->textured != textured || r->clip != t->clip || r->sharp != (textured ? tex->sharp : 0)) {
                 r = &p->runs[p->nruns++];
                 r->first = (int)p->used;
                 r->count = 0;
                 r->blend = (short)b;
                 r->textured = (short)textured;
-                r->sharp = (short)(textured && tex->sharp);
+                r->sharp = (short)(textured ? tex->sharp : 0);
                 r->clip = t->clip;
             }
             put_vert(&o[0], &t->v[0], t->moving ? &t->from[0] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[0], t->sway[0]);
@@ -2993,13 +3016,13 @@ static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step,
             if (depth && b == GFX_OPAQUE) {
                 b = BLEND_DEPTH;
             }
-            if (r == NULL || r->blend != b || r->textured != textured || r->clip != t->clip || r->sharp != (textured && tex->sharp)) {
+            if (r == NULL || r->blend != b || r->textured != textured || r->clip != t->clip || r->sharp != (textured ? tex->sharp : 0)) {
                 r = &runs[numRuns++];
                 r->first = used;
                 r->count = 0;
                 r->blend = (short)b;
                 r->textured = (short)textured;
-                r->sharp = (short)(textured && tex->sharp);
+                r->sharp = (short)(textured ? tex->sharp : 0);
                 r->clip = t->clip;
             }
             put_vert(&gv[used++], &t->v[0], t->moving ? &t->from[0] : NULL, step, tex, depth, smooth, t->lit, t->n[0], t->sway[0]);
@@ -3427,7 +3450,7 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
         }
         tb[0].texture = r->blend == BLEND_PICTURE ? Base : Atlas;
         /* (a fire's picture is always smoothed: it's a few texels of flame, far bigger on the picture) */
-        tb[0].sampler = (Smooth || r->blend == GFX_GLOW) && !r->sharp && !(psx && PsxLike == GFX_PSX_TEXELS) ? SamplerSmooth : Sampler;
+        tb[0].sampler = (r->sharp < 0 || ((Smooth || r->blend == GFX_GLOW) && !r->sharp)) && !(psx && PsxLike == GFX_PSX_TEXELS) ? SamplerSmooth : Sampler;
         SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);
         SDL_PushGPUFragmentUniformData(cmd, 0, mode, sizeof(mode));
         SDL_DrawGPUPrimitives(pass, r->count, 1, r->first, 0);

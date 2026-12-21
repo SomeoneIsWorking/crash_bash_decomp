@@ -427,7 +427,7 @@ static const GfxTex *tex_of(u16 image, u16 palette) {
                     const u32 *art = remaster_face(hero, t->w, t->h, &fw, &fh);
 
                     if (art != NULL) {
-                        return gfx_texture_art(0x52454D4153464143ULL + (uint64_t)hero, art, fw, fh, t->w, t->h);
+                        return gfx_texture_art_smooth(0x52454D4153464143ULL + (uint64_t)hero, art, fw, fh, t->w, t->h);
                     }
                 }
             }

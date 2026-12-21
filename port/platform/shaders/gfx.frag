@@ -77,6 +77,7 @@ void main() {
     vec3 px = dFdx(p), py = dFdy(p);
     vec2 ux = dFdx(v_uv), uy = dFdy(v_uv);
     vec3 fn = cross(px, py);
+    gl_SampleMask[0] = -1;
     if (mode.y > 3.5) {
         o = texture(tex, v_uv);
         return;
@@ -84,7 +85,21 @@ void main() {
     vec3 c = v_col.rgb;
     if (mode.y > 0.5) {
         vec4 t = texture(tex, v_uv);
-        if (t.a < 0.25) {
+        // a cut-out picture of the remaster's is tested at each of the pixel's samples (gfx.c's PS_SRC)
+        if (mode.z > 0.5 && mode.y < 1.5 && v_col.a > 0.3 && v_col.a < 0.75 && t.a > 0.004 && t.a < 0.996) {
+            const vec2 at[8] = vec2[8](vec2(0.0625, -0.1875), vec2(-0.0625, 0.1875), vec2(0.3125, 0.0625), vec2(-0.1875, -0.3125),
+                                       vec2(-0.3125, 0.3125), vec2(-0.4375, -0.0625), vec2(0.1875, 0.4375), vec2(0.4375, -0.4375));
+            int m = 0;
+            for (int k = 0; k < 8; k++) {
+                if (textureLod(tex, v_uv + ux * at[k].x + uy * at[k].y, 0.0).a >= 0.4) {
+                    m |= 1 << k;
+                }
+            }
+            if (m == 0) {
+                discard;
+            }
+            gl_SampleMask[0] = m;
+        } else if (t.a < 0.25) {
             discard;
         }
         if (mode.y > 1.5 && mode.y < 2.5 && t.a < 0.75) {
