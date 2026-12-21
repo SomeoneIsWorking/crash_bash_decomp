@@ -80,7 +80,7 @@ typedef struct {
     char hidden;
     char mesh;
     char shows; /* a hero or a hero's picture, for the launcher's examples (gfx_mark_shows) */
-    char lit;   /* the game's own face in the world, for the remaster's light (gfx_relight) */
+    char lit;   /* for the remaster's light (gfx_relight): 2 the game's own face in the world, 1 one lit already, 0 flat (the HUD) */
 } Tri;
 
 typedef struct {
@@ -178,7 +178,7 @@ static const char *const VS_SRC =
 
 /* mode.x: the alpha written, for the blend. mode.y: 0 solid, 1 textured keeping all but clear texels, 2 textured keeping only
  * opaque ones, 3 textured keeping only the semi-transparent ones (a texel's alpha: 0 clear, 0.5 semi, 1 opaque), 4 the last picture,
- * put back as it was. mode.z: 1 for the remaster's light on the game's own solid faces (gfx_relight), those of a vertex alpha of 1.
+ * put back as it was. mode.z: 1 for the remaster's look on solid faces (gfx_relight): a vertex alpha of 1 lit and graded, 0.5 graded.
  * view: how a point's place in clip space is its place in the game's view (x right, y down, z away), for its face's slope: x is
  * (clip x - view.x w) view.y, y (view.z w - clip y) view.w, and z is w. */
 /* centroid: with anti-aliasing, a triangle that only just touches a pixel would otherwise be read at the pixel's middle, outside itself, and
@@ -191,7 +191,9 @@ static const char *const FS_SRC =
     "float3 relit(float3 c, float3 n) {\n"
     "  const float3 sun = float3(-0.36, -0.78, -0.51);\n"
     "  float wrap = saturate(dot(n, sun) * 0.5 + 0.5);\n"
-    "  c *= lerp(0.72, 1.22, wrap) * lerp(float3(0.86, 0.92, 1.08), float3(1.07, 1.01, 0.92), wrap);\n"
+    "  return c * lerp(0.72, 1.22, wrap) * lerp(float3(0.86, 0.92, 1.08), float3(1.07, 1.01, 0.92), wrap);\n"
+    "}\n"
+    "float3 graded(float3 c) {\n"
     "  float l = dot(c, float3(0.2126, 0.7152, 0.0722));\n"
     "  c = saturate(lerp(float3(l, l, l), c, 1.12));\n"
     "  return lerp(c, c * c * (3.0 - 2.0 * c), 0.25);\n"
@@ -208,9 +210,12 @@ static const char *const FS_SRC =
     "    if (mode.y > 2.5 && t.a > 0.75) discard;\n"
     "    c = saturate(c * t.rgb * 2.0);\n"
     "  }\n"
-    "  if (mode.z > 0.5 && i.col.a > 0.5 && dot(n, n) > 0.0) {\n"
-    "    n = normalize(n);\n"
-    "    c = relit(c, dot(n, p) > 0.0 ? -n : n);\n"
+    "  if (mode.z > 0.5 && i.col.a > 0.25) {\n"
+    "    if (i.col.a > 0.75 && dot(n, n) > 0.0) {\n"
+    "      n = normalize(n);\n"
+    "      c = relit(c, dot(n, p) > 0.0 ? -n : n);\n"
+    "    }\n"
+    "    c = graded(c);\n"
     "  }\n"
     "  return float4(c, mode.x);\n"
     "}\n";
@@ -988,7 +993,7 @@ void gfx_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend) {
     t->object = MarkObject;
     t->owner = MarkOwner;
     t->shows = (char)MarkShows;
-    t->lit = (char)(!OwnLight && !(v[0].w == 1 && v[1].w == 1 && v[2].w == 1));
+    t->lit = (char)(v[0].w == 1 && v[1].w == 1 && v[2].w == 1 ? 0 : OwnLight ? 1 : 2);
     t->face = MarkFace++;
 }
 
@@ -1623,7 +1628,7 @@ static void put_vert(GpuVert *o, const GfxVert *v, const GfxPos *from, float ste
         o->v = 0;
     }
     /* its alpha isn't the game's: it says whether the remaster's light is on it */
-    o->rgba = (v->rgba & 0x00FFFFFFu) | (lit ? 0xFF000000u : 0);
+    o->rgba = (v->rgba & 0x00FFFFFFu) | (lit == 2 ? 0xFF000000u : lit == 1 ? 0x80000000u : 0);
 }
 
 /* A blend for a depth-tested opaque triangle, past the others in Run.blend. */

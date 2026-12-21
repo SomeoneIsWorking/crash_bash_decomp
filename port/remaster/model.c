@@ -4,6 +4,7 @@
  * this is a proof of concept: no skin is played, so it stands as it was exported. With none, a stand-in is made here: a body, a
  * head and a nose to show which way it faces, in the hero's own colours. */
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -472,7 +473,7 @@ static void load_hero(int i) {
         Source[i] = "file";
     } else {
         if (glb != NULL) {
-            SDL_Log("remaster: remaster/%s.glb isn't a glTF with triangles", HeroFiles[i]);
+            remaster_note("remaster: remaster/%s.glb isn't a glTF with triangles", HeroFiles[i]);
         }
         remaster_mesh_free(&Meshes[i]);
         if (nitro_read_hero(&Meshes[i], i + 1, nitro_folder())) {
@@ -489,12 +490,29 @@ static void load_hero(int i) {
         }
     }
     SDL_free(glb);
-    SDL_Log("remaster: %s's model: %s (%d triangles, %d pictures)", HeroFiles[i], Source[i], Meshes[i].ntri, Meshes[i].nimages);
+    remaster_note("remaster: %s's model: %s (%d triangles, %d pictures)", HeroFiles[i], Source[i], Meshes[i].ntri, Meshes[i].nimages);
 }
 
 /* All eight are read at once, on a thread of their own, the first time they're wanted: reading them takes a second or two, which in
    the game's step would stop it. Until they're all read, every hero is the game's own. */
 static SDL_AtomicInt Phase; /* 0 not started, 1 reading, 2 read */
+static char Notes[4096];
+static size_t NotesUsed;
+static int NotesLogged;
+
+void remaster_note(const char *format, ...) {
+    va_list ap;
+    int n;
+
+    va_start(ap, format);
+    n = SDL_vsnprintf(Notes + NotesUsed, sizeof(Notes) - NotesUsed, format, ap);
+    va_end(ap);
+    if (n >= 0 && NotesUsed + (size_t)n + 1 < sizeof(Notes)) {
+        NotesUsed += (size_t)n;
+        Notes[NotesUsed++] = '\n';
+        Notes[NotesUsed] = 0;
+    }
+}
 
 static int SDLCALL load_all(void *unused) {
     Uint64 start = SDL_GetTicks();
@@ -504,7 +522,7 @@ static int SDLCALL load_all(void *unused) {
     for (i = 0; i < MAX_HEROES; i++) {
         load_hero(i);
     }
-    SDL_Log("remaster: the heroes' models read in %d ms", (int)(SDL_GetTicks() - start));
+    remaster_note("remaster: the heroes' models read in %d ms", (int)(SDL_GetTicks() - start));
     SDL_SetAtomicInt(&Phase, 2);
     return 0;
 }
@@ -523,6 +541,16 @@ int remaster_models_ready(void) {
             SDL_DetachThread(t);
         }
         phase = SDL_GetAtomicInt(&Phase);
+    }
+    if (phase == 2 && !NotesLogged) {
+        char *line = Notes, *end;
+
+        NotesLogged = 1;
+        while ((end = strchr(line, '\n')) != NULL) {
+            *end = 0;
+            SDL_Log("%s", line);
+            line = end + 1;
+        }
     }
     return phase == 2;
 }

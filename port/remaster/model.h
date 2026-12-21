@@ -5,6 +5,7 @@
 #define REMASTER_MODEL_H
 
 #include <stdint.h>
+#include <SDL3/SDL_stdinc.h>
 
 /* the most a model may have: more is left out, as the frame's triangles are shared with the rest of the game (gfx.c, MAX_TRIS) */
 #define REMASTER_MAX_TRIS 20000
@@ -38,6 +39,9 @@ typedef struct {
    beside the program or in the user's folder, or else that hero from the Nitro-Fueled archives in remaster/nitro/. With neither, a
    stand-in of the hero's colours if CRASHBASH_REMASTER_STANDINS is set. NULL for none, and until all are read (remaster_models_ready). */
 const RemasterMesh *remaster_hero_mesh(int hero);
+/* A line for the log from the thread that reads the models: kept, and logged from the game's own thread once they're all read, so it
+   can't land in the middle of a line the game's writing (a test's fingerprints) */
+void remaster_note(const char *format, ...) SDL_PRINTF_VARARG_FUNC(1);
 /* Whether the heroes' models are all read: the first call starts reading them, on a thread of their own */
 int remaster_models_ready(void);
 /* Where it came from, for the log: "file", "Nitro-Fueled", "stand-in" or "none" */

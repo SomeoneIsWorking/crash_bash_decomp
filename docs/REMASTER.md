@@ -28,7 +28,7 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   The launcher's examples of the heroes stay the game's own (the user's word). With it on, a hero's own triangles
   are left out and its new model is drawn in their place: as tall as the game's at its tallest (in this overlay: a menu's models
   are another size than a game's), its feet where the game's are, turned as it's turned, with real depth among its own triangles.
-  It's lit as the game's heroes and hero packs are, wrapped (`0.85 + 0.5 N.L`, and a rim), with its normals made units again, as
+  It's lit as the game's heroes and hero packs are, wrapped (`1.05 + 0.45 N.L`, and a rim: brighter than the game's, as Nitro-Fueled's pictures are made for more light), with its normals made units again, as
   the game's matrix has the model's scale in it. What it rides or holds, its shadow and everything else are the game's own.
 - **The models**, read once each, the first of:
   1. `remaster/NAME.glb` beside the program or in the user's folder (`crash`, `coco`, `cortex`, `brio`, `tiny`, `kong`,
@@ -75,6 +75,8 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
 
 - **No animation.** The model stands in its rest pose (Nitro-Fueled's are in a T) and turns and moves with the hero. Next: pose its
   skeleton from the game's moves, as hero packs do (`packfollow.c`); the drivers' skins have their weights.
+- Only on foot. Where a hero rides or holds something that's part of its model (Pogo's stick, a tank, the mallet, a keg, a cart, a fish,
+  a dino, Ballistix), the game's own model stays until the new ones move: a stiff hero there has no prop and is the wrong size.
 - The new models are only heroes, only what `draw_verts` draws. New levels need art Nitro-Fueled hasn't (its tracks aren't Bash's
   arenas); effects are a later step of the plan. No shadow map yet: the relit faces have the sun's slope but nothing casts.
 - Nitro-Fueled's skeleton is Havok's, in each driver's `behaviors/.../CharacterAssets/Driver<Name>.hkx` (Havok 2014 packfile:
@@ -83,5 +85,6 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
   (`driver<name>_outfit_default_skins.pak`): `crash`, `coco`, `cortex`, `tinytiger`, `dingodile`, and the Grand Prix drivers' codes in
   `update2.pak`: N. Brio's model is `nbo` and his materials `nbrio`, Koala Kong is `kkg`, Rilla Roo `rra` or `rrr` (the one whose
   model's name has "rilla" in it). Not by a part of a name: `roo` would find Ripper Roo.
-- Online, the look is each machine's own: it only draws, so the game's fingerprint is the same either way, but that's still to be
-  checked with `playtest.mjs identical`.
+- Online, the look is each machine's own: it only draws, and `playtest.mjs identical` showed every fingerprint the same with it on
+  and swapped by F3. The models' thread keeps its log lines and the game's thread logs them once they're all read, as one written
+  from the thread landed in the middle of a fingerprint's line and failed the test.

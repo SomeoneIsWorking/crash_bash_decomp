@@ -1036,20 +1036,20 @@ int nitro_read_hero(RemasterMesh *m, int hero, const char *dir) {
             any = find_source(list, HeroKeys[hero - 1][k], "_outfit_default_skins.pak");
         }
         if (any < 0) {
-            SDL_Log("remaster: no Nitro-Fueled archive for hero %d (driver%s_outfit_default_skins.pak)", hero, HeroKeys[hero - 1][0]);
+            remaster_note("remaster: no Nitro-Fueled archive for hero %d (driver%s_outfit_default_skins.pak)", hero, HeroKeys[hero - 1][0]);
         } else {
-            SDL_Log("remaster: %s has no driver's model that can be read",
+            remaster_note("remaster: %s has no driver's model that can be read",
                     list->s[any].inner != NULL ? list->s[any].inner : list->s[any].path);
         }
         goto done;
     }
     skins_path = list->s[skins_at].inner != NULL ? list->s[skins_at].inner : list->s[skins_at].path;
     if (mats_at >= 0 && !open_source(&mats, list, mats_at)) {
-        SDL_Log("remaster: %s isn't an archive that can be read: no pictures", list->s[mats_at].path);
+        remaster_note("remaster: %s isn't an archive that can be read: no pictures", list->s[mats_at].path);
     }
     model = mf != NULL ? pak_read(&skins, mf) : NULL;
     if (model == NULL || !igz_open(&g, model, mf->size) || !igz_first(&g, "igModelData", &md)) {
-        SDL_Log("remaster: %s has no driver's model that can be read", skins_path);
+        remaster_note("remaster: %s has no driver's model that can be read", skins_path);
         goto done;
     }
     {
@@ -1078,7 +1078,7 @@ int nitro_read_hero(RemasterMesh *m, int hero, const char *dir) {
                 image = add_picture(m, &mats, pic, seen_names, seen_index, &nseen);
             }
             if (!read_call(&g, call, m, image)) {
-                SDL_Log("remaster: %s's draw call %d isn't as expected: left out", mf->path, (int)c);
+                remaster_note("remaster: %s's draw call %d isn't as expected: left out", mf->path, (int)c);
             }
         }
     }

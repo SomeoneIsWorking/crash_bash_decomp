@@ -138,6 +138,76 @@ static const uint8_t HeroOfModel[DB_COUNT] = {
     [DB_CharsWarpRilla] = 8,
 };
 
+/* Those where the hero rides or holds something that's in the same model (Pogo's stick, a tank, the mallet, a keg, a ball's car, a cart,
+   a fish, a dino): left as the game's, until the new models move (the plan's phase 4), as a stiff hero on its own there is no prop and the
+   wrong size */
+static const uint8_t Rides[DB_COUNT] = {
+    [DB_CharsPogoCrash] = 1,
+    [DB_CharsPogoCoco] = 1,
+    [DB_CharsPogoCortex] = 1,
+    [DB_CharsPogoBrio] = 1,
+    [DB_CharsPogoTiny] = 1,
+    [DB_CharsPogoDingo] = 1,
+    [DB_CharsPogoKong] = 1,
+    [DB_CharsPogoRilla] = 1,
+    [DB_CharsTankCrash] = 1,
+    [DB_CharsTankCoco] = 1,
+    [DB_CharsTankCortex] = 1,
+    [DB_CharsTankTiny] = 1,
+    [DB_CharsTankBrio] = 1,
+    [DB_CharsTankDingo] = 1,
+    [DB_CharsTankKong] = 1,
+    [DB_CharsTankRilla] = 1,
+    [DB_CharsMalletCrash] = 1,
+    [DB_CharsMalletCoco] = 1,
+    [DB_CharsMalletCortex] = 1,
+    [DB_CharsMalletBrio] = 1,
+    [DB_CharsMalletDingo] = 1,
+    [DB_CharsMalletRilla] = 1,
+    [DB_CharsMalletTiny] = 1,
+    [DB_CharsMalletKong] = 1,
+    [DB_CharsKegsCrash] = 1,
+    [DB_CharsKegsCoco] = 1,
+    [DB_CharsKegsCortex] = 1,
+    [DB_CharsKegsTiny] = 1,
+    [DB_CharsKegsBrio] = 1,
+    [DB_CharsKegsDingo] = 1,
+    [DB_CharsKegsKong] = 1,
+    [DB_CharsKegsRilla] = 1,
+    [DB_CharsBallCrash] = 1,
+    [DB_CharsBallCoco] = 1,
+    [DB_CharsBallCortex] = 1,
+    [DB_CharsBallBrio] = 1,
+    [DB_CharsBallDingo] = 1,
+    [DB_CharsBallRilla] = 1,
+    [DB_CharsBallTiny] = 1,
+    [DB_CharsBallKong] = 1,
+    [DB_CharsRaceCrash] = 1,
+    [DB_CharsRaceCortex] = 1,
+    [DB_CharsRaceTiny] = 1,
+    [DB_CharsRaceDingo] = 1,
+    [DB_CharsRaceBrio] = 1,
+    [DB_CharsRaceCoco] = 1,
+    [DB_CharsRaceRilla] = 1,
+    [DB_CharsRaceKong] = 1,
+    [DB_CharsSplashCrash] = 1,
+    [DB_CharsSplashCortex] = 1,
+    [DB_CharsSplashTiny] = 1,
+    [DB_CharsSplashDingo] = 1,
+    [DB_CharsSplashKong] = 1,
+    [DB_CharsSplashBrio] = 1,
+    [DB_CharsSplashCoco] = 1,
+    [DB_CharsSplashRilla] = 1,
+    [DB_CharsDinoCrash] = 1,
+    [DB_CharsDinoCortex] = 1,
+    [DB_CharsDinoTiny] = 1,
+    [DB_CharsDinoDingo] = 1,
+    [DB_CharsDinoCoco] = 1,
+    [DB_CharsDinoRilla] = 1,
+    [DB_CharsDinoBrio] = 1,
+    [DB_CharsDinoKong] = 1,
+};
+
 const RemasterObject *remaster_objects(int *count) {
     *count = Count;
     return Objects;
@@ -193,6 +263,9 @@ static int hero_of(const struct subengine *sub, int *player) {
     int i;
 
     if (sub == NULL) {
+        return 0;
+    }
+    if (sub->u6C.dbase >= &HeroModelBank[0] && sub->u6C.dbase < &HeroModelBank[DB_COUNT] && Rides[sub->u6C.dbase - HeroModelBank]) {
         return 0;
     }
     for (i = 0; i < 4; i++) {
@@ -341,9 +414,10 @@ static void draw_new(const RemasterObject *o) {
             rim = 0;
         }
         /* wrapped, as the game's own heroes are lit (and hero packs, main/packheroes.c): bright and soft, the side away from the light
-           still shaded, and a rim where it turns away from the eye */
-        s = 0.85f + 0.5f * d + 0.2f * rim * rim * rim;
-        shade[v] = s < 0.35f ? 0.35f : s > 1.6f ? 1.6f : s;
+           still shaded, and a rim where it turns away from the eye. Brighter than the game's: Nitro-Fueled's pictures are made for a
+           brighter light than its own */
+        s = 1.05f + 0.45f * d + 0.25f * rim * rim * rim;
+        shade[v] = s < 0.55f ? 0.55f : s > 1.7f ? 1.7f : s;
     }
     /* its place in the frame's order, as one of the game's models has it, by its middle */
     centre.vx = (s16)lrintf(cx);
