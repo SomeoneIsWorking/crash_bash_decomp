@@ -36,8 +36,13 @@ static struct {
     int16_t min[3], max[3];
 } Snooped[SNOOP_MAX];
 static int NumSnooped, Snooping = -1, SnoopAt = -1, SnoopIn = -2;
+/* CRASHBASH_REMASTER_HIDE: models of the bank left out, "BANK:ENTITY,BANK:ENTITY" (ENTITY * for all of a model's), to see in a
+   picture which is which */
+#define HIDE_MAX 32
+static int HideBank[HIDE_MAX], HideEntity[HIDE_MAX], NumHidden = -1, Hiding;
 static float Projection[3];    /* the game's projection as it drew its last model this frame, for the light on its own faces */
 static int Projected;
+static uint8_t Drawn[DB_COUNT]; /* the bank's models the game drew this frame or the last (a prop's with=) */
 
 #define TITLES_ENTRY 722 /* the menus' overlay (platform/overlay_list.h) */
 
@@ -239,7 +244,10 @@ static void warm_pictures(void) {
     static int hero = 1, image = 0;
 
     while (hero <= 16 + 64) {
-        const RemasterMesh *m = hero <= 8 ? remaster_hero_mesh(hero) : hero >= 16 ? remaster_prop_index(hero - 16) : NULL;
+        /* a prop's by the first line of its file: the lines after share them */
+        const RemasterMesh *m = hero <= 8                                             ? remaster_hero_mesh(hero)
+                                : hero >= 16 && remaster_prop_pictures(hero - 16) == hero - 16 ? remaster_prop_index(hero - 16)
+                                                                                      : NULL;
 
         if (m != NULL && image < m->nimages) {
             const RemasterImage *img = &m->images[image];
@@ -263,6 +271,13 @@ void remaster_frame_end(void) {
     Projected = 0;
     Count = 0;
     Taking = NULL;
+    {
+        int i;
+
+        for (i = 0; i < DB_COUNT; i++) {
+            Drawn[i] -= Drawn[i] > 0;
+        }
+    }
     /* the models read ahead, as soon as the look is on (in the launcher too, while it's open), so none is read as it's drawn */
     if (settings()->remaster && remaster_models_ready()) {
         warm_pictures();
@@ -332,6 +347,9 @@ int remaster_take_verts(const SVECTOR *v, const uint8_t *runs) {
         }
         n = 0;
     }
+    if (Hiding) {
+        return 1;
+    }
     if (o == NULL) {
         return 0;
     }
@@ -398,8 +416,9 @@ static void draw_new(const RemasterObject *o) {
     static float *shade;
     static int room;
     const RemasterMesh *m = mesh_of(o);
-    float height, k, cx, cz, foot, mx, mz, kx, ky, kz;
-    int key = o->prop >= 0 ? 16 + o->prop : o->hero;
+    const RemasterFit *fit = o->prop >= 0 ? remaster_prop_fit(o->prop) : NULL;
+    float height, k, cx, cz, foot, mx, mz, kx, ky, kz, cs = 1, sn = 0;
+    int key = o->prop >= 0 ? 16 + remaster_prop_pictures(o->prop) : o->hero;
     uint64_t name = (uint64_t)(uintptr_t)o->sub * 0x9E3779B97F4A7C15ULL ^ 0x52454D4153544552ULL;
     MATRIX before;
     SVECTOR centre;
@@ -439,10 +458,30 @@ static void draw_new(const RemasterObject *o) {
     mz = (m->min[2] + m->max[2]) / 2;
     kx = ky = kz = k;
     if (o->prop >= 0) {
+        float ex = (float)(o->max[0] - o->min[0]), ez = (float)(o->max[2] - o->min[2]);
+
         /* a prop fills the game's model's box, each way: a crate is a crate, whatever its size in the other game */
-        kx = (float)(o->max[0] - o->min[0]) / fmaxf(m->max[0] - m->min[0], 1e-6f);
+        kx = ex / fmaxf(m->max[0] - m->min[0], 1e-6f);
         ky = k;
-        kz = (float)(o->max[2] - o->min[2]) / fmaxf(m->max[2] - m->min[2], 1e-6f);
+        kz = ez / fmaxf(m->max[2] - m->min[2], 1e-6f);
+        if (fit->whole) {
+            /* or keeps its own shape (a plant, a fruit): the largest that fits the box, and a flat box (a picture that faces the
+               eye) by its other two ways */
+            k = height > 0 ? ky : 1e30f;
+            k = ex > 0 && kx < k ? kx : k;
+            k = ez > 0 && kz < k ? kz : k;
+            kx = ky = kz = k;
+        }
+        kx *= fit->size;
+        ky *= fit->size;
+        kz *= fit->size;
+        if (fit->spin > 0) {
+            /* a picture's frames of something turning: the model turned as far round as the frame is */
+            float turn = 6.2831853f * (float)(o->entity - fit->first) / (float)fit->spin;
+
+            cs = cosf(turn);
+            sn = sinf(turn);
+        }
     }
 
     view_get(&before);
@@ -450,14 +489,15 @@ static void draw_new(const RemasterObject *o) {
     view_set_translation(&o->view);
     for (v = 0; v < m->nvert; v++) {
         const float *q = &m->pos[v * 3], *n = &m->normal[v * 3];
+        float px = (q[0] - mx) * cs + (q[2] - mz) * sn, pz = -(q[0] - mx) * sn + (q[2] - mz) * cs;
         /* glTF's axes to the game's: y down, and turned about x so it faces -z as the game's models do */
-        float g[3] = { n[0], -n[1], -n[2] }, view[3], d = 0, rim, s, l;
+        float g[3] = { n[0] * cs + n[2] * sn, -n[1], n[0] * sn - n[2] * cs }, view[3], d = 0, rim, s, l;
         SVECTOR at;
         int i;
 
-        at.vx = (s16)lrintf(cx + (q[0] - mx) * kx);
+        at.vx = (s16)lrintf(cx + px * kx);
         at.vy = (s16)lrintf(foot - (q[1] - m->min[1]) * ky);
-        at.vz = (s16)lrintf(cz - (q[2] - mz) * kz);
+        at.vz = (s16)lrintf(cz - pz * kz);
         at.pad = 0;
         project_point(&at, &proj[v]);
         for (i = 0; i < 3; i++) {
@@ -477,7 +517,7 @@ static void draw_new(const RemasterObject *o) {
            still shaded, and a rim where it turns away from the eye. Brighter than the game's: Nitro-Fueled's pictures are made for a
            brighter light than its own */
         s = 1.05f + 0.45f * d + 0.25f * rim * rim * rim;
-        shade[v] = s < 0.55f ? 0.55f : s > 1.7f ? 1.7f : s;
+        shade[v] = (s < 0.55f ? 0.55f : s > 1.7f ? 1.7f : s) * (fit != NULL ? fit->shade : 1);
     }
     /* its place in the frame's order, as one of the game's models has it, by its middle */
     centre.vx = (s16)lrintf(cx);
@@ -542,7 +582,14 @@ static void snoop_done(void) {
     int i = SnoopAt;
 
     SnoopAt = -1;
-    if (i < 0 || Snooped[i].verts == 0) {
+    if (i < 0) {
+        return;
+    }
+    if (Snooped[i].verts == 0) {
+        /* none of its points were drawn this time (it's out of sight): forgotten, to be logged when some are */
+        if (i == NumSnooped - 1) {
+            NumSnooped--;
+        }
         return;
     }
     if (Snooped[i].dbase >= (const void *)&HeroModelBank[0] && Snooped[i].dbase < (const void *)&HeroModelBank[DB_COUNT]) {
@@ -587,10 +634,44 @@ static void snoop(const struct subengine *sub) {
     }
 }
 
+/* Whether it's one of the models CRASHBASH_REMASTER_HIDE leaves out */
+static int hidden(const struct subengine *sub) {
+    int i, bank;
+
+    if (NumHidden < 0) {
+        const char *list = getenv("CRASHBASH_REMASTER_HIDE");
+
+        NumHidden = 0;
+        while (list != NULL && *list && NumHidden < HIDE_MAX) {
+            char entity[16];
+
+            if (sscanf(list, "%d:%15[^,]", &HideBank[NumHidden], entity) == 2) {
+                HideEntity[NumHidden++] = entity[0] == '*' ? -1 : atoi(entity);
+            }
+            list = strchr(list, ',');
+            list = list != NULL ? list + 1 : NULL;
+        }
+    }
+    if (NumHidden == 0 || sub == NULL || sub->u6C.dbase < &HeroModelBank[0] || sub->u6C.dbase >= &HeroModelBank[DB_COUNT]) {
+        return 0;
+    }
+    bank = (int)(sub->u6C.dbase - HeroModelBank);
+    for (i = 0; i < NumHidden; i++) {
+        if (HideBank[i] == bank && (HideEntity[i] < 0 || HideEntity[i] == sub->entity)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void remaster_owner(const struct subengine *sub) {
     int player = 0, hero;
 
     snoop(sub);
+    Hiding = hidden(sub);
+    if (sub != NULL && sub->u6C.dbase >= &HeroModelBank[0] && sub->u6C.dbase < &HeroModelBank[DB_COUNT]) {
+        Drawn[sub->u6C.dbase - HeroModelBank] = 2;
+    }
     if (Taking != NULL) {
         RemasterObject *o = Taking;
 
@@ -608,6 +689,7 @@ void remaster_owner(const struct subengine *sub) {
         o->player = player;
         o->hero = hero;
         o->prop = -1;
+        o->entity = sub->entity;
         o->verts = 0;
         Taking = o;
     } else if (hero == 0 && sub != NULL && !launcher_open() && Count < MAX_OBJECTS && sub->u6C.dbase >= &HeroModelBank[0] &&
@@ -615,13 +697,14 @@ void remaster_owner(const struct subengine *sub) {
         /* one of the props swapped (remaster/props.txt) */
         int prop;
 
-        if (remaster_prop_mesh((int)(sub->u6C.dbase - HeroModelBank), sub->entity, &prop) != NULL) {
+        if (remaster_prop_mesh((int)(sub->u6C.dbase - HeroModelBank), sub->entity, Drawn, &prop) != NULL) {
             RemasterObject *o = &Objects[Count++];
 
             o->sub = sub;
             o->player = -1;
             o->hero = 0;
             o->prop = prop;
+            o->entity = sub->entity;
             o->verts = 0;
             Taking = o;
         }

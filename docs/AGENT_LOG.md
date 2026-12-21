@@ -63,6 +63,11 @@ leads**, add any new gotcha, and add one short entry at the top of the
 
 ## Next
 
+The remaster layer (docs/REMASTER.md, REMASTER_PLAN.md; draft PR 34, branch `claude/project-thread-rmn27e`): the Jungle Bash slice
+has Nitro-Fueled's heroes (in a T), crates, stone blocks, fruit and plants. Next there: the arena itself (its shell 36:20481, floor
+36:20492, overhead leaves and near stones), by pieces placed or the game's faces given Nitro-Fueled's pictures, with the user's
+design; then the heroes' animation (the plan's phase 4), at the user's go.
+
 The launcher's VIDEO examples' to-do (2026-12-05) is done (2026-12-20, PR 27, the user's to look at): they look at a player's
 hero and at a hero's picture, by the game's own word. Seen once while testing, not followed up: four launcher windows at once,
 two of them 3440 wide, all crashed in the same second in `D3D12_PushVertexUniformData` under `launcher_draw` (a lost device,
@@ -684,6 +689,13 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-21 (afternoon): The remaster's Jungle Bash slice on PR 34, at the user's word ("swap more models in so this slice is
+  fully remastered"): stone blocks, wumpa fruit and the arena's plants as Nitro-Fueled's (`BuiltIn` in `model.c`; props lines take
+  `whole`, `spin`, `size=`, `shade=`, `turn=`, `with=`), seen in shots of the game. Reader fixes that most level models needed: a
+  model's own material file, BC1's see-through texels, swaying plants' point colours. Tools: `nfview` (any Nitro-Fueled model to a
+  PNG), `CRASHBASH_REMASTER_HIDE` and `_PROPS`, and the snoop logs a model first seen later. Not swapped: the arena's shell, floor,
+  overhead leaves and near stones (REMASTER.md, Built in), which is the user's to help design. The host has Python 3.14 now
+  (`python`), which runs `pak.py` and `nfmat.py` on the E: drive's archives; Docker can't see that drive.
 - 2026-12-21 (later): Remaster plan phases on PR 34: phase 1's identical cases pass 20/20; phase 2 relit classic in the shader
   (`gfx_relight`); props swapped for Nitro-Fueled models (`props.txt`, built-in Crate Crush Nitro/TNT, bank 24 entities 8193/8201).
   Checked in-game by shots and a separate reviewer: TNT passes, the Nitro's side label smears (no mipmaps in the atlas); the user said

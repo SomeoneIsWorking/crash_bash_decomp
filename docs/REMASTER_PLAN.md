@@ -142,7 +142,7 @@ polished (Jake's word).
 | --- | --- | --- |
 | 1. Snapshot and toggle | Done | The snapshot of each hero (`port/remaster/remaster.c`); F3 anywhere but the launcher, REMASTER on the launcher's GAME page, `remaster=1`, `--remaster`. `identical` passed 20/20 with it on Jake's PC. No debug boxes: it went straight to new models. |
 | 2. Relit classic | Done, without a shadow map | The fragment shader relights the game's own faces: a normal from the screen-space slope of the rebuilt view position, one sun, wrapped light with a warm/cool tint and a colour grade (`gfx_relight`; GLSL and HLSL). No shadow map or HDR yet. |
-| 3. Pilot level | Changed, slice done | Instead of a rebuilt arena, a slice of Jungle Bash (Crate Crush): the relit arena, all 8 heroes and Nitro-Fueled's own crates (Nitro and TNT) kitbashed in as props (`remaster/props.txt`). Jake said leave the crates as they are. |
+| 3. Pilot level | Changed, slice in progress | Instead of a rebuilt arena, a slice of Jungle Bash (Crate Crush): the relit arena, all 8 heroes, and Nitro-Fueled's own models kitbashed in as props (`BuiltIn` in `model.c`, `remaster/props.txt`): the Nitro and TNT crates (Jake said leave them as they are), the stone blocks as Tiger Temple's carved cube, the wumpa fruit, and the arena's five kinds of plant. Still the game's own: the arena's shell, floor, overhead leaves and near stones, which need pieces placed rather than one model swapped (REMASTER.md, Built in), and the effects. |
 | 4. Pilot hero | Not started | All 8 heroes are Nitro-Fueled's models, but stand in T-pose. NF's skeleton is found (a Havok 2014 packfile, `Driver<Name>.hkx`, 224 bones for Crash). Waits for Jake's go. |
 | 5. Effects | Not started | |
 | 6. Scale out | Not started | |

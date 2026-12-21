@@ -70,6 +70,20 @@ def find(paks, path):
                 return a, f
     return None, None
 
+# a material file by its name: that file, or the one of that name made for this model ("NAME,MODEL,BITS.igz": a level's material files
+# each have only what their own model uses), or else any model's
+def find_material(paks, file, model):
+    a, f = find(paks, file)
+    if f is not None: return a, f
+    stem = file[:-4].lower(); other = (None, None)
+    for a in paks:
+        for f in a.files:
+            b = f['path'].replace('\\', '/').split('/')[-1].lower()
+            if b.startswith(stem + ','):
+                if b.startswith(stem + ',' + model.lower() + ','): return a, f
+                if other[1] is None: other = (a, f)
+    return other
+
 def show_material(g, o, name):
     print('  material', name, g.objs.get(o))
     pics, consts = [], []
@@ -104,7 +118,7 @@ def main():
     print('materials it names:', {k: sorted(v) for k, v in want.items()})
     print('pictures it names itself:', sorted(set(s for n, s in g.exnm if s.lower().startswith(('colormap', 'textures')))))
     for file, names in want.items():
-        ma, mf = find(paks, file)
+        ma, mf = find_material(paks, file, os.path.basename(f['path'].replace('\\', '/'))[:-4])
         if mf is None:
             print(' ', file, ': NOT in these archives'); continue
         print(' ', file, 'in', ma.files is not None and mf['path'])

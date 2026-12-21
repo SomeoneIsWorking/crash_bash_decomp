@@ -14,9 +14,10 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
 | File | What it is |
 | --- | --- |
 | `remaster.c`, `remaster.h` | The snapshot of each hero and the drawing of its new model in its place |
-| `model.c`, `model.h` | A hero's new model: a glTF, Nitro-Fueled's, or a stand-in |
+| `model.c`, `model.h` | A hero's new model (a glTF, Nitro-Fueled's, or a stand-in), and the props' list |
 | `nitro.c`, `nitro.h` | Nitro-Fueled's archives, models and pictures read |
 | `lzma.c`, `lzma.h` | The LZMA decoder those archives need |
+| `tools/` | For looking into Nitro-Fueled's files: `nfview.c`, `nfmat.py`, `pak.py` |
 
 ## What it does
 
@@ -54,22 +55,51 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   and not the launcher's examples. Faces are lit flat, a slope a face: no normals of the game's are smoothed yet.
 
 - **Props**: any of the game's models swapped for any of Nitro-Fueled's, by `remaster/props.txt` in the user's folder, a line each:
-  `BANK ENTITY ARCHIVE FILE`, the model bank's number (`DB_` in `modelbank.h`), the entity in it or `*` for all, the archive's name
-  and the model's path in it (its end will do); `#` for a note. Read with the heroes, its materials and pictures from the same
-  archive. A prop fills the game's model's box each way (a crate is a crate whatever its size in the other game), with its bottom where
-  the game's is. To find what to swap, `CRASHBASH_REMASTER_SNOOP=1` logs each model the game draws, once an overlay, with its extent
-  (and how each hero is sized).
+  `BANK ENTITY ARCHIVE FILE`, the model bank's number (`DB_` in `modelbank.h`), the entity in it, a run of them (`8216-8229`) or `*`
+  for all, the archive's name and the model's path in it (its end will do); `#` for a note. Read with the heroes, its materials and
+  pictures from the same archive. A prop fills the game's model's box each way (a crate is a crate whatever its size in the other
+  game), with its bottom where the game's is. Words after the file change that:
 
-- **Crate Crush's crates** are built in (after the player's own `props.txt` lines, which come first): in the crate games' objects
-  (`DB_CrateObjects`, bank 24), entity 8193 is the Nitro crate and 8201 the TNT, as Nitro-Fueled's from
-  `permanent.pak`. Their wood is a grey picture coloured by the points' own colours (four bytes, red first). 8211 is a plain crate in
-  the snow arena but a stone block in the jungle, so it stays the game's, as does a lit TNT (8210), whose countdown number is in the game's model; 8209 is a lit TNT's flash, 8214 to 8229 a broken crate's
-  pieces and 8233 to 8237 particles. A level's model's materials can be in its own archive or in `permanent.pak`, and a level's
-  material file has the model's name after a comma (`C1_TNTCountdown_materials,TNTCrate,1.igz`).
-- **Looking into Nitro-Fueled's models**: `port/remaster/tools/nfmat.py ARCHIVE.pak MODELPATH [OTHER.pak...]` (Python, in
-  `tools/dk`) prints which material file each of a model's draw calls names, whether it's in those archives, and each material's
-  pictures and shader constants; `pak.py ARCHIVE OUTDIR` takes every file out of an archive (into `scratch/`: never committed). A
-  prop's draw calls' vertex elements are in the log (`usage/index/type@offset`; usage 4 is a colour, read when it's floats or halves).
+  | Word | What it does |
+  | --- | --- |
+  | `whole` | Its own shape kept: one size every way, the largest that fits the box (a plant, a fruit). A flat box, a picture that faces the eye, is fitted by its other two ways |
+  | `spin` | The line's run of entities is a flat picture's frames of something turning once round: the model turns about its upright with them |
+  | `size=N` | Times the size it's fitted to |
+  | `shade=N` | Times as bright: another game's plant darkened to this arena |
+  | `turn=DEGREES` | Turned about its upright as it's read |
+  | `with=BANK` | Only while a model of that bank is drawn too: games share their objects, and an arena's own model says which game it is |
+
+- **Finding what to swap.** `CRASHBASH_REMASTER_SNOOP=1` logs each model the game draws, once an overlay, with its extent (and how
+  each hero is sized); one that's out of sight is logged when it's first seen. `CRASHBASH_REMASTER_HIDE=BANK:ENTITY,BANK:ENTITY`
+  (`*` for all of a bank's) leaves those models out, so two shots of the same frame, one with a model hidden, show which it is
+  (a run with the same presses draws the same picture). `CRASHBASH_REMASTER_PROPS=FILE` reads that list in place of the player's
+  `props.txt`, to try one without changing theirs.
+
+- **Built in** (after the player's own `props.txt` lines, which come first; `BuiltIn` in `model.c`):
+  - **Crate Crush's crates**, in the crate games' objects (`DB_CrateObjects`, bank 24): entity 8193 is the Nitro crate and 8201 the
+    TNT, as Nitro-Fueled's from `permanent.pak`. Their wood is a grey picture coloured by the points' own colours (four bytes, red
+    first). 8211 is a plain crate in the snow arena but a stone block in the jungle: there (`with=36`) it's Tiger Temple's carved
+    cube, and elsewhere the game's. A lit TNT (8210) stays the game's, as its countdown number is in the game's model; 8209 is a
+    lit TNT's flash, 8214 to 8229 a broken crate's pieces (flat pictures) and 8233 to 8237 particles.
+  - **Wumpa fruit**, in the powerups (`DB_Powerups`, bank 23): entities 8216 to 8229 are a flat picture's 14 frames of a fruit
+    turning, drawn on the ground and beside each player's bar; Nitro-Fueled's fruit, `whole spin`. 8193 is the blob shadow under it.
+  - **Jungle Bash's plants**, in its arena (`DB_ArenaCrateJungleArena`, bank 36): 20482 (three red ones) and 20488 (one by the
+    temple) are Inferno Island's red fern, darkened; 20485, the blue fern in the near corner, its blue bush; 20486 and 20484, at the
+    sides, Skull Rock's ferns.
+  - **Jungle Bash's arena, not swapped yet**: 20481 is the whole shell (grass banks, walls, the temple and its steps, 896 points),
+    20492 the dirt floor, 20483, 20487 and 20491 the leaves and vines overhead, 20489 and 20495 shafts of light, and 20490, 20493
+    and 20494 stones at the near edge. A new model in a box can't stand in for those: they need pieces put in their places.
+- **Looking into Nitro-Fueled's models**:
+  - `nfview` (`port/remaster/tools/nfview.c`, built by name: `cmake --build --preset windows-clang --target nfview`) draws any of
+    its models to a PNG, a grid of them with numbers, read as the game reads them: `nfview OUT.png ARCHIVE MODEL...` or `@LIST`,
+    a file of `ARCHIVE MODEL` lines. It prints each one's triangles, pictures and size, and with `--parts` each part's picture and
+    its points' colours, for one that comes out the wrong colour.
+  - `port/remaster/tools/nfmat.py ARCHIVE.pak MODELPATH [OTHER.pak...]` (Python) prints which material file each of a model's draw
+    calls names, whether it's in those archives, and each material's pictures and shader constants; `pak.py ARCHIVE OUTDIR` takes
+    every file out of an archive (into `scratch/`: never committed). A prop's draw calls' vertex elements are in the log
+    (`usage/index/type@offset`; usage 4 is a colour, read when it's floats or halves).
+  - What doesn't read right yet: a material of several layers (a mossy wall) shows only its first colour map, the moss; and some
+    leaves' pictures are white, coloured by something not found (`C1_Bush01`, `Shrub_Palm_02`, `FernAlien_01`).
 
 ## Nitro-Fueled's files
 
@@ -88,6 +118,13 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
   `igObjectList` name the materials, and following one's pointers reaches its pictures' handles. The full-size colour map
   (`ColorMap,...`, not the fur's fibre map) is the part's picture, the file of that name under `textures/`: an `igImage2`, BC1 or
   BC3, its blocks in 8 by 8 tiles in Morton order, as the PS4 has them.
+- A level's material files are one for each model that uses them, `NAME,MODEL,BITS.igz` under `materialinstances/`
+  (`C1_Temple_StoneStuff_materials,T132_Totem01,0000000000200040.igz`), each with only the materials its own model uses: the
+  reader takes the model's own, and another's only when there's none.
+- A BC1 picture's texel is see-through where its block's first colour isn't the greater and the texel is the fourth (a leaf's
+  picture, cut out all round). A picture with only a few of them has none: they're its black ones.
+- A plant that sways (its material's `vertexWibbleEnabled`, or a `grassoutdoor` shader) has how far each point moves in its points'
+  colours, not colours: they're read as white.
 
 ## Not yet
 
@@ -95,8 +132,10 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
   skeleton from the game's moves, as hero packs do (`packfollow.c`); the drivers' skins have their weights.
 - Only on foot. Where a hero rides or holds something that's part of its model (Pogo's stick, a tank, the mallet, a keg, a cart, a fish,
   a dino, Ballistix), the game's own model stays until the new ones move: a stiff hero there has no prop and is the wrong size.
-- The new models are only heroes, only what `draw_verts` draws. New levels need art Nitro-Fueled hasn't (its tracks aren't Bash's
-  arenas); effects are a later step of the plan. No shadow map yet: the relit faces have the sun's slope but nothing casts.
+- The new models are heroes and props, only what `draw_verts` draws, each in the place of one of the game's. An arena itself needs
+  more: Nitro-Fueled's tracks aren't Bash's arenas, so its walls, floor and leaves have to be put together from pieces (a line's
+  place, turn and size, several lines to one of the game's models), or the game's own faces given Nitro-Fueled's pictures. Effects
+  are a later step of the plan. No shadow map yet: the relit faces have the sun's slope but nothing casts.
 - Nitro-Fueled's skeleton is Havok's, in each driver's `behaviors/.../CharacterAssets/Driver<Name>.hkx` (Havok 2014 packfile:
   `hkaSkeleton`, bones `Bone_Root`, `Bone_Pelvis`, `Bone_L_Thigh`...), and its moves in `anims/Drivers/Driver<Name>.hka`.
 - Only Crash's archives have been read in the cloud. A hero's archives are found by the driver's name, exactly

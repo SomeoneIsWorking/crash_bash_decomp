@@ -585,43 +585,114 @@ void remaster_note(const char *format, ...) {
     }
 }
 
-/* The game's other models swapped too (the props: crates and the like): a model of the bank, one entity of it or all (-1), and the
-   Nitro-Fueled archive and file of the model drawn instead. From remaster/props.txt in the user's folder, then built in, a line
-   each: BANK ENTITY ARCHIVE FILE (ENTITY * for all of them), # for a note. The first that matches is drawn. */
+/* The game's other models swapped too (the props: crates, fruit, an arena's plants): a model of the bank, one entity of it, a run
+   of them (FIRST-LAST) or all (*), and the Nitro-Fueled archive and file of the model drawn instead. From remaster/props.txt in
+   the user's folder, then the built-in ones, a line each: BANK ENTITY ARCHIVE FILE, then any of the words of RemasterFit (model.h)
+   and turn=DEGREES; # for a note. The first that matches is drawn. */
 #define MAX_PROPS 64
-#define DB_CRATE_OBJECTS 24 /* DB_CrateObjects (game/include/bash/modelbank.h, which this part doesn't include) */
 typedef struct {
-    int bank, entity;
+    int bank, entity, last; /* entity -1: all of them */
     char archive[64], file[192];
-    int same;          /* the prop whose model it is: its own index, or an earlier one's of the same file */
+    float turn;        /* turned about its upright by this, in degrees, as it's read */
+    RemasterFit fit;
+    int same;          /* the prop whose model it is: its own index, or an earlier one's of the same file and turn */
     RemasterMesh mesh;
 } Prop;
 static Prop Props[MAX_PROPS];
 static int NumProps;
 
-static void add_prop(int bank, int entity, const char *archive, const char *file) {
-    Prop *p;
-    int i;
+/* The built-in ones, after the player's, which come first. Bank 23 is the powerups (DB_Powerups), 24 the crate games' objects
+   (DB_CrateObjects) and 36 Jungle Bash's arena (DB_ArenaCrateJungleArena), in game/include/bash/modelbank.h, which this part
+   doesn't include. */
+static const char *const BuiltIn[] = {
+    /* Crate Crush's crates, from Nitro-Fueled's shared archive. A lit TNT (8210) stays the game's: its countdown's number is in the
+       game's model, and Nitro-Fueled's is a shader's */
+    "24 8193 permanent.pak models/Levels/Crash1/crates/Crash_Crate_Nitro.igz",
+    "24 8201 permanent.pak actors/Octane/Levels/Crates/TNTCrate.igz",
+    /* the plain crate is a stone block in the jungle (the crate games share their objects): Tiger Temple's carved cube there */
+    "24 8211 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz with=36",
+    /* a wumpa fruit is a flat picture of 14 frames, turning: Nitro-Fueled's fruit, turned with them */
+    "23 8216-8229 t111_crash_cove.pak models/Levels/Octane/Global/OCT_WumpaFruit_Single.igz whole spin",
+    /* Jungle Bash's plants: the three red ones and the one by the temple, the blue fern in the near corner, the ferns at the sides */
+    "36 20482 t212_jungle_boogie.pak models/Levels/Octane/T211_Inferno_Island/Polish/T211_Alien_Fern_01.igz whole shade=0.55",
+    "36 20488 t212_jungle_boogie.pak models/Levels/Octane/T211_Inferno_Island/Polish/T211_Alien_Fern_01.igz whole shade=0.55",
+    "36 20485 a214_temple_turmoil.pak models/Levels/Octane/T211_Inferno_Island/Polish/T211_Blue_Bush_01.igz whole shade=0.8",
+    "36 20486 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz whole",
+    "36 20484 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz whole",
+};
 
-    if (NumProps >= MAX_PROPS) {
+/* Turned about its upright, as a prop's line asks: its points and normals, and its extent after */
+static void turn_mesh(RemasterMesh *m, float degrees) {
+    float c = cosf(degrees * 3.14159265f / 180), sn = sinf(degrees * 3.14159265f / 180);
+    int v;
+
+    for (v = 0; v < m->nvert; v++) {
+        float *q = &m->pos[v * 3], *n = &m->normal[v * 3], x = q[0], nx = n[0];
+
+        q[0] = x * c + q[2] * sn;
+        q[2] = -x * sn + q[2] * c;
+        n[0] = nx * c + n[2] * sn;
+        n[2] = -nx * sn + n[2] * c;
+    }
+    bounds(m);
+}
+
+/* One line of props.txt, or of the built-in ones */
+static void add_prop(const char *line) {
+    char entity[32], archive[64], file[192], words[128] = "", *word, *next;
+    int bank, first, last, i;
+    Prop *p;
+
+    if (NumProps >= MAX_PROPS || line[0] == '#' || sscanf(line, "%d %31s %63s %191s %127[^\r\n]", &bank, entity, archive, file, words) < 4) {
         return;
     }
+    first = last = entity[0] == '*' ? -1 : atoi(entity);
+    if (first >= 0 && strchr(entity, '-') != NULL) {
+        last = atoi(strchr(entity, '-') + 1);
+    }
     p = &Props[NumProps];
+    memset(p, 0, sizeof(*p));
     p->bank = bank;
-    p->entity = entity;
+    p->entity = first;
+    p->last = last;
     SDL_strlcpy(p->archive, archive, sizeof(p->archive));
     SDL_strlcpy(p->file, file, sizeof(p->file));
-    memset(&p->mesh, 0, sizeof(p->mesh));
+    p->fit.size = 1;
+    p->fit.shade = 1;
+    p->fit.with = -1;
+    p->fit.first = first;
+    for (word = words; word != NULL && *word; word = next) {
+        next = strchr(word, ' ');
+        if (next != NULL) {
+            *next++ = 0;
+        }
+        if (strcmp(word, "whole") == 0) {
+            p->fit.whole = 1;
+        } else if (strcmp(word, "spin") == 0) {
+            p->fit.spin = last - first + 1;
+        } else if (strncmp(word, "size=", 5) == 0) {
+            p->fit.size = (float)atof(word + 5);
+        } else if (strncmp(word, "shade=", 6) == 0) {
+            p->fit.shade = (float)atof(word + 6);
+        } else if (strncmp(word, "with=", 5) == 0) {
+            p->fit.with = atoi(word + 5);
+        } else if (strncmp(word, "turn=", 5) == 0) {
+            p->turn = (float)atof(word + 5);
+        }
+    }
     p->same = NumProps;
     for (i = 0; i < NumProps; i++) {
-        if (SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0) {
+        if (SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0 && Props[i].turn == p->turn) {
             p->same = Props[i].same;
             NumProps++;
             return;
         }
     }
     if (nitro_read_model(&p->mesh, archive, file, nitro_folder())) {
-        remaster_note("remaster: model %d entity %d as %s's %s (%d triangles, %d pictures)", bank, entity, archive, file, p->mesh.ntri,
+        if (p->turn != 0) {
+            turn_mesh(&p->mesh, p->turn);
+        }
+        remaster_note("remaster: model %d entity %s as %s's %s (%d triangles, %d pictures)", bank, entity, archive, file, p->mesh.ntri,
                       p->mesh.nimages);
         NumProps++;
     } else {
@@ -631,40 +702,40 @@ static void add_prop(int bank, int entity, const char *archive, const char *file
 
 static void load_props(void) {
     char path[1024];
-    size_t size = 0;
+    size_t size = 0, i;
     char *text, *line, *next;
+    const char *other = getenv("CRASHBASH_REMASTER_PROPS"); /* another list, to try one without changing the player's own */
 
-    SDL_snprintf(path, sizeof(path), "%sremaster/props.txt", folders_user() != NULL ? folders_user() : "");
+    if (other != NULL) {
+        SDL_strlcpy(path, other, sizeof(path));
+    } else {
+        SDL_snprintf(path, sizeof(path), "%sremaster/props.txt", folders_user() != NULL ? folders_user() : "");
+    }
     text = SDL_LoadFile(path, &size);
     for (line = text; line != NULL && *line; line = next) {
         size_t n = strcspn(line, "\r\n");
-        char entity[16], archive[64], file[192];
-        int bank;
 
         next = line + n;
         next += strspn(next, "\r\n");
         line[n] = 0;
-        if (line[0] != '#' && sscanf(line, "%d %15s %63s %191[^\r\n]", &bank, entity, archive, file) == 4) {
-            add_prop(bank, entity[0] == '*' ? -1 : atoi(entity), archive, file);
-        }
+        add_prop(line);
     }
     SDL_free(text);
-    /* and the built-in ones after the player's, which come first: Crate Crush's crates (models\arena\crate_snow\objects.mdl, the
-       crate games' objects) as Nitro-Fueled's, from its shared archive. Its plain crate is a stone block in the jungle, so stays. */
-    add_prop(DB_CRATE_OBJECTS, 8193, "permanent.pak", "models/Levels/Crash1/crates/Crash_Crate_Nitro.igz");
-    add_prop(DB_CRATE_OBJECTS, 8201, "permanent.pak", "actors/Octane/Levels/Crates/TNTCrate.igz");
-    /* a lit TNT (8210) stays the game's: its countdown's number is in the game's model, and Nitro-Fueled's is a shader's */
+    for (i = 0; i < SDL_arraysize(BuiltIn); i++) {
+        add_prop(BuiltIn[i]);
+    }
 }
 
-const RemasterMesh *remaster_prop_mesh(int bank, int entity, int *index) {
+const RemasterMesh *remaster_prop_mesh(int bank, int entity, const uint8_t *drawn, int *index) {
     int i;
 
     if (SDL_GetAtomicInt(&Phase) != 2) {
         return NULL;
     }
     for (i = 0; i < NumProps; i++) {
-        if (Props[i].bank == bank && (Props[i].entity < 0 || Props[i].entity == entity)) {
-            *index = Props[i].same;
+        if (Props[i].bank == bank && (Props[i].entity < 0 || (entity >= Props[i].entity && entity <= Props[i].last)) &&
+            (Props[i].fit.with < 0 || drawn[Props[i].fit.with])) {
+            *index = i;
             return &Props[Props[i].same].mesh;
         }
     }
@@ -672,7 +743,15 @@ const RemasterMesh *remaster_prop_mesh(int bank, int entity, int *index) {
 }
 
 const RemasterMesh *remaster_prop_index(int index) {
-    return SDL_GetAtomicInt(&Phase) == 2 && index >= 0 && index < NumProps ? &Props[index].mesh : NULL;
+    return SDL_GetAtomicInt(&Phase) == 2 && index >= 0 && index < NumProps ? &Props[Props[index].same].mesh : NULL;
+}
+
+int remaster_prop_pictures(int index) {
+    return index >= 0 && index < NumProps ? Props[index].same : index;
+}
+
+const RemasterFit *remaster_prop_fit(int index) {
+    return &Props[index >= 0 && index < NumProps ? index : 0].fit;
 }
 
 static int SDLCALL load_all(void *unused) {

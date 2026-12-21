@@ -496,7 +496,9 @@ static int morton(int x, int y) {
     return (x & 1) | (y & 1) << 1 | (x & 2) << 1 | (y & 2) << 2 | (x & 4) << 2 | (y & 4) << 3;
 }
 
-static void bc1_block(const uint8_t *s, uint32_t px[16]) {
+/* A block of 4 by 4 texels' colours. BC1's own (punch) has a see-through texel where its first colour isn't the greater; BC3's
+   colours are always four */
+static void bc1_block(const uint8_t *s, uint32_t px[16], int punch) {
     uint32_t c0 = s[0] | s[1] << 8, c1 = s[2] | s[3] << 8, bits = rd32(s + 4), pal[4][3];
     int i, k;
 
@@ -508,7 +510,7 @@ static void bc1_block(const uint8_t *s, uint32_t px[16]) {
         pal[i][2] = (c & 31) * 255 / 31;
     }
     for (k = 0; k < 3; k++) {
-        if (c0 > c1) {
+        if (c0 > c1 || !punch) {
             pal[2][k] = (2 * pal[0][k] + pal[1][k]) / 3;
             pal[3][k] = (pal[0][k] + 2 * pal[1][k]) / 3;
         } else {
@@ -519,7 +521,7 @@ static void bc1_block(const uint8_t *s, uint32_t px[16]) {
     for (i = 0; i < 16; i++) {
         const uint32_t *c = pal[(bits >> (2 * i)) & 3];
 
-        px[i] = c[0] | c[1] << 8 | c[2] << 16 | 0xFF000000u;
+        px[i] = c[0] | c[1] << 8 | c[2] << 16 | (punch && c0 <= c1 && ((bits >> (2 * i)) & 3) == 3 ? 0 : 0xFF000000u);
     }
 }
 
@@ -554,7 +556,7 @@ static uint32_t *read_picture(const uint8_t *file, size_t size, int *w_out, int 
             uint32_t px[16];
             int i;
 
-            bc1_block(blk + bpb - 8, px);
+            bc1_block(blk + bpb - 8, px, bpb == 8);
             if (bpb == 16) {
                 uint32_t a[8];
                 uint64_t bits = 0;
@@ -581,6 +583,17 @@ static uint32_t *read_picture(const uint8_t *file, size_t size, int *w_out, int 
             }
         }
     }
+    /* a BC1 picture with only a few see-through texels has none: they're its black ones (a leaf's picture is see-through all round) */
+    if (rgba != NULL && bpb == 8) {
+        size_t n = (size_t)w * (size_t)h, clear = 0, i;
+
+        for (i = 0; i < n; i++) {
+            clear += (rgba[i] >> 24) == 0;
+        }
+        for (i = 0; clear * 50 < n && i < n; i++) {
+            rgba[i] |= 0xFF000000u;
+        }
+    }
     igz_free(&g);
     *w_out = w;
     *h_out = h;
@@ -589,18 +602,20 @@ static uint32_t *read_picture(const uint8_t *file, size_t size, int *w_out, int 
 
 /* --- materials --- */
 
-/* The colour map a material reaches, by its objects' pointers: the name of its picture's file, or NULL */
-static const char *colour_map(const Igz *g, uint32_t obj) {
-    uint32_t *stack = malloc(sizeof(uint32_t) * (g->nobjs + 1)), *seen = calloc(g->nobjs + 1, sizeof(uint32_t)), n = 0;
-    const char *found = NULL;
+/* The objects one reaches by its pointers, itself first: their places among the file's objects, count of them, to be freed */
+static uint32_t *reach(const Igz *g, uint32_t obj, uint32_t *count) {
+    uint32_t *stack = malloc(sizeof(uint32_t) * (g->nobjs + 1)), *out = malloc(sizeof(uint32_t) * (g->nobjs + 1)), n = 0;
+    uint8_t *seen = calloc(g->nobjs + 1, 1);
 
-    if (stack == NULL || seen == NULL) {
+    *count = 0;
+    if (stack == NULL || out == NULL || seen == NULL) {
         free(stack);
+        free(out);
         free(seen);
         return NULL;
     }
     stack[n++] = obj;
-    while (n > 0 && found == NULL) {
+    while (n > 0) {
         uint32_t x = stack[--n], lo = 0, hi = g->nobjs, end, f;
 
         while (lo < hi) { /* its place among the objects: the next one is where it ends */
@@ -616,7 +631,27 @@ static const char *colour_map(const Igz *g, uint32_t obj) {
             continue;
         }
         seen[lo - 1] = 1;
+        out[(*count)++] = lo - 1;
         end = lo < g->nobjs ? g->objs[lo] : g->sec_size[1];
+        for (f = x; f + 8 <= end; f += 8) {
+            if (in_sorted(g->rofs, g->nrofs, f) && n < g->nobjs) {
+                stack[n++] = (uint32_t)(s1_64(g, f) & 0x7FFFFFF);
+            }
+        }
+    }
+    free(stack);
+    free(seen);
+    return out;
+}
+
+/* The colour map a material reaches, by its objects' pointers: the name of its picture's file, or NULL */
+static const char *colour_map(const Igz *g, uint32_t obj) {
+    uint32_t count, *objs = reach(g, obj, &count), i, f;
+    const char *found = NULL;
+
+    for (i = 0; objs != NULL && i < count && found == NULL; i++) {
+        uint32_t x = g->objs[objs[i]], end = objs[i] + 1 < g->nobjs ? g->objs[objs[i] + 1] : g->sec_size[1];
+
         for (f = x; f + 8 <= end; f += 8) {
             if (in_sorted(g->rhnd, g->nrhnd, f)) {
                 const char *file = NULL;
@@ -629,32 +664,66 @@ static const char *colour_map(const Igz *g, uint32_t obj) {
                     break;
                 }
             }
-            if (in_sorted(g->rofs, g->nrofs, f) && n < g->nobjs) {
-                stack[n++] = (uint32_t)(s1_64(g, f) & 0x7FFFFFF);
-            }
         }
     }
-    free(stack);
-    free(seen);
+    free(objs);
     return found;
 }
 
-/* The material file's material called name: its colour map's file name, or NULL */
-static const char *material_picture(const Igz *g, const char *name) {
+/* Whether a material's points' colours aren't colours: a plant that sways has how far each point moves there (its shader's
+   vertexWibbleEnabled is on), and grass is of a shader that always does. A shader's setting is an igShaderConstantValue of some
+   kind, its name in the object it points to */
+static int sways(const Igz *g, uint32_t obj) {
+    uint32_t count, *objs = reach(g, obj, &count), i;
+    int found = 0;
+
+    for (i = 0; objs != NULL && i < count && !found; i++) {
+        uint32_t x = g->objs[objs[i]];
+        const char *type = igz_type(g, x);
+
+        if (SDL_strncmp(type, "igShaderConstantValue", 21) == 0 && in_sorted(g->rofs, g->nrofs, x + 16)) {
+            uint64_t name = s1_64(g, (s1_64(g, x + 16) & 0x7FFFFFF) + 16);
+            const char *setting = name < g->tstr_n ? g->strs[name] : "";
+
+            found = SDL_strncasecmp(setting, "grassoutdoor", 12) == 0 ||
+                    (SDL_strstr(setting, "vertexWibbleEnabled") != NULL && strcmp(type + 21, "Bool") == 0 && (s1_32(g, x + 24) & 0xFF) != 0);
+        }
+    }
+    free(objs);
+    return found;
+}
+
+/* The material file's material called name: 1 and its object, or 0 */
+static int material_object(const Igz *g, const char *name, uint32_t *obj) {
     uint32_t names, list, n, i;
 
     if (!igz_first(g, "igNameList", &names) || !igz_first(g, "igObjectList", &list)) {
-        return NULL;
+        return 0;
     }
     n = (uint32_t)(s1_64(g, names + 16) & 0xFFFFFFFF);
     for (i = 0; i < n && i < 4096; i++) {
         uint64_t s = s1_64(g, names + 40 + 16 * (uint64_t)i);
 
         if (s < g->tstr_n && strcmp(g->strs[s], name) == 0) {
-            return colour_map(g, (uint32_t)(s1_64(g, list + 40 + 8 * (uint64_t)i) & 0x7FFFFFF));
+            *obj = (uint32_t)(s1_64(g, list + 40 + 8 * (uint64_t)i) & 0x7FFFFFF);
+            return 1;
         }
     }
-    return NULL;
+    return 0;
+}
+
+/* That material's colour map's file name, or NULL */
+static const char *material_picture(const Igz *g, const char *name) {
+    uint32_t obj;
+
+    return material_object(g, name, &obj) ? colour_map(g, obj) : NULL;
+}
+
+/* And whether its points' colours are how it sways, not colours */
+static int material_sways(const Igz *g, const char *name) {
+    uint32_t obj;
+
+    return material_object(g, name, &obj) && sways(g, obj);
 }
 
 /* --- the model --- */
@@ -697,8 +766,9 @@ typedef struct {
 /* A prop's draw calls' vertex elements are logged, to see what a model has that isn't read yet (a level's models' colours) */
 static int Describe;
 
-/* One draw call into m: its points turned to glTF's axes, its triangles; 0 if it isn't as expected */
-static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image) {
+/* One draw call into m: its points turned to glTF's axes, its triangles; 0 if it isn't as expected. plain: its points' colours
+   aren't colours (material_sways), so they're left white */
+static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image, int plain) {
     uint64_t vb = s1_64(g, s1_64(g, call + 72) + 32), ib = s1_64(g, s1_64(g, call + 80) + 32), fmt, ep;
     uint32_t nv = (uint32_t)s1_64(g, vb + 96), stride, ni, isz, i, k;
     int pos_t = -1, pos_o = 0, nrm_t = -1, nrm_o = 0, uv_t = -1, uv_o = 0, col_t = -1, col_o = 0, base = m->nvert, first = m->ntri;
@@ -767,7 +837,7 @@ static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image) {
         m->uv[at * 2 + 1] = t[1];
         m->rgba[at] = 0xFFFFFFFFu;
         /* a colour of its own, as a level's models have: in floats (or halves) as read; else white */
-        if (col_t >= 0 && col_o + 8 <= (int)stride) {
+        if (col_t >= 0 && col_o + 8 <= (int)stride && !plain) {
             float c[4] = { 1, 1, 1, 1 };
 
             if (element(v + col_o, col_t, c) >= 3) {
@@ -1009,11 +1079,12 @@ static const PakFile *find_model(const Pak *k) {
 
 /* A picture of the materials' archive by its file's name, into m: its index, or -1 */
 /* A material file by its name without .igz: that file, or one of that name with more after a comma (a level's material files are
-   called for the model they're for, "C1_TNTCountdown_materials,TNTCrate,1.igz") */
-static const PakFile *find_material(const Pak *k, const char *stem) {
+   called for the model they're for, "C1_TNTCountdown_materials,TNTCrate,1.igz"). The one for this model (its file's name) before
+   any other's: each has only the materials its own model uses */
+static const PakFile *find_material(const Pak *k, const char *stem, const char *model) {
     char file[600];
-    size_t n = strlen(stem);
-    const PakFile *f;
+    size_t n = strlen(stem), mn = model != NULL ? strcspn(model, ".") : 0;
+    const PakFile *f, *any = NULL;
     int i;
 
     if (k == NULL) {
@@ -1025,10 +1096,14 @@ static const PakFile *find_material(const Pak *k, const char *stem) {
         const char *b = base_name(k->files[i].path);
 
         if (SDL_strncasecmp(b, stem, n) == 0 && b[n] == ',') {
-            f = &k->files[i];
+            if (mn > 0 && SDL_strncasecmp(b + n + 1, model, mn) == 0 && b[n + 1 + mn] == ',') {
+                f = &k->files[i];
+            } else if (any == NULL) {
+                any = &k->files[i];
+            }
         }
     }
-    return f;
+    return f != NULL ? f : any;
 }
 
 static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, char **seen_names, int *seen_index, int *nseen) {
@@ -1076,17 +1151,17 @@ static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *
         uint64_t call = s1_64(g, list_at + 8 * c) & 0x7FFFFFF;
         const char *space = NULL, *mat = handle_name(g, s1_32(g, call + 64), &space);
         const char *pic = NULL;
-        int image = -1;
+        int image = -1, plain = 0;
 
         if (mat != NULL && space != NULL && mats != NULL) {
             char file[512];
 
             SDL_snprintf(file, sizeof(file), "%.*s", (int)strcspn(space, ","), space);
             if (SDL_strcasecmp(file, open_name) != 0) {
-                const PakFile *f = find_material(mats, file);
+                const PakFile *f = find_material(mats, file, base_name(what));
                 Pak *in = mats;
 
-                if (f == NULL && (f = find_material(also, file)) != NULL) {
+                if (f == NULL && (f = find_material(also, file, base_name(what))) != NULL) {
                     in = also;
                 }
                 if (have_mg == 1) {
@@ -1104,11 +1179,12 @@ static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *
         }
         if (mat != NULL && have_mg == 1) {
             pic = material_picture(&mg, mat);
+            plain = material_sways(&mg, mat);
         }
         if (pic != NULL) {
             image = add_picture(m, mats, also, pic, seen_names, seen_index, &nseen);
         }
-        if (!read_call(g, call, m, image)) {
+        if (!read_call(g, call, m, image, plain)) {
             remaster_note("remaster: %s's draw call %d isn't as expected: left out", what, (int)c);
         }
     }
@@ -1277,7 +1353,7 @@ int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, con
     }
     m->max_side = 256;
     Describe = 1;
-    read_calls(&g, md, &k, have_shared ? &shared : NULL, m, file);
+    read_calls(&g, md, &k, have_shared ? &shared : NULL, m, f->path);
     Describe = 0;
     ok = remaster_mesh_finish(m);
 done:

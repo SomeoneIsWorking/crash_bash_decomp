@@ -49,11 +49,26 @@ void remaster_note(const char *format, ...) SDL_PRINTF_VARARG_FUNC(1);
 int remaster_models_ready(void);
 /* Where it came from, for the log: "file", "Nitro-Fueled", "stand-in" or "none" */
 const char *remaster_hero_source(int hero);
-/* A prop's new model (model.c, remaster/props.txt): for that model of the bank and entity, and its index; NULL for none, and until
-   all are read */
-const RemasterMesh *remaster_prop_mesh(int bank, int entity, int *index);
-/* And by its index */
+/* How a prop's new model is put in the game's model's place: the words after the file on its line of props.txt */
+typedef struct {
+    int whole;       /* "whole": its own shape kept, one size every way, the largest that fits the game's model's box (else it fills
+                        the box each way, as a crate does) */
+    int spin, first; /* "spin": the line's entities, spin of them from first, are a flat picture's frames of something turning once
+                        round: the model turns about its upright with them */
+    float size;      /* "size=N": times the size it's fitted to */
+    float shade;     /* "shade=N": times as bright (a plant of another game's brighter level, darkened to this one's) */
+    int with;        /* "with=BANK": only while a model of that bank is drawn too (an arena's: games share their objects), or -1 */
+} RemasterFit;
+
+/* A prop's new model (model.c, remaster/props.txt): for that model of the bank and entity, and its line's index; NULL for none, and
+   until all are read. drawn says which of the bank's models the game is drawing (a line's with=) */
+const RemasterMesh *remaster_prop_mesh(int bank, int entity, const uint8_t *drawn, int *index);
+/* And by that index */
 const RemasterMesh *remaster_prop_index(int index);
+/* The index its pictures are kept under: lines of the same file share them */
+int remaster_prop_pictures(int index);
+/* How it's put in place */
+const RemasterFit *remaster_prop_fit(int index);
 
 /* Making one (model.c, for nitro.c): room for nvert points and ntri triangles in all, 0 if there's no memory */
 int remaster_mesh_reserve(RemasterMesh *m, int nvert, int ntri);
