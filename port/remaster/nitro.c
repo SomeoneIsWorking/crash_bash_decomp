@@ -670,6 +670,13 @@ static float half(uint16_t h) {
 static int element(const uint8_t *p, int type, float out[4]) {
     int n = type == 1 ? 2 : type == 2 ? 3 : type == 3 ? 4 : type == 42 ? 2 : type == 43 ? 4 : 0, i;
 
+    if (type == 4) { /* four bytes, 0 to 255: a colour, red first */
+        for (i = 0; i < 4; i++) {
+            out[i] = (float)p[i] / 255.0f;
+        }
+        return 4;
+    }
+
     for (i = 0; i < n; i++) {
         if (type >= 42) {
             out[i] = half((uint16_t)(p[i * 2] | p[i * 2 + 1] << 8));
@@ -1001,7 +1008,30 @@ static const PakFile *find_model(const Pak *k) {
 }
 
 /* A picture of the materials' archive by its file's name, into m: its index, or -1 */
-static int add_picture(RemasterMesh *m, Pak *mats, const char *name, char **seen_names, int *seen_index, int *nseen) {
+/* A material file by its name without .igz: that file, or one of that name with more after a comma (a level's material files are
+   called for the model they're for, "C1_TNTCountdown_materials,TNTCrate,1.igz") */
+static const PakFile *find_material(const Pak *k, const char *stem) {
+    char file[600];
+    size_t n = strlen(stem);
+    const PakFile *f;
+    int i;
+
+    if (k == NULL) {
+        return NULL;
+    }
+    SDL_snprintf(file, sizeof(file), "%s.igz", stem);
+    f = pak_find(k, file);
+    for (i = 0; f == NULL && i < k->count; i++) {
+        const char *b = base_name(k->files[i].path);
+
+        if (SDL_strncasecmp(b, stem, n) == 0 && b[n] == ',') {
+            f = &k->files[i];
+        }
+    }
+    return f;
+}
+
+static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, char **seen_names, int *seen_index, int *nseen) {
     char file[1024];
     const PakFile *f;
     uint8_t *b;
@@ -1016,6 +1046,9 @@ static int add_picture(RemasterMesh *m, Pak *mats, const char *name, char **seen
     SDL_snprintf(file, sizeof(file), "%s.igz", name);
     f = pak_find(mats, file);
     b = f != NULL ? pak_read(mats, f) : NULL;
+    if (b == NULL && also != NULL && (f = pak_find(also, file)) != NULL) {
+        b = pak_read(also, f);
+    }
     rgba = b != NULL ? read_picture(b, f->size, &w, &h) : NULL;
     if (rgba != NULL) {
         index = remaster_mesh_add_image(m, rgba, w, h);
@@ -1032,7 +1065,7 @@ static int add_picture(RemasterMesh *m, Pak *mats, const char *name, char **seen
 
 /* A model's draw calls into m, each with its material's colour map from mats (NULL: none). A material's file is the handle's namespace up
    to its first comma (the rest says which model asked), read once while the calls go on asking for it */
-static void read_calls(Igz *g, uint32_t md, Pak *mats, RemasterMesh *m, const char *what) {
+static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *m, const char *what) {
     uint64_t n = s1_64(g, md + 112), list_at = s1_64(g, md + 128) & 0x7FFFFFF, c;
     char *seen_names[64], open_name[512] = "";
     int seen_index[64], nseen = 0, have_mg = 0, i;
@@ -1048,16 +1081,20 @@ static void read_calls(Igz *g, uint32_t md, Pak *mats, RemasterMesh *m, const ch
         if (mat != NULL && space != NULL && mats != NULL) {
             char file[512];
 
-            SDL_snprintf(file, sizeof(file), "%.*s.igz", (int)strcspn(space, ","), space);
+            SDL_snprintf(file, sizeof(file), "%.*s", (int)strcspn(space, ","), space);
             if (SDL_strcasecmp(file, open_name) != 0) {
-                const PakFile *f = pak_find(mats, file);
+                const PakFile *f = find_material(mats, file);
+                Pak *in = mats;
 
+                if (f == NULL && (f = find_material(also, file)) != NULL) {
+                    in = also;
+                }
                 if (have_mg == 1) {
                     igz_free(&mg);
                 }
                 free(matfile);
                 SDL_strlcpy(open_name, file, sizeof(open_name));
-                matfile = f != NULL ? pak_read(mats, f) : NULL;
+                matfile = f != NULL ? pak_read(in, f) : NULL;
                 have_mg = matfile != NULL && igz_open(&mg, matfile, f->size) ? 1 : -1;
             }
         }
@@ -1065,7 +1102,7 @@ static void read_calls(Igz *g, uint32_t md, Pak *mats, RemasterMesh *m, const ch
             pic = material_picture(&mg, mat);
         }
         if (pic != NULL) {
-            image = add_picture(m, mats, pic, seen_names, seen_index, &nseen);
+            image = add_picture(m, mats, also, pic, seen_names, seen_index, &nseen);
         }
         if (!read_call(g, call, m, image)) {
             remaster_note("remaster: %s's draw call %d isn't as expected: left out", what, (int)c);
@@ -1150,7 +1187,7 @@ int nitro_read_hero(RemasterMesh *m, int hero, const char *dir) {
         remaster_note("remaster: %s has no driver's model that can be read", skins_path);
         goto done;
     }
-    read_calls(&g, md, mats.io != NULL ? &mats : NULL, m, mf->path);
+    read_calls(&g, md, mats.io != NULL ? &mats : NULL, NULL, m, mf->path);
     ok = remaster_mesh_finish(m);
 done:
     igz_free(&g);
@@ -1201,10 +1238,12 @@ int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, con
     uint8_t *model = NULL;
     Igz g;
     uint32_t md;
-    int ok = 0, i, at = -1;
+    Pak shared;
+    int ok = 0, i, at = -1, have_shared = 0;
 
     memset(m, 0, sizeof(*m));
     memset(&k, 0, sizeof(k));
+    memset(&shared, 0, sizeof(shared));
     memset(&g, 0, sizeof(g));
     list = dir != NULL ? sources_in(dir) : NULL;
     if (list == NULL) {
@@ -1225,14 +1264,23 @@ int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, con
         remaster_note("remaster: %s has no model %s that can be read", archive, file);
         goto done;
     }
-    /* a level's model has its materials and pictures in its own archive */
+    /* a level's model has its materials and pictures in its own archive, or in the game's shared one */
+    for (i = 0; i < list->n && SDL_strcasecmp(archive, "permanent.pak") != 0; i++) {
+        if (SDL_strcasecmp(base_name(list->s[i].inner != NULL ? list->s[i].inner : list->s[i].path), "permanent.pak") == 0) {
+            have_shared = open_source(&shared, list, i);
+            break;
+        }
+    }
     Describe = 1;
-    read_calls(&g, md, &k, m, file);
+    read_calls(&g, md, &k, have_shared ? &shared : NULL, m, file);
     Describe = 0;
     ok = remaster_mesh_finish(m);
 done:
     igz_free(&g);
     free(model);
     pak_close(&k);
+    if (have_shared) {
+        pak_close(&shared);
+    }
     return ok;
 }

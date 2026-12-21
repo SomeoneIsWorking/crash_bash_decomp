@@ -60,6 +60,12 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   the game's is. To find what to swap, `CRASHBASH_REMASTER_SNOOP=1` logs each model the game draws, once an overlay, with its extent
   (and how each hero is sized).
 
+- **Crate Crush's crates** are built in (after the player's own `props.txt` lines, which come first): in the crate games' objects
+  (`DB_CrateObjects`, bank 24), entity 8193 is the Nitro crate, 8201 the TNT and 8210 a lit TNT, as Nitro-Fueled's from
+  `permanent.pak`. Their wood is a grey picture coloured by the points' own colours (four bytes, red first). 8211 is a plain crate in
+  the snow arena but a stone block in the jungle, so it stays the game's; 8209 is a lit TNT's flash, 8214 to 8229 a broken crate's
+  pieces and 8233 to 8237 particles. A level's model's materials can be in its own archive or in `permanent.pak`, and a level's
+  material file has the model's name after a comma (`C1_TNTCountdown_materials,TNTCrate,1.igz`).
 - **Looking into Nitro-Fueled's models**: `port/remaster/tools/nfmat.py ARCHIVE.pak MODELPATH [OTHER.pak...]` (Python, in
   `tools/dk`) prints which material file each of a model's draw calls names, whether it's in those archives, and each material's
   pictures and shader constants; `pak.py ARCHIVE OUTDIR` takes every file out of an archive (into `scratch/`: never committed). A

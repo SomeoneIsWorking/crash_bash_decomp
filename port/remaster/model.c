@@ -515,12 +515,14 @@ void remaster_note(const char *format, ...) {
 }
 
 /* The game's other models swapped too (the props: crates and the like): a model of the bank, one entity of it or all (-1), and the
-   Nitro-Fueled archive and file of the model drawn instead. Built in, and more from remaster/props.txt in the user's folder, a line
+   Nitro-Fueled archive and file of the model drawn instead. From remaster/props.txt in the user's folder, then built in, a line
    each: BANK ENTITY ARCHIVE FILE (ENTITY * for all of them), # for a note. The first that matches is drawn. */
 #define MAX_PROPS 64
+#define DB_CRATE_OBJECTS 24 /* DB_CrateObjects (game/include/bash/modelbank.h, which this part doesn't include) */
 typedef struct {
     int bank, entity;
     char archive[64], file[192];
+    int same;          /* the prop whose model it is: its own index, or an earlier one's of the same file */
     RemasterMesh mesh;
 } Prop;
 static Prop Props[MAX_PROPS];
@@ -528,6 +530,7 @@ static int NumProps;
 
 static void add_prop(int bank, int entity, const char *archive, const char *file) {
     Prop *p;
+    int i;
 
     if (NumProps >= MAX_PROPS) {
         return;
@@ -538,6 +541,14 @@ static void add_prop(int bank, int entity, const char *archive, const char *file
     SDL_strlcpy(p->archive, archive, sizeof(p->archive));
     SDL_strlcpy(p->file, file, sizeof(p->file));
     memset(&p->mesh, 0, sizeof(p->mesh));
+    p->same = NumProps;
+    for (i = 0; i < NumProps; i++) {
+        if (SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0) {
+            p->same = Props[i].same;
+            NumProps++;
+            return;
+        }
+    }
     if (nitro_read_model(&p->mesh, archive, file, nitro_folder())) {
         remaster_note("remaster: model %d entity %d as %s's %s (%d triangles, %d pictures)", bank, entity, archive, file, p->mesh.ntri,
                       p->mesh.nimages);
@@ -567,6 +578,11 @@ static void load_props(void) {
         }
     }
     SDL_free(text);
+    /* and the built-in ones after the player's, which come first: Crate Crush's crates (models\arena\crate_snow\objects.mdl, the
+       crate games' objects) as Nitro-Fueled's, from its shared archive. Its plain crate is a stone block in the jungle, so stays. */
+    add_prop(DB_CRATE_OBJECTS, 8193, "permanent.pak", "models/Levels/Crash1/crates/Crash_Crate_Nitro.igz");
+    add_prop(DB_CRATE_OBJECTS, 8201, "permanent.pak", "actors/Octane/Levels/Crates/TNTCrate.igz");
+    add_prop(DB_CRATE_OBJECTS, 8210, "permanent.pak", "actors/Octane/Levels/Crates/TNTCrate.igz"); /* lit, counting down */
 }
 
 const RemasterMesh *remaster_prop_mesh(int bank, int entity, int *index) {
@@ -577,8 +593,8 @@ const RemasterMesh *remaster_prop_mesh(int bank, int entity, int *index) {
     }
     for (i = 0; i < NumProps; i++) {
         if (Props[i].bank == bank && (Props[i].entity < 0 || Props[i].entity == entity)) {
-            *index = i;
-            return &Props[i].mesh;
+            *index = Props[i].same;
+            return &Props[Props[i].same].mesh;
         }
     }
     return NULL;
