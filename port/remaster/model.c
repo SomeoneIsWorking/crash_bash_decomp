@@ -485,14 +485,19 @@ const RemasterMesh *remaster_hero_mesh(int hero) {
             remaster_mesh_free(&Meshes[i]);
             if (nitro_read_hero(&Meshes[i], hero, nitro_folder())) {
                 Source[i] = "Nitro-Fueled";
-            } else {
+            } else if (getenv("CRASHBASH_REMASTER_STANDINS") != NULL) {
+                /* a stand-in only when asked for, to see the layer working without any art */
                 remaster_mesh_free(&Meshes[i]);
                 make_standin(&Meshes[i], i);
                 Source[i] = Meshes[i].ntri > 0 ? "stand-in" : "none";
+            } else {
+                /* none: the game's own model stays */
+                remaster_mesh_free(&Meshes[i]);
+                Source[i] = "none (the game's own)";
             }
         }
         SDL_free(glb);
-        SDL_Log("remaster: %s is a %s (%d triangles, %d pictures)", HeroFiles[i], Source[i], Meshes[i].ntri, Meshes[i].nimages);
+        SDL_Log("remaster: %s's model: %s (%d triangles, %d pictures)", HeroFiles[i], Source[i], Meshes[i].ntri, Meshes[i].nimages);
     }
     return Meshes[i].ntri > 0 ? &Meshes[i] : NULL;
 }

@@ -35,7 +35,8 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   2. That hero from the player's own Crash Team Racing Nitro-Fueled files in `remaster/nitro/` in the user's folder (made, with a
      note, as the game starts): `driverNAME_outfit_default_skins.pak` and `driverNAME_outfit_default_materials.pak` from its
      `archives` folder, or the whole folder. Nothing is written anywhere: they're read when the look first shows that hero.
-  3. A stand-in in the hero's colours: a body, a head and a dark nose on the side it faces.
+  3. Neither: the game's own model stays. A stand-in in the hero's colours (a body, a head and a dark nose on the side it faces) is
+     drawn instead only with `CRASHBASH_REMASTER_STANDINS` set, to see the layer work without any art.
 
   Pictures are made no bigger than 512 on a side (a box filter), and a model has up to 20,000 triangles. A picture repeated past
   its edge works triangle by triangle: each is moved back to its first copy, as the atlas doesn't repeat. The port ships no art.
@@ -62,7 +63,8 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
 - **No animation.** The model stands in its rest pose (Nitro-Fueled's are in a T) and turns and moves with the hero. Next: pose its
   skeleton from the game's moves, as hero packs do (`packfollow.c`); the drivers' skins have their weights.
 - Only heroes, only what `draw_verts` draws. Levels, effects and the lighting of the game's own art are later steps of the plan.
-- Only Crash's archives have been read so far; the other seven are found by name (`driver` with `coco`, `cortex`, `brio`, `tiny`,
-  `koala` or `kong`, `dingo`, `rilla` or `roo` in it, the shortest such name).
+- N. Brio, Koala Kong and Rilla Roo aren't drivers in Nitro-Fueled, so they keep the game's models. The others are found by name
+  (`driver` with `crash`, `coco`, `cortex`, `tiny`, `dingo` in it, the shortest such name: `drivertinytiger` for Tiny); not `roo`,
+  which would find Ripper Roo.
 - Online, the look is each machine's own: it only draws, so the game's fingerprint is the same either way, but that's still to be
   checked with `playtest.mjs identical`.

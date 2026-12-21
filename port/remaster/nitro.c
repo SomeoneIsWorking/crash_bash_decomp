@@ -744,10 +744,11 @@ static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image) {
 
 /* --- finding a hero's archives --- */
 
-/* What each hero is called in that game's archives' names (the game's hero_name order) */
+/* What each hero is called in that game's archives' names (the game's hero_name order): not "roo", which is Ripper Roo's too, nor
+   "kong". N. Brio, Koala Kong and Rilla Roo aren't drivers in Nitro-Fueled, so in practice they have none */
 static const char *const HeroKeys[8][2] = {
     { "crash", NULL }, { "coco", NULL }, { "cortex", NULL }, { "brio", NULL },
-    { "tiny", NULL },  { "koala", "kong" }, { "dingo", NULL }, { "rilla", "roo" },
+    { "tiny", NULL },  { "koala", NULL }, { "dingo", NULL }, { "rilla", NULL },
 };
 
 typedef struct {
