@@ -905,18 +905,43 @@ static int open_source(Pak *k, const Sources *l, int i) {
     return bytes != NULL && pak_open_bytes(k, bytes, size);
 }
 
-/* The model at the least detail above the most (LOD 1), or the most if that's all there is */
+/* A model file's level of detail, from its name's end: "lod", maybe "_", a digit, then "_stripped.igz" or ".igz", any letter case
+   (CrashDriver_LOD_1_stripped.igz, DriverCortex_Lod1_stripped.igz, DriverTinyTiger_lod1_stripped.igz). -1 for another file. */
+static int lod_of(const char *path) {
+    const char *b = base_name(path), *p;
+    size_t n = strlen(b);
+
+    if (n > 13 && SDL_strcasecmp(b + n - 13, "_stripped.igz") == 0) {
+        n -= 13;
+    } else if (n > 4 && SDL_strcasecmp(b + n - 4, ".igz") == 0) {
+        n -= 4;
+    } else {
+        return -1;
+    }
+    if (n < 4 || b[n - 1] < '0' || b[n - 1] > '9') {
+        return -1;
+    }
+    p = b + n - 1;
+    if (p - b >= 4 && p[-1] == '_') {
+        p--;
+    }
+    if (p - b < 3 || SDL_strncasecmp(p - 3, "lod", 3) != 0) {
+        return -1;
+    }
+    return b[n - 1] - '0';
+}
+
+/* The driver's model at the least detail above the most (LOD 1), or the nearest to it there is; not a cutscene's */
 static const PakFile *find_model(const Pak *k) {
-    static const char *const Lods[] = { "_LOD_1_stripped.igz", "_LOD_0_stripped.igz", "_LOD_2_stripped.igz", "_LOD_1.igz", "_LOD_0.igz" };
-    size_t l;
+    static const int Order[] = { 1, 0, 2, 3, 4, 5, 6, 7, 8, 9 };
+    size_t o;
     int i;
 
-    for (l = 0; l < sizeof(Lods) / sizeof(Lods[0]); l++) {
+    for (o = 0; o < sizeof(Order) / sizeof(Order[0]); o++) {
         for (i = 0; i < k->count; i++) {
             const char *p = k->files[i].path;
-            size_t n = strlen(p), e = strlen(Lods[l]);
 
-            if (n > e && SDL_strcasecmp(p + n - e, Lods[l]) == 0 && SDL_strcasestr(p, "driver") != NULL) {
+            if (lod_of(p) == Order[o] && SDL_strcasestr(p, "driver") != NULL && SDL_strcasestr(p, "cutscene") == NULL) {
                 return &k->files[i];
             }
         }
@@ -1005,6 +1030,17 @@ int nitro_read_hero(RemasterMesh *m, int hero, const char *dir) {
         mats_at = find_source(list, HeroKeys[hero - 1][k], "_outfit_default_materials.pak");
     }
     if (skins_at < 0) {
+        int any = -1;
+
+        for (k = 0; k < 4 && HeroKeys[hero - 1][k] != NULL && any < 0; k++) {
+            any = find_source(list, HeroKeys[hero - 1][k], "_outfit_default_skins.pak");
+        }
+        if (any < 0) {
+            SDL_Log("remaster: no Nitro-Fueled archive for hero %d (driver%s_outfit_default_skins.pak)", hero, HeroKeys[hero - 1][0]);
+        } else {
+            SDL_Log("remaster: %s has no driver's model that can be read",
+                    list->s[any].inner != NULL ? list->s[any].inner : list->s[any].path);
+        }
         goto done;
     }
     skins_path = list->s[skins_at].inner != NULL ? list->s[skins_at].inner : list->s[skins_at].path;
