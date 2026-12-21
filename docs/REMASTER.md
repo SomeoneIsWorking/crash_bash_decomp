@@ -45,6 +45,13 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   none is read as it's drawn; until then every hero is the game's own. Their pictures go into the renderer's atlas one a frame after.
   Pictures are made no bigger than 512 on a side (a box filter), and a model has up to 20,000 triangles. A picture repeated past
   its edge works triangle by triangle: each is moved back to its first copy, as the atlas doesn't repeat. The port ships no art.
+- **The game's own art, lit again** (the plan's phase 2, relit classic). With the look on, the game's solid faces in the world get
+  a light in the fragment shader (`gfx.frag`, and `FS_SRC` in `gfx.c` for Direct3D): each face's slope from its place in the view,
+  which is its place in clip space taken back through the game's projection (`gfx_relight`, from the projection the game's last
+  model was drawn with), a sun from above (`0.72` to `1.22` wrapped round, warm towards it, cool away) and colours a little richer
+  over the game's own. A triangle says whether it takes the light in its vertex colour's alpha, which the game's colours don't use:
+  not the HUD (drawn flat, `w` of 1), not what's blended, not the remaster's own heroes, which are lit already (`gfx_own_light`),
+  and not the launcher's examples. Faces are lit flat, a slope a face: no normals of the game's are smoothed yet.
 
 ## Nitro-Fueled's files
 
@@ -68,7 +75,10 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
 
 - **No animation.** The model stands in its rest pose (Nitro-Fueled's are in a T) and turns and moves with the hero. Next: pose its
   skeleton from the game's moves, as hero packs do (`packfollow.c`); the drivers' skins have their weights.
-- Only heroes, only what `draw_verts` draws. Levels, effects and the lighting of the game's own art are later steps of the plan.
+- The new models are only heroes, only what `draw_verts` draws. New levels need art Nitro-Fueled hasn't (its tracks aren't Bash's
+  arenas); effects are a later step of the plan. No shadow map yet: the relit faces have the sun's slope but nothing casts.
+- Nitro-Fueled's skeleton is Havok's, in each driver's `behaviors/.../CharacterAssets/Driver<Name>.hkx` (Havok 2014 packfile:
+  `hkaSkeleton`, bones `Bone_Root`, `Bone_Pelvis`, `Bone_L_Thigh`...), and its moves in `anims/Drivers/Driver<Name>.hka`.
 - Only Crash's archives have been read in the cloud. A hero's archives are found by the driver's name, exactly
   (`driver<name>_outfit_default_skins.pak`): `crash`, `coco`, `cortex`, `tinytiger`, `dingodile`, and the Grand Prix drivers' codes in
   `update2.pak`: N. Brio's model is `nbo` and his materials `nbrio`, Koala Kong is `kkg`, Rilla Roo `rra` or `rrr` (the one whose
