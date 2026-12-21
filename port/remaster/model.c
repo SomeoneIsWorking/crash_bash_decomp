@@ -548,7 +548,9 @@ int remaster_models_ready(void) {
         NotesLogged = 1;
         while ((end = strchr(line, '\n')) != NULL) {
             *end = 0;
-            SDL_Log("%s", line);
+            /* on stdout, as the game's own test lines are: a line on stderr can land in the middle of one of them */
+            printf("%s\n", line);
+            fflush(stdout);
             line = end + 1;
         }
     }

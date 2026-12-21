@@ -51,7 +51,8 @@ static void save_state_key(int key) {
         /* the remaster layer's look, swapped at once wherever the game is, its menus too: it only draws, so the game's the same either
            way (remaster/remaster.c) */
         settings()->remaster = !settings()->remaster;
-        SDL_Log("remaster: %s", settings()->remaster ? "on" : "off");
+        printf("remaster: %s\n", settings()->remaster ? "on" : "off"); /* stdout, as the test lines are (remaster/model.c) */
+        fflush(stdout);
     }
 #endif
 }

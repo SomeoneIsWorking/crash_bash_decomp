@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 #include "common.h"
 #include "bash/main.h"
 #include "bash/engine.h"
@@ -23,8 +24,18 @@
 static RemasterObject Objects[MAX_OBJECTS];
 static int Count;
 static RemasterObject *Taking; /* the hero being drawn now, or NULL */
-static float Tallest[9];       /* each hero's model at its tallest so far, so a crouch doesn't shrink the new one */
-static int TallestIn = -2;     /* the overlay those are for: a menu's models are another size than a game's */
+#define HEIGHTS 64
+static float Heights[9][HEIGHTS]; /* each hero's model's height in its last frames: the middle one sizes the new model, so neither a */
+static int NumHeights[9];         /* crouch nor arms up in a jump changes its size */
+static int TallestIn = -2;        /* the overlay those are for: a menu's models are another size than a game's */
+/* CRASHBASH_REMASTER_SNOOP: each model the game draws, once an overlay, logged with its extent, to find what to swap */
+#define SNOOP_MAX 512
+static struct {
+    const void *dbase;
+    int entity, verts;
+    int16_t min[3], max[3];
+} Snooped[SNOOP_MAX];
+static int NumSnooped, Snooping = -1, SnoopAt = -1, SnoopIn = -2;
 static float Projection[3];    /* the game's projection as it drew its last model this frame, for the light on its own faces */
 static int Projected;
 
@@ -252,7 +263,7 @@ void remaster_frame_end(void) {
         warm_pictures();
     }
     if (overlay_loaded() != TallestIn) {
-        memset(Tallest, 0, sizeof(Tallest));
+        memset(NumHeights, 0, sizeof(NumHeights));
         TallestIn = overlay_loaded();
     }
 }
@@ -301,6 +312,21 @@ int remaster_take_verts(const SVECTOR *v, const uint8_t *runs) {
 
     view_get_projection(&Projection[0], &Projection[1], &Projection[2]);
     Projected = 1;
+    if (SnoopAt >= 0) {
+        for (r = runs; r[1] != 0xFF; r += 2) {
+            n += r[1] + 2;
+        }
+        Snooped[SnoopAt].verts += n;
+        for (i = 0; i < n; i++) {
+            const s16 *p = &v[i].vx;
+
+            for (k = 0; k < 3; k++) {
+                Snooped[SnoopAt].min[k] = p[k] < Snooped[SnoopAt].min[k] ? p[k] : Snooped[SnoopAt].min[k];
+                Snooped[SnoopAt].max[k] = p[k] > Snooped[SnoopAt].max[k] ? p[k] : Snooped[SnoopAt].max[k];
+            }
+        }
+        n = 0;
+    }
     if (o == NULL) {
         return 0;
     }
@@ -343,6 +369,24 @@ static u32 lit(u32 rgba, float shade, int textured) {
     return out;
 }
 
+static int by_size(const void *a, const void *b) {
+    float x = *(const float *)a, y = *(const float *)b;
+
+    return x < y ? -1 : x > y;
+}
+
+/* The hero's height as it usually is, by the middle of its last frames' */
+static float usual_height(int hero, float now) {
+    float sorted[HEIGHTS];
+    int n = NumHeights[hero] < HEIGHTS ? NumHeights[hero] : HEIGHTS;
+
+    Heights[hero][NumHeights[hero]++ % HEIGHTS] = now;
+    n = n < HEIGHTS ? n + 1 : HEIGHTS;
+    memcpy(sorted, Heights[hero], sizeof(float) * (size_t)n);
+    qsort(sorted, (size_t)n, sizeof(float), by_size);
+    return sorted[n / 2];
+}
+
 /* The new model, fitted to what the game drew and projected through the game's own matrix */
 static void draw_new(const RemasterObject *o) {
     static ViewPoint *proj;
@@ -374,10 +418,11 @@ static void draw_new(const RemasterObject *o) {
         room = m->nvert;
     }
     height = (float)(o->max[1] - o->min[1]);
-    if (height > Tallest[o->hero]) {
-        Tallest[o->hero] = height;
+    height = usual_height(o->hero, height);
+    if (Snooping > 0 && NumHeights[o->hero] == HEIGHTS) {
+        fprintf(stderr, "remaster snoop: hero %d sized by the game's height %.0f (now %d), its new model's %.3f\n", o->hero, height,
+                o->max[1] - o->min[1], m->max[1] - m->min[1]);
     }
-    height = Tallest[o->hero];
     k = height / (m->max[1] - m->min[1]);
     cx = (float)(o->min[0] + o->max[0]) / 2;
     cz = (float)(o->min[2] + o->max[2]) / 2;
@@ -468,9 +513,59 @@ static void draw_new(const RemasterObject *o) {
     view_set_translation(&before);
 }
 
+static void snoop_done(void) {
+    int i = SnoopAt;
+
+    SnoopAt = -1;
+    if (i < 0 || Snooped[i].verts == 0) {
+        return;
+    }
+    if (Snooped[i].dbase >= (const void *)&HeroModelBank[0] && Snooped[i].dbase < (const void *)&HeroModelBank[DB_COUNT]) {
+        fprintf(stderr, "remaster snoop: overlay %d, bank model %d entity %d: %d points, x %d..%d y %d..%d z %d..%d\n", overlay_loaded(),
+                (int)((const struct obj_dbase *)Snooped[i].dbase - HeroModelBank), Snooped[i].entity, Snooped[i].verts, Snooped[i].min[0],
+                Snooped[i].max[0], Snooped[i].min[1], Snooped[i].max[1], Snooped[i].min[2], Snooped[i].max[2]);
+    } else {
+        fprintf(stderr, "remaster snoop: overlay %d, model %p entity %d: %d points, x %d..%d y %d..%d z %d..%d\n", overlay_loaded(), Snooped[i].dbase,
+                Snooped[i].entity, Snooped[i].verts, Snooped[i].min[0], Snooped[i].max[0], Snooped[i].min[1], Snooped[i].max[1],
+                Snooped[i].min[2], Snooped[i].max[2]);
+    }
+}
+
+/* Each model the game draws, the first time in an overlay */
+static void snoop(const struct subengine *sub) {
+    int i;
+
+    snoop_done();
+    if (Snooping < 0) {
+        Snooping = getenv("CRASHBASH_REMASTER_SNOOP") != NULL;
+    }
+    if (!Snooping || sub == NULL) {
+        return;
+    }
+    if (overlay_loaded() != SnoopIn) {
+        SnoopIn = overlay_loaded();
+        NumSnooped = 0;
+    }
+    for (i = 0; i < NumSnooped; i++) {
+        if (Snooped[i].dbase == sub->u6C.dbase && Snooped[i].entity == sub->entity) {
+            return;
+        }
+    }
+    if (NumSnooped < SNOOP_MAX) {
+        i = NumSnooped++;
+        Snooped[i].dbase = sub->u6C.dbase;
+        Snooped[i].entity = sub->entity;
+        Snooped[i].verts = 0;
+        Snooped[i].min[0] = Snooped[i].min[1] = Snooped[i].min[2] = 0x7FFF;
+        Snooped[i].max[0] = Snooped[i].max[1] = Snooped[i].max[2] = -0x8000;
+        SnoopAt = i;
+    }
+}
+
 void remaster_owner(const struct subengine *sub) {
     int player = 0, hero;
 
+    snoop(sub);
     if (Taking != NULL) {
         RemasterObject *o = Taking;
 

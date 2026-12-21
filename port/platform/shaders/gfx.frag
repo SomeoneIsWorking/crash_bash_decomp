@@ -17,14 +17,14 @@ layout(location = 0) out vec4 o;
 vec3 relit(vec3 c, vec3 n) {
     const vec3 sun = vec3(-0.36, -0.78, -0.51);
     float wrap = clamp(dot(n, sun) * 0.5 + 0.5, 0.0, 1.0);
-    return c * mix(0.72, 1.22, wrap) * mix(vec3(0.86, 0.92, 1.08), vec3(1.07, 1.01, 0.92), wrap);
+    return c * mix(0.8, 1.15, wrap) * mix(vec3(0.9, 0.95, 1.06), vec3(1.05, 1.01, 0.94), wrap);
 }
 
-// And over that, and over the remaster's own models, lit already: colours a little richer
-vec3 graded(vec3 c) {
+// And over that, colours a little richer: k of 1 as they are. The remaster's own models, lit already, a little brighter and richer
+// still, as Nitro-Fueled's pictures are made for more light than the game's
+vec3 graded(vec3 c, float k) {
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = clamp(mix(vec3(l), c, 1.12), 0.0, 1.0);
-    return mix(c, c * c * (3.0 - 2.0 * c), 0.25);
+    return clamp(mix(vec3(l), c, k), 0.0, 1.0);
 }
 
 void main() {
@@ -50,11 +50,12 @@ void main() {
         c = clamp(c * t.rgb * 2.0, 0.0, 1.0);
     }
     if (mode.z > 0.5 && v_col.a > 0.25) {
-        if (v_col.a > 0.75 && dot(n, n) > 0.0) {
+        if (v_col.a < 0.75) {
+            c = graded(c * 1.15, 1.3);
+        } else if (dot(n, n) > 0.0) {
             n = normalize(n);
-            c = relit(c, dot(n, p) > 0.0 ? -n : n);
+            c = graded(relit(c, dot(n, p) > 0.0 ? -n : n), 1.1);
         }
-        c = graded(c);
     }
     o = vec4(c, mode.x);
 }
