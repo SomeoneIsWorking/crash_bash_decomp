@@ -1,5 +1,6 @@
-/* The remaster layer's models (remastermodel.h; docs/REMASTER.md). A hero's is remaster/NAME.glb if the player has one there, as
- * the port ships no art: a model taken from the player's own copy of another game, or made by them. Only its rest pose is read, as
+/* The remaster layer's models (model.h; docs/REMASTER.md). A hero's is remaster/NAME.glb if the player has one there, or else read
+ * from their own copy of Crash Team Racing Nitro-Fueled (nitro.c), as the port ships no art: a model from another game they own, or
+ * made by them. Only its rest pose is read, as
  * this is a proof of concept: no skin is played, so it stands as it was exported. With none, a stand-in is made here: a body, a
  * head and a nose to show which way it faces, in the hero's own colours. */
 #include <math.h>
@@ -10,8 +11,9 @@
 #include <SDL3/SDL.h>
 
 #include "cgltf.h"
-#include "folders.h"
-#include "remastermodel.h"
+#include "../platform/folders.h"
+#include "model.h"
+#include "nitro.h"
 
 #define MAX_HEROES 8
 #define MAX_IMAGE_SIDE 512
@@ -33,7 +35,7 @@ static uint32_t rgba_of(uint32_t rrggbb) {
 
 /* --- growing the arrays --- */
 
-static int reserve(RemasterMesh *m, int nvert, int ntri) {
+int remaster_mesh_reserve(RemasterMesh *m, int nvert, int ntri) {
     float *pos = realloc(m->pos, sizeof(float) * 3 * (size_t)nvert);
     float *normal = pos != NULL ? realloc(m->normal, sizeof(float) * 3 * (size_t)nvert) : NULL;
     float *uv = normal != NULL ? realloc(m->uv, sizeof(float) * 2 * (size_t)nvert) : NULL;
@@ -58,7 +60,7 @@ static int reserve(RemasterMesh *m, int nvert, int ntri) {
     return tri != NULL;
 }
 
-static int add_part(RemasterMesh *m, int first, int count, int image) {
+int remaster_mesh_add_part(RemasterMesh *m, int first, int count, int image) {
     RemasterPart *p = realloc(m->parts, sizeof(*p) * (size_t)(m->nparts + 1));
 
     if (p == NULL) {
@@ -90,7 +92,7 @@ static void bounds(RemasterMesh *m) {
 }
 
 /* Normals from the faces, for a file that has none */
-static void face_normals(RemasterMesh *m, int from_vert) {
+void remaster_mesh_face_normals(RemasterMesh *m, int from_vert) {
     int t, v, k;
 
     for (v = from_vert; v < m->nvert; v++) {
@@ -138,7 +140,7 @@ static void face_normals(RemasterMesh *m, int from_vert) {
 static void lathe(RemasterMesh *m, const float (*rings)[2], int nrings, int sides, float cz, uint32_t colour) {
     int base = m->nvert, r, s;
 
-    if (!reserve(m, m->nvert + nrings * sides, m->ntri + (nrings - 1) * sides * 2)) {
+    if (!remaster_mesh_reserve(m, m->nvert + nrings * sides, m->ntri + (nrings - 1) * sides * 2)) {
         return;
     }
     for (r = 0; r < nrings; r++) {
@@ -192,10 +194,82 @@ static void make_standin(RemasterMesh *m, int hero) {
     lathe(m, (const float(*)[2])rings, n, 16, 0, HeroColours[hero][1]);
     n = sphere_rings(rings, 8, 0.78f, 0.06f, 1.0f);
     lathe(m, (const float(*)[2])rings, n, 10, 0.21f, 0x202020);
-    face_normals(m, 0);
-    add_part(m, first, m->ntri, -1);
+    remaster_mesh_face_normals(m, 0);
+    remaster_mesh_add_part(m, first, m->ntri, -1);
     bounds(m);
     m->standin = 1;
+}
+
+/* --- pictures --- */
+
+/* A picture halved until it's small enough to share the atlas with the game's own textures, each texel the mean of those it covers */
+static RemasterImage shrink(const uint32_t *px, int w, int h, int pitch) {
+    RemasterImage out;
+    int step = 1, x, y, i, j, k;
+
+    while (w / step > MAX_IMAGE_SIDE || h / step > MAX_IMAGE_SIDE) {
+        step *= 2;
+    }
+    out.w = w / step > 0 ? w / step : 1;
+    out.h = h / step > 0 ? h / step : 1;
+    out.rgba = malloc(sizeof(uint32_t) * (size_t)out.w * (size_t)out.h);
+    for (y = 0; out.rgba != NULL && y < out.h; y++) {
+        for (x = 0; x < out.w; x++) {
+            uint32_t sum[4] = { 0, 0, 0, 0 }, n = 0, c = 0;
+
+            for (j = 0; j < step && y * step + j < h; j++) {
+                for (i = 0; i < step && x * step + i < w; i++) {
+                    uint32_t p = px[(size_t)(y * step + j) * (size_t)pitch + (size_t)(x * step + i)];
+
+                    for (k = 0; k < 4; k++) {
+                        sum[k] += (p >> (k * 8)) & 0xFF;
+                    }
+                    n++;
+                }
+            }
+            for (k = 0; k < 4 && n > 0; k++) {
+                c |= (sum[k] / n) << (k * 8);
+            }
+            out.rgba[(size_t)y * out.w + x] = c;
+        }
+    }
+    return out;
+}
+
+int remaster_mesh_add_image(RemasterMesh *m, const uint32_t *rgba, int w, int h) {
+    RemasterImage *grown;
+
+    if (rgba == NULL || w <= 0 || h <= 0) {
+        return -1;
+    }
+    grown = realloc(m->images, sizeof(*grown) * (size_t)(m->nimages + 1));
+    if (grown == NULL) {
+        return -1;
+    }
+    m->images = grown;
+    m->images[m->nimages] = shrink(rgba, w, h, w);
+    return m->images[m->nimages].rgba != NULL ? m->nimages++ : -1;
+}
+
+int remaster_mesh_finish(RemasterMesh *m) {
+    bounds(m);
+    return m->ntri > 0 && m->max[1] > m->min[1];
+}
+
+void remaster_mesh_free(RemasterMesh *m) {
+    int i;
+
+    for (i = 0; i < m->nimages; i++) {
+        free(m->images[i].rgba);
+    }
+    free(m->images);
+    free(m->pos);
+    free(m->normal);
+    free(m->uv);
+    free(m->rgba);
+    free(m->tri);
+    free(m->parts);
+    memset(m, 0, sizeof(*m));
 }
 
 /* --- a glTF --- */
@@ -204,7 +278,6 @@ static int read_image(const cgltf_image *img, RemasterImage *out) {
     const cgltf_buffer_view *bv = img->buffer_view;
     SDL_Surface *loaded, *rgba;
     SDL_IOStream *io;
-    int step = 1, x, y;
 
     memset(out, 0, sizeof(*out));
     if (bv == NULL || bv->buffer == NULL || bv->buffer->data == NULL) {
@@ -220,21 +293,10 @@ static int read_image(const cgltf_image *img, RemasterImage *out) {
     if (rgba == NULL) {
         return 0;
     }
-    /* made smaller to share the atlas with the game's own textures */
-    while (rgba->w / step > MAX_IMAGE_SIDE || rgba->h / step > MAX_IMAGE_SIDE) {
-        step *= 2;
-    }
-    out->w = rgba->w / step;
-    out->h = rgba->h / step;
-    out->rgba = malloc(sizeof(uint32_t) * (size_t)out->w * (size_t)out->h);
-    if (out->rgba != NULL) {
-        for (y = 0; y < out->h; y++) {
-            const uint32_t *row = (const uint32_t *)((const uint8_t *)rgba->pixels + (size_t)(y * step) * (size_t)rgba->pitch);
+    {
+        RemasterImage made = shrink((const uint32_t *)rgba->pixels, rgba->w, rgba->h, rgba->pitch / 4);
 
-            for (x = 0; x < out->w; x++) {
-                out->rgba[(size_t)y * out->w + x] = row[x * step];
-            }
-        }
+        *out = made;
     }
     SDL_DestroySurface(rgba);
     return out->rgba != NULL;
@@ -286,7 +348,7 @@ static void add_primitive(RemasterMesh *m, const cgltf_data *d, const cgltf_node
     }
     n = (int)pos->count;
     nidx = prim->indices != NULL ? (int)prim->indices->count : n;
-    if (m->ntri + nidx / 3 > REMASTER_MAX_TRIS || !reserve(m, m->nvert + n, m->ntri + nidx / 3)) {
+    if (m->ntri + nidx / 3 > REMASTER_MAX_TRIS || !remaster_mesh_reserve(m, m->nvert + n, m->ntri + nidx / 3)) {
         return;
     }
     if (prim->material != NULL) {
@@ -352,9 +414,9 @@ static void add_primitive(RemasterMesh *m, const cgltf_data *d, const cgltf_node
         m->ntri++;
     }
     if (nrm == NULL) {
-        face_normals(m, base);
+        remaster_mesh_face_normals(m, base);
     }
-    add_part(m, first, m->ntri - first, image);
+    remaster_mesh_add_part(m, first, m->ntri - first, image);
 }
 
 static int read_glb(RemasterMesh *m, const void *glb, size_t size) {
@@ -386,8 +448,7 @@ static int read_glb(RemasterMesh *m, const void *glb, size_t size) {
     }
     free(seen);
     cgltf_free(d);
-    bounds(m);
-    return m->ntri > 0 && m->max[1] > m->min[1];
+    return remaster_mesh_finish(m);
 }
 
 static void *load_from(const char *dir, const char *name, size_t *size) {
@@ -419,10 +480,16 @@ const RemasterMesh *remaster_hero_mesh(int hero) {
             Source[i] = "file";
         } else {
             if (glb != NULL) {
-                SDL_Log("remaster: remaster/%s.glb isn't a glTF with triangles: a stand-in instead", HeroFiles[i]);
+                SDL_Log("remaster: remaster/%s.glb isn't a glTF with triangles", HeroFiles[i]);
             }
-            make_standin(&Meshes[i], i);
-            Source[i] = Meshes[i].ntri > 0 ? "stand-in" : "none";
+            remaster_mesh_free(&Meshes[i]);
+            if (nitro_read_hero(&Meshes[i], hero, nitro_folder())) {
+                Source[i] = "Nitro-Fueled";
+            } else {
+                remaster_mesh_free(&Meshes[i]);
+                make_standin(&Meshes[i], i);
+                Source[i] = Meshes[i].ntri > 0 ? "stand-in" : "none";
+            }
         }
         SDL_free(glb);
         SDL_Log("remaster: %s is a %s (%d triangles, %d pictures)", HeroFiles[i], Source[i], Meshes[i].ntri, Meshes[i].nimages);

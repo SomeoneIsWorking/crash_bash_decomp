@@ -684,6 +684,10 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-21: The remaster layer on its own (`port/remaster/`, CMake's `BASH_REMASTER`): its heroes read straight from the player's
+  Nitro-Fueled archives in `remaster/nitro/` (`nitro.c`: Alchemy .pak, LZMA, .igz models, materials and BC pictures), lit as the
+  game's heroes are (the matrix's scale had made them dark), pictures that repeat, and the menus' heroes (character select, hub).
+  Only Crash's archives read here (no game data in the cloud); not yet played with the change.
 - 2026-12-20: The remaster layer's proof of concept (docs/REMASTER.md), on its own branch: a snapshot of each hero as drawn, F3 to
   swap the look, and a glTF (or a stand-in) drawn in the hero's place, fitted and lit. Built in the cloud with no warnings; not played
   yet, as the cloud has no game data. The art is to come from the user's own Nitro-Fueled dump (on a drive that was unplugged).

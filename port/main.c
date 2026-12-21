@@ -31,6 +31,9 @@
 #include "platform/crashlog.h"
 #include "platform/achievements.h"
 #include "platform/paldata.h"
+#ifdef BASH_REMASTER
+#include "remaster/nitro.h"
+#endif
 
 int extra_hero_named(const char *id); /* game/main/extraheroes.c: --extra-hero's names */
 void bonus_heroes_dump_to(const char *folder); /* game/main/bonusheroes.c: --dump-hero */
@@ -1162,6 +1165,9 @@ int main(int argc, char **argv) {
     if (remaster) {
         settings()->remaster = 1;
     }
+#ifdef BASH_REMASTER
+    nitro_folder(); /* there for the player to put their Nitro-Fueled files in, with a note saying so */
+#endif
     if (widescreen) {
         settings()->widescreen = 1;
     }

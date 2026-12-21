@@ -1,18 +1,21 @@
-/* The remaster layer (main/remaster.c; docs/REMASTER.md), a proof of concept of what Diablo II: Resurrected does: the game runs as it
+/* The remaster layer (remaster.c; docs/REMASTER.md), a proof of concept of what Diablo II: Resurrected does: the game runs as it
  * always does and a second look is drawn from what it shows, swapped with F3 at any moment. Only drawing: nothing here is read by
- * the game, so it plays the same either way. */
+ * the game, so it plays the same either way.
+ *
+ * It's all in port/remaster/, and built only with BASH_REMASTER on (CMake's option of that name): without it these hooks are empty, the
+ * game's drawing is as it was, and nothing of it is in the program. */
 #ifndef BASH_REMASTER_H
 #define BASH_REMASTER_H
 
 #include <stdint.h>
-#include "../../../platform/maths.h"
+#include "../platform/maths.h"
 
 struct subengine;
 
 /* A hero as the game drew it this frame: the scene snapshot a remaster renderer works from */
 typedef struct RemasterObject {
     const struct subengine *sub; /* the game's object, only to tell one from another */
-    int32_t player;              /* 0 to 3 */
+    int32_t player;              /* 0 to 3, or -1 for a hero that's no player's (the adventure hub's) */
     int32_t hero;                /* the game's hero_name, 1 to 8 */
     MATRIX view;                 /* its model's points into the view, as the game projects them */
     int16_t min[3], max[3];      /* its model's extent this frame, in its own axes (y down) */
@@ -20,6 +23,7 @@ typedef struct RemasterObject {
     int32_t verts;               /* the game's points drawn: 0 for one that drew none */
 } RemasterObject;
 
+#ifdef BASH_REMASTER
 /* draw.c's draw_owner: what's drawn next is this object's (NULL: nothing's). It finishes the last one, drawing it anew if it's
    taken over. */
 void remaster_owner(const struct subengine *sub);
@@ -30,6 +34,18 @@ int remaster_take_verts(const SVECTOR *v, const uint8_t *runs);
 void remaster_frame_end(void);
 /* This frame's snapshot so far */
 const RemasterObject *remaster_objects(int *count);
+#else
+static inline void remaster_owner(const struct subengine *sub) {
+    (void)sub;
+}
+static inline int remaster_take_verts(const SVECTOR *v, const uint8_t *runs) {
+    (void)v;
+    (void)runs;
+    return 0;
+}
+static inline void remaster_frame_end(void) {
+}
+#endif
 
 /* draw.c: one of the remaster's triangles, named object and face for the steps between frames, with real depth among the others */
 void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const void *tex, const float uv[6], uint64_t object,

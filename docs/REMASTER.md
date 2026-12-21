@@ -4,30 +4,65 @@ What Diablo II: Resurrected does, tried on the PC port: the game runs as it alwa
 shows, swapped with one key. The plan, with what D2R's developers said about theirs, is in the project's plan document
 ("Crash Bash remaster layer plan"); this is its first step, on a branch of its own.
 
+## Apart from the rest
+
+All of it is in `port/remaster/`, and it's built only with CMake's `BASH_REMASTER` option (on by default on this branch;
+`-DBASH_REMASTER=OFF` leaves it out). Off, `remaster.h`'s hooks are empty inline functions, F3 does nothing and none of its code is in
+the program. The game's own C has three hooks for it: `draw_owner` and `draw_end_frame` (`game/main/draw.c`) and `draw_verts`
+(`game/main/prims.c`), plus `draw_remaster_tri` in draw.c, which draws a triangle with the renderer's own key and depth.
+
+| File | What it is |
+| --- | --- |
+| `remaster.c`, `remaster.h` | The snapshot of each hero and the drawing of its new model in its place |
+| `model.c`, `model.h` | A hero's new model: a glTF, Nitro-Fueled's, or a stand-in |
+| `nitro.c`, `nitro.h` | Nitro-Fueled's archives, models and pictures read |
+| `lzma.c`, `lzma.h` | The LZMA decoder those archives need |
+
 ## What it does
 
-- **The snapshot.** Each frame, every player's hero as the game drew it: which hero, the matrix that puts its model in the view,
-  its model's extent and its place in the frame's order (`game/main/remaster.c`, `RemasterObject`, `remaster_objects`). It's filled
+- **The snapshot.** Each frame, every hero as the game drew it: which hero, the matrix that puts its model in the view, its model's
+  extent and its place in the frame's order (`RemasterObject`, `remaster_objects`). A hero is a player's (`Heroes[]`), any of the
+  model bank's hero models wherever it's drawn (the adventure hub's), or a picked hero on the character select's stands. It's filled
   on the way through `draw_verts` and `draw_owner`, and nothing the game reads is touched.
-- **The swap.** F3 in a game, `remaster=1` in `settings.ini` or `--remaster`. With it on, a hero's own triangles are left out and
-  its new model is drawn in their place: as tall as the game's at its tallest, its feet where the game's are, turned as it's turned,
-  lit by a light of its own (from above and in front, with a rim), with real depth among its own triangles. What it rides or holds,
-  its shadow and everything else are the game's own.
-- **The models.** `remaster/NAME.glb` beside the program or in the user's folder (`crash`, `coco`, `cortex`, `brio`, `tiny`,
-  `kong`, `dingodile`, `kanga`), read once (`platform/remastermodel.c`): its triangles, normals, vertex colours, base colour and
-  base colour PNG, made no bigger than 512 on a side; up to 20,000 triangles. The port ships none. With none there, a stand-in
-  in the hero's colours: a body, a head and a dark nose on the side it faces.
+- **The swap.** F3 anywhere but the launcher, `remaster=1` in `settings.ini` or `--remaster`. With it on, a hero's own triangles
+  are left out and its new model is drawn in their place: as tall as the game's at its tallest (in this overlay: a menu's models
+  are another size than a game's), its feet where the game's are, turned as it's turned, with real depth among its own triangles.
+  It's lit as the game's heroes and hero packs are, wrapped (`0.85 + 0.5 N.L`, and a rim), with its normals made units again, as
+  the game's matrix has the model's scale in it. What it rides or holds, its shadow and everything else are the game's own.
+- **The models**, read once each, the first of:
+  1. `remaster/NAME.glb` beside the program or in the user's folder (`crash`, `coco`, `cortex`, `brio`, `tiny`, `kong`,
+     `dingodile`, `kanga`): its triangles, normals, vertex colours, base colour and base colour PNG.
+  2. That hero from the player's own Crash Team Racing Nitro-Fueled files in `remaster/nitro/` in the user's folder (made, with a
+     note, as the game starts): `driverNAME_outfit_default_skins.pak` and `driverNAME_outfit_default_materials.pak` from its
+     `archives` folder, or the whole folder. Nothing is written anywhere: they're read when the look first shows that hero.
+  3. A stand-in in the hero's colours: a body, a head and a dark nose on the side it faces.
+
+  Pictures are made no bigger than 512 on a side (a box filter), and a model has up to 20,000 triangles. A picture repeated past
+  its edge works triangle by triangle: each is moved back to its first copy, as the atlas doesn't repeat. The port ships no art.
+
+## Nitro-Fueled's files
+
+Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by reading the files):
+
+- An archive (`.pak`, magic `IGA\x1A`, version 13): a file table (offset, size and packing), a name table, and block tables. A
+  file is in 32 KB blocks, each stored or LZMA (5 bytes of properties, then the stream; zlib too in some archives, not the drivers').
+- An object file (`.igz`, version 10): sections, the first of fixup tables (`TMET` the types, `TSTR` strings, `EXNM` handles' names
+  as an object and the file it's in, and packed offsets: `RVTB` the objects, `ROFS` pointers, `RHND` handles). A pointer's top bits
+  are its section, less one.
+- A driver's model is `actors_stripped/Drivers/NAMEDriver_LOD_1_stripped.igz` (the least detail above the most: 13,608 triangles for
+  Crash): an `igModelData` whose draw calls each have a vertex buffer (its format's elements: position, normal, half-float UVs) and an
+  index buffer, and a handle to its material. It's z up and facing +x, in centimetres, in a T.
+- The material's file is the handle's namespace up to its first comma (`CrashDriver_materials.igz`); its `igNameList` and
+  `igObjectList` name the materials, and following one's pointers reaches its pictures' handles. The full-size colour map
+  (`ColorMap,...`, not the fur's fibre map) is the part's picture, the file of that name under `textures/`: an `igImage2`, BC1 or
+  BC3, its blocks in 8 by 8 tiles in Morton order, as the PS4 has them.
 
 ## Not yet
 
-- **No animation.** The model stands in its rest pose and turns and moves with the hero. Next: pose its skeleton from the game's
-  moves, as hero packs do (`packfollow.c`).
+- **No animation.** The model stands in its rest pose (Nitro-Fueled's are in a T) and turns and moves with the hero. Next: pose its
+  skeleton from the game's moves, as hero packs do (`packfollow.c`); the drivers' skins have their weights.
 - Only heroes, only what `draw_verts` draws. Levels, effects and the lighting of the game's own art are later steps of the plan.
-- Textures are clamped, not repeated, as the atlas has no wrap.
+- Only Crash's archives have been read so far; the other seven are found by name (`driver` with `coco`, `cortex`, `brio`, `tiny`,
+  `koala` or `kong`, `dingo`, `rilla` or `roo` in it, the shortest such name).
 - Online, the look is each machine's own: it only draws, so the game's fingerprint is the same either way, but that's still to be
   checked with `playtest.mjs identical`.
-
-## Where the art comes from
-
-From the player's own copy of another game, never shipped: Crash Team Racing Nitro-Fueled has all eight heroes, in Vicarious
-Visions' Alchemy `.igz` format, as the N. Sane Trilogy has. Export a hero to glTF (y up, facing +z) and put it in `remaster/`.

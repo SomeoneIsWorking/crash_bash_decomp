@@ -5,7 +5,7 @@
 #include "bash/engine.h"
 #include "bash/extraheroes.h"
 #include "bash/menumouse.h"
-#include "bash/remaster.h"
+#include "../../remaster/remaster.h"
 
 /* PC: a main menu picture's USA number as the data has it (platform/paldata.c) */
 int pal_mainmenu_picture(int usa);

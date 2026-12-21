@@ -21,6 +21,12 @@ else()
   add_link_options(-g)
 endif()
 option(BASH_FETCH_SDL3 "Download and build SDL3 if it isn't installed" OFF)
+# The remaster layer, a proof of concept (port/remaster/, docs/REMASTER.md): F3 draws new models in the heroes' place, from the player's
+# own Nitro-Fueled files or glTFs. Off, nothing of it is built: the game's drawing has no hooks for it.
+option(BASH_REMASTER "The remaster layer (port/remaster/)" ON)
+if(BASH_REMASTER)
+  add_compile_definitions(BASH_REMASTER)
+endif()
 
 find_package(SDL3 QUIET CONFIG)
 if(NOT SDL3_FOUND)
@@ -153,7 +159,7 @@ set_property(SOURCE ${core_sources} APPEND PROPERTY COMPILE_OPTIONS "-include;${
 set_property(SOURCE ${core_sources} APPEND PROPERTY COMPILE_DEFINITIONS "OVL_NAME=game")
 
 set(PORT_SOURCES main.c platform/overlays.c platform/maths.c platform/archive.c platform/discimage.c platform/clock.c platform/pad.c platform/saves.c platform/cardimport.c platform/folders.c platform/herocache.c
-  platform/audio.c platform/sdl.c platform/gfx.c platform/upscale.c platform/texpack.c platform/mods.c platform/heropack.c platform/heroadjust.c platform/remastermodel.c platform/zipread.c platform/bps.c platform/settings.c
+  platform/audio.c platform/sdl.c platform/gfx.c platform/upscale.c platform/texpack.c platform/mods.c platform/heropack.c platform/heroadjust.c platform/zipread.c platform/bps.c platform/settings.c
   platform/touch.c platform/controls.c platform/prompts.c platform/paldata.c platform/paltable.c platform/net.c platform/portmap.c platform/crashlog.c platform/achievements.c platform/savestate.c ${CMAKE_CURRENT_BINARY_DIR}/prompt_pngs.c)
 # The button prompts' pictures, Kenney's Input Prompts (CC0, assets/prompts/License.txt), built in as data (platform/prompts.c)
 file(GLOB PROMPT_PNGS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/prompts/*.png)
@@ -215,6 +221,18 @@ endif()
 find_package(ZLIB REQUIRED)
 target_link_libraries(crashbash PRIVATE ZLIB::ZLIB)
 target_include_directories(crashbash PRIVATE ${cgltf_SOURCE_DIR})
+# The remaster layer, its own part, only with BASH_REMASTER (above): built as the game's C is, as it reads the game's own
+if(BASH_REMASTER)
+  add_library(remaster OBJECT remaster/remaster.c remaster/model.c remaster/nitro.c remaster/lzma.c)
+  target_include_directories(remaster PRIVATE game/include ${cgltf_SOURCE_DIR})
+  target_compile_options(remaster PRIVATE $<TARGET_PROPERTY:game,COMPILE_OPTIONS>)
+  if(TARGET SDL3::SDL3-static)
+    target_link_libraries(remaster PRIVATE SDL3::SDL3-static)
+  else()
+    target_link_libraries(remaster PRIVATE SDL3::SDL3)
+  endif()
+  target_sources(crashbash PRIVATE $<TARGET_OBJECTS:remaster>)
+endif()
 # Online play is plain sockets (platform/net.c), which Windows keeps in a library of their own, and the two libraries above
 if(WIN32)
   target_link_libraries(crashbash PRIVATE ws2_32)

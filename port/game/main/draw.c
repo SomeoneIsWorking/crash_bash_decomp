@@ -6,7 +6,7 @@
 #include "../../platform/controls.h"
 #include "../../platform/prompts.h"
 #include "bash/extraheroes.h"
-#include "bash/remaster.h"
+#include "../../remaster/remaster.h"
 
 /* PC: a main menu picture's USA number, from the data's (platform/paldata.c) */
 int pal_mainmenu_usa(int picture);
@@ -857,6 +857,7 @@ void draw_mesh_tri(s32 layer, const DrawFace *f, const ViewPoint q[3], s32 face,
     gfx_face_tri(key, v, t, blend_of(f), wind, hidden);
 }
 
+#ifdef BASH_REMASTER
 void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const void *tex, const float uv[6], uint64_t object,
                        int32_t face) {
     s32 key = key_of(layer);
@@ -877,6 +878,7 @@ void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[
     gfx_mark(object, face);
     gfx_face_tri(key, v, tex, GFX_OPAQUE, 0, 0);
 }
+#endif
 
 void draw_mesh_tri_plain(s32 layer, const DrawFace *f, const ViewPoint q[3], s32 face, s32 wind, s32 hidden) {
     s32 key = key_of(layer);

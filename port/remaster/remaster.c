@@ -1,17 +1,21 @@
-/* The remaster layer, a proof of concept (bash/remaster.h; docs/REMASTER.md). The game draws each hero as it always has, and on the
+/* The remaster layer, a proof of concept (remaster.h; docs/REMASTER.md). The game draws each hero as it always has, and on the
  * way the points of its model go through here: their extent and the matrix that puts them in the view make the frame's snapshot.
  * With the remaster's look on (F3, settings.remaster), the hero's own triangles are left out and its new model is drawn in its place:
  * the same size, standing where its feet are, turned as it's turned, lit by a light of its own. What it hasn't a new model for is the
  * game's own, unchanged. Nothing the game reads is touched, so its fingerprint is the same with the look on or off. */
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 #include "common.h"
 #include "bash/main.h"
 #include "bash/engine.h"
-#include "bash/remaster.h"
-#include "../../platform/gfx.h"
-#include "../../platform/remastermodel.h"
-#include "../../platform/settings.h"
+#include "bash/modelbank.h"
+#include "bash/titles_ovl.h"
+#include "../platform/gfx.h"
+#include "../platform/platform.h"
+#include "../platform/settings.h"
+#include "model.h"
+#include "remaster.h"
 
 #define MAX_OBJECTS 32
 
@@ -19,6 +23,117 @@ static RemasterObject Objects[MAX_OBJECTS];
 static int Count;
 static RemasterObject *Taking; /* the hero being drawn now, or NULL */
 static float Tallest[9];       /* each hero's model at its tallest so far, so a crouch doesn't shrink the new one */
+static int TallestIn = -2;     /* the overlay those are for: a menu's models are another size than a game's */
+
+#define TITLES_ENTRY 722 /* the menus' overlay (platform/overlay_list.h) */
+
+/* The model bank's hero models, each its hero_name: the games' and the adventure hub's */
+static const uint8_t HeroOfModel[DB_COUNT] = {
+    [DB_CharsCrateCrash] = 1,
+    [DB_CharsCrateCoco] = 2,
+    [DB_CharsCrateCortex] = 3,
+    [DB_CharsCrateBrio] = 4,
+    [DB_CharsCrateTiny] = 5,
+    [DB_CharsCrateKong] = 6,
+    [DB_CharsCrateDingo] = 7,
+    [DB_CharsCrateRilla] = 8,
+    [DB_CharsPogoCrash] = 1,
+    [DB_CharsPogoCoco] = 2,
+    [DB_CharsPogoCortex] = 3,
+    [DB_CharsPogoBrio] = 4,
+    [DB_CharsPogoTiny] = 5,
+    [DB_CharsPogoDingo] = 7,
+    [DB_CharsPogoKong] = 6,
+    [DB_CharsPogoRilla] = 8,
+    [DB_CharsPolar2Crash] = 1,
+    [DB_CharsPolar2Coco] = 2,
+    [DB_CharsPolar2Cortex] = 3,
+    [DB_CharsPolar2Tiny] = 5,
+    [DB_CharsPolar2Dingo] = 7,
+    [DB_CharsPolar2Brio] = 4,
+    [DB_CharsTankCrash] = 1,
+    [DB_CharsTankCoco] = 2,
+    [DB_CharsTankCortex] = 3,
+    [DB_CharsTankTiny] = 5,
+    [DB_CharsTankBrio] = 4,
+    [DB_CharsTankDingo] = 7,
+    [DB_CharsTankKong] = 6,
+    [DB_CharsTankRilla] = 8,
+    [DB_CharsMalletCrash] = 1,
+    [DB_CharsMalletCoco] = 2,
+    [DB_CharsMalletCortex] = 3,
+    [DB_CharsMalletBrio] = 4,
+    [DB_CharsMalletDingo] = 7,
+    [DB_CharsMalletRilla] = 8,
+    [DB_CharsMalletTiny] = 5,
+    [DB_CharsMalletKong] = 6,
+    [DB_CharsKegsCrash] = 1,
+    [DB_CharsKegsCoco] = 2,
+    [DB_CharsKegsCortex] = 3,
+    [DB_CharsKegsTiny] = 5,
+    [DB_CharsKegsBrio] = 4,
+    [DB_CharsKegsDingo] = 7,
+    [DB_CharsKegsKong] = 6,
+    [DB_CharsKegsRilla] = 8,
+    [DB_CharsBallCrash] = 1,
+    [DB_CharsBallCoco] = 2,
+    [DB_CharsBallCortex] = 3,
+    [DB_CharsBallBrio] = 4,
+    [DB_CharsBallDingo] = 7,
+    [DB_CharsBallRilla] = 8,
+    [DB_CharsBallTiny] = 5,
+    [DB_CharsBallKong] = 6,
+    [DB_CharsCrate2Crash] = 1,
+    [DB_CharsCrate2Coco] = 2,
+    [DB_CharsCrate2Cortex] = 3,
+    [DB_CharsCrate2Tiny] = 5,
+    [DB_CharsCrate2Dingo] = 7,
+    [DB_CharsCrate2Brio] = 4,
+    [DB_CharsPolar2Kong] = 6,
+    [DB_CharsPolar2Rilla] = 8,
+    [DB_CharsCrate2Rilla] = 8,
+    [DB_CharsCrate2Kong] = 6,
+    [DB_CharsPolarCrash] = 1,
+    [DB_CharsPolarCoco] = 2,
+    [DB_CharsPolarCortex] = 3,
+    [DB_CharsPolarTiny] = 5,
+    [DB_CharsPolarDingo] = 7,
+    [DB_CharsPolarBrio] = 4,
+    [DB_CharsPolarRilla] = 8,
+    [DB_CharsPolarKong] = 6,
+    [DB_CharsRaceCrash] = 1,
+    [DB_CharsRaceCortex] = 3,
+    [DB_CharsRaceTiny] = 5,
+    [DB_CharsRaceDingo] = 7,
+    [DB_CharsRaceBrio] = 4,
+    [DB_CharsRaceCoco] = 2,
+    [DB_CharsRaceRilla] = 8,
+    [DB_CharsRaceKong] = 6,
+    [DB_CharsSplashCrash] = 1,
+    [DB_CharsSplashCortex] = 3,
+    [DB_CharsSplashTiny] = 5,
+    [DB_CharsSplashDingo] = 7,
+    [DB_CharsSplashKong] = 6,
+    [DB_CharsSplashBrio] = 4,
+    [DB_CharsSplashCoco] = 2,
+    [DB_CharsSplashRilla] = 8,
+    [DB_CharsDinoCrash] = 1,
+    [DB_CharsDinoCortex] = 3,
+    [DB_CharsDinoTiny] = 5,
+    [DB_CharsDinoDingo] = 7,
+    [DB_CharsDinoCoco] = 2,
+    [DB_CharsDinoRilla] = 8,
+    [DB_CharsDinoBrio] = 4,
+    [DB_CharsDinoKong] = 6,
+    [DB_CharsWarpCrash] = 1,
+    [DB_CharsWarpCoco] = 2,
+    [DB_CharsWarpCortex] = 3,
+    [DB_CharsWarpBrio] = 4,
+    [DB_CharsWarpTiny] = 5,
+    [DB_CharsWarpKong] = 6,
+    [DB_CharsWarpDingo] = 7,
+    [DB_CharsWarpRilla] = 8,
+};
 
 const RemasterObject *remaster_objects(int *count) {
     *count = Count;
@@ -28,16 +143,39 @@ const RemasterObject *remaster_objects(int *count) {
 void remaster_frame_end(void) {
     Count = 0;
     Taking = NULL;
+    if (overlay_loaded() != TallestIn) {
+        memset(Tallest, 0, sizeof(Tallest));
+        TallestIn = overlay_loaded();
+    }
 }
 
-/* The hero the game's object is: only its own model, not what it rides or holds, which the game still draws */
+/* The hero the game's object is: only its own model, not what it rides or holds, which the game still draws. A player's in a game, a
+   hero model of the bank wherever it's drawn (the adventure hub's), and a picked hero on the character select's stands */
 static int hero_of(const struct subengine *sub, int *player) {
     int i;
 
-    for (i = 0; sub != NULL && i < 4; i++) {
+    if (sub == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
         if (Heroes[i].hero_sub == sub && (u32)(Heroes[i].hero_name - 1) < 8) {
             *player = i;
             return Heroes[i].hero_name;
+        }
+    }
+    *player = -1;
+    if (sub->u6C.dbase >= &HeroModelBank[0] && sub->u6C.dbase < &HeroModelBank[DB_COUNT] && HeroOfModel[sub->u6C.dbase - HeroModelBank] != 0) {
+        return HeroOfModel[sub->u6C.dbase - HeroModelBank];
+    }
+    if (overlay_loaded() == TITLES_ENTRY) {
+        for (i = 0; i < 4; i++) {
+            const TitlesObj *o = (const TitlesObj *)&CharSelectors[i];
+
+            /* its model is the menu's, one for each hero; a hero of a pack (an extra card) is left as it is */
+            if (o->sub == sub && (o->flags & 1) && (u32)o->card < 8 && (u32)(CharCards[o->card].hero - 1) < 8) {
+                *player = i;
+                return CharCards[o->card].hero;
+            }
         }
     }
     return 0;
@@ -138,7 +276,7 @@ static void draw_new(const RemasterObject *o) {
     for (v = 0; v < m->nvert; v++) {
         const float *q = &m->pos[v * 3], *n = &m->normal[v * 3];
         /* glTF's axes to the game's: y down, and turned about x so it faces -z as the game's models do */
-        float g[3] = { n[0], -n[1], -n[2] }, view[3], d = 0, rim, s;
+        float g[3] = { n[0], -n[1], -n[2] }, view[3], d = 0, rim, s, l;
         SVECTOR at;
         int i;
 
@@ -151,9 +289,19 @@ static void draw_new(const RemasterObject *o) {
             view[i] = ((float)o->view.m[i][0] * g[0] + (float)o->view.m[i][1] * g[1] + (float)o->view.m[i][2] * g[2]) / 4096.0f;
             d += view[i] * Light[i];
         }
-        rim = 1 - fabsf(view[2]);
-        s = 0.45f + 0.75f * (d > 0 ? d : 0) + 0.3f * rim * rim * rim;
-        shade[v] = s;
+        /* the game's matrix has the model's scale in it: the normal is made a unit again */
+        l = sqrtf(view[0] * view[0] + view[1] * view[1] + view[2] * view[2]);
+        if (l > 0) {
+            d /= l;
+            rim = 1 - fabsf(view[2] / l);
+        } else {
+            d = 0;
+            rim = 0;
+        }
+        /* wrapped, as the game's own heroes are lit (and hero packs, main/packheroes.c): bright and soft, the side away from the light
+           still shaded, and a rim where it turns away from the eye */
+        s = 0.85f + 0.5f * d + 0.2f * rim * rim * rim;
+        shade[v] = s < 0.35f ? 0.35f : s > 1.6f ? 1.6f : s;
     }
     /* its place in the frame's order, as one of the game's models has it, by its middle */
     centre.vx = (s16)lrintf(cx);
@@ -180,11 +328,14 @@ static void draw_new(const RemasterObject *o) {
             const uint32_t *i = &m->tri[t * 3];
             ViewPoint q[3];
             u32 rgba[3];
-            float uv[6];
+            float uv[6], du, dw;
             int j;
 
+            /* a picture repeated past its edge: the triangle moved back to the first copy (it's in the atlas, which doesn't repeat) */
+            du = floorf(fminf(m->uv[i[0] * 2], fminf(m->uv[i[1] * 2], m->uv[i[2] * 2])));
+            dw = floorf(fminf(m->uv[i[0] * 2 + 1], fminf(m->uv[i[1] * 2 + 1], m->uv[i[2] * 2 + 1])));
             for (j = 0; j < 3; j++) {
-                float u = m->uv[i[j] * 2], w = m->uv[i[j] * 2 + 1];
+                float u = m->uv[i[j] * 2] - du, w = m->uv[i[j] * 2 + 1] - dw;
 
                 q[j] = proj[i[j]];
                 rgba[j] = lit(m->rgba[i[j]], shade[i[j]], tex != NULL);
