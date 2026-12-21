@@ -34,6 +34,8 @@ typedef struct {
     int nimages;
     float min[3], max[3];
     int standin;    /* made here, not read from a file */
+    int max_side;   /* its pictures made no bigger than this on a side (0: 512): a prop's small on screen, and the atlas has no
+                       smaller copies, so a big picture there sparkles into a smear */
 } RemasterMesh;
 
 /* Hero n's model (1 to 8, the game's hero_name: crash, coco, cortex, brio, tiny, kong, dingodile, kanga), read once: remaster/NAME.glb

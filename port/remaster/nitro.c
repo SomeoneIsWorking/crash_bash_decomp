@@ -1275,6 +1275,7 @@ int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, con
             break;
         }
     }
+    m->max_side = 256;
     Describe = 1;
     read_calls(&g, md, &k, have_shared ? &shared : NULL, m, file);
     Describe = 0;
