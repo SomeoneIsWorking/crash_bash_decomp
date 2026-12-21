@@ -69,20 +69,37 @@ typedef struct {
     uint8_t clear[3];                     /* what the picture starts as where no piece is */
     float figure[3];                      /* a hero's, a crate's and a fruit's light times this: they keep their colours at night */
 } Look;
+/* (The sky's and the ground's light is the same in all four: each arena's pieces were chosen and tinted by eye under it, and
+   an arena's own mood is its sun, its haze, its lamps and the tints on its lines. A night sky here would want them all
+   looked at again.) */
 static const Look Looks[] = {
     { 36, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
       60, 45, { 1.5f, 1.15f, 0.65f }, 7000, 11500, 0.5f, { 0.62f, 0.78f, 0.80f }, { 11, 20, 13 }, { 1, 1, 1 } },
     /* Snow Bash (DB_ArenaCrateSnowArena): night, a moon on the snow, and the snow's own light on what stands in it */
-    { 38, { 0.26f, 0.40f, 0.76f }, { 0.20f, 0.30f, 0.56f }, { 0.4f, 0.6f, 1.2f }, { 0.25f, 0.38f, 0.75f }, { 0.4f, 0.5f, 0.8f },
-      48, -50, { 0.40f, 0.62f, 1.05f }, 7000, 12500, 0.6f, { 0.05f, 0.10f, 0.30f }, { 4, 8, 26 }, { 2.5f, 1.9f, 1.3f } },
+    { 38, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
+      48, -50, { 0.40f, 0.62f, 1.05f }, 7000, 12500, 0.6f, { 0.05f, 0.10f, 0.30f }, { 4, 8, 26 }, { 0.88f, 0.95f, 1.10f } },
     /* Space Bash (DB_ArenaCrateSpaceArena): a city's roof at dusk */
-    { 34, { 0.62f, 0.60f, 0.80f }, { 0.40f, 0.36f, 0.50f }, { 1.1f, 0.9f, 1.4f }, { 0.8f, 0.5f, 0.9f }, { 0.25f, 0.2f, 0.35f },
-      64, 35, { 0.95f, 0.72f, 0.80f }, 7000, 13000, 0.5f, { 0.50f, 0.28f, 0.62f }, { 52, 26, 84 }, { 1.15f, 1.2f, 1.05f } },
+    { 34, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
+      64, 35, { 0.95f, 0.72f, 0.80f }, 7000, 13000, 0.5f, { 0.50f, 0.28f, 0.62f }, { 52, 26, 84 }, { 0.96f, 0.90f, 0.95f } },
     /* Drain Bash (DB_ArenaCrateDrainArena): a drain's room, lit from above */
-    { 40, { 0.45f, 0.56f, 0.76f }, { 0.28f, 0.36f, 0.44f }, { 0.7f, 0.9f, 1.2f }, { 0.3f, 0.5f, 0.6f }, { 0.15f, 0.2f, 0.25f },
-      72, 20, { 0.55f, 0.75f, 0.95f }, 6500, 12000, 0.55f, { 0.04f, 0.10f, 0.18f }, { 3, 7, 14 }, { 1.4f, 1.2f, 1.0f } },
+    { 40, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
+      72, 20, { 0.55f, 0.75f, 0.95f }, 6500, 12000, 0.55f, { 0.04f, 0.10f, 0.18f }, { 3, 7, 14 }, { 0.85f, 0.84f, 0.84f } },
 };
 static const Look *Lit = &Looks[0];
+
+/* Whether an arena's placed pieces can be drawn: once the light is that arena's (it's chosen at a frame's end, from what the
+   frame drew). A piece's light is worked out once and kept (baked_piece), and one lit under another arena's sun, in the frame
+   its pieces were first read, stayed dark on the faces that sun didn't reach (seen in Snow Bash, read behind the game) */
+static int look_ready(int bank) {
+    int i;
+
+    for (i = 0; i < (int)SDL_arraysize(Looks); i++) {
+        if (Looks[i].bank == bank) {
+            return Lit == &Looks[i];
+        }
+    }
+    return 1;
+}
 
 #define TITLES_ENTRY 722 /* the menus' overlay (platform/overlay_list.h) */
 
@@ -847,6 +864,7 @@ typedef struct {
     uint8_t *sunward;    /* a triangle: 1 if it faces the sun, 2 if not, 0 not worked out yet */
     int ntri;
     SVECTOR box[8];      /* the corners of the box its points are in: all of them off one edge of the picture, so is the piece */
+    const void *look;    /* the light it was worked out under (Lit) */
 } Baked;
 
 static Baked BakedPieces[REMASTER_MAX_PROPS];
@@ -910,7 +928,7 @@ static Baked *baked_piece(int slot, const RemasterObject *o, const RemasterMesh 
     Baked *b = &BakedPieces[slot];
     int v, i, j, turned = 0;
 
-    if (b->m != m || b->pos != m->pos || b->nvert != m->nvert || memcmp(&b->f, f, sizeof(*f)) != 0) {
+    if (b->m != m || b->pos != m->pos || b->nvert != m->nvert || b->look != Lit || memcmp(&b->f, f, sizeof(*f)) != 0) {
         SVECTOR *at = realloc(b->at, sizeof(*at) * (size_t)m->nvert);
         u32 *colour = at != NULL ? realloc(b->colour, sizeof(*colour) * (size_t)m->nvert) : NULL;
         uint8_t *yet = colour != NULL ? realloc(b->lit_yet, (size_t)m->nvert) : NULL;
@@ -949,6 +967,7 @@ static Baked *baked_piece(int slot, const RemasterObject *o, const RemasterMesh 
             }
         }
         b->m = m;
+        b->look = Lit;
         b->pos = m->pos;
         b->nvert = m->nvert;
         b->f = *f;
@@ -1889,7 +1908,7 @@ static int blob_left_out(const struct subengine *sub) {
         return 0;
     }
     for (i = 0; i < (int)SDL_arraysize(Arenas); i++) {
-        if (Drawn[Arenas[i]] && remaster_arena(Arenas[i])) {
+        if (Drawn[Arenas[i]] && remaster_arena(Arenas[i]) && look_ready(Arenas[i])) {
             return 1;
         }
     }
@@ -1904,7 +1923,8 @@ static int left_out(const struct subengine *sub) {
         sub->u6C.dbase >= &HeroModelBank[DB_COUNT]) {
         return 0;
     }
-    return remaster_prop_mesh((int)(sub->u6C.dbase - HeroModelBank), sub->entity, Drawn, &prop) != NULL && remaster_prop_fit(prop)->hides;
+    return remaster_prop_mesh((int)(sub->u6C.dbase - HeroModelBank), sub->entity, Drawn, &prop) != NULL && remaster_prop_fit(prop)->hides &&
+           look_ready((int)(sub->u6C.dbase - HeroModelBank));
 }
 
 /* Whether the remaster's look is on in the game being drawn */
@@ -2050,7 +2070,8 @@ void remaster_owner(const struct subengine *sub) {
         int prop;
 
         if (remaster_prop_mesh((int)(sub->u6C.dbase - HeroModelBank), sub->entity, Drawn, &prop) != NULL &&
-            !remaster_prop_fit(prop)->hides) {
+            !remaster_prop_fit(prop)->hides &&
+            (!remaster_prop_fit(prop)->placed || look_ready((int)(sub->u6C.dbase - HeroModelBank)))) {
             RemasterObject *o = &Objects[Count++];
 
             o->sub = sub;

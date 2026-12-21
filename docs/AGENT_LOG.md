@@ -718,7 +718,9 @@ Newest first, a few lines each. Details are in the commits.
   in the archives at a time, the game's one-quad models given to the remaster (`draw_model_quad`: Space Bash's standing
   tiles), 512 objects a frame. Gotchas met: a frame's objects ran out at 128 with the tiles in (the arena's pieces vanished);
   a hero's icon read by the game's thread while the reader was in an archive came back empty (the lock); the snoop's
-  "N points" is a frame's total for a model, so one tile shown isn't the floor. Timed at the user's settings, the busiest 900
+  "N points" is a frame's total for a model, so one tile shown isn't the floor; a placed piece's light is baked once, so
+  pieces first drawn before the look changed kept the last arena's light (`look_ready`), and every shot under
+  `CRASHBASH_REMASTER_WAIT` had hidden it, so run a level without it too. Timed at the user's settings, the busiest 900
   frames: Snow 14.7 s, Space 15.0 s, Drain 14.7 s (15.0 is full speed), Jungle 15.5 s as before; remaster off, the picture
   is unchanged to the pixel. Seen in shots at 16:9
   only; not played by hand, no play-test suite, `identical` not run (the user's word).

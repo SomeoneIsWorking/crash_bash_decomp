@@ -420,8 +420,13 @@ What it took, beside the lists:
 - **A light for each arena** (`Looks` in remaster.c): the sky's and the ground's light on a point, what a metal shows, where
   the sun stands and its colour (`gfx_sun_look`: the sun's colour is a uniform of the fragment shader now, `sc`, in the HLSL
   and the GLSL), the haze, what the picture starts as, and `figure`, which a hero's, a crate's and a fruit's light is
-  multiplied by so they keep their colours at night. The look is the arena's whose pieces are being drawn; everywhere else
-  it's Jungle Bash's, as before.
+  multiplied by. The look is the arena's whose pieces are being drawn; everywhere else it's Jungle Bash's, as before. The
+  sky's and the ground's light is the same in all four: the arenas' pieces were chosen and tinted by eye under Jungle
+  Bash's, so an arena's mood is its sun, its haze, its lamps and the tints on its lines, and a night sky in the table
+  would want every piece looked at again. An arena's pieces are drawn only once the light is its own (`look_ready`): a
+  piece's light is worked out once and kept, and the light is chosen at a frame's end, so pieces first drawn in the frame
+  they were read were lit under the arena before's (found late: every shot until then had been of that, with the first
+  frame's light kept; with the fix the pieces came out far darker, and the table was set to what had been looked at).
 - **`lamp=R,G,B[,UP,REACH,DX,DZ,SIZE]`** on a placed piece: a steady light on what's round it (`gfx_lamp`: as a torch's, without
   the flicker) and a soft glow at the lamp (Nitro-Fueled's glow picture on a card that faces the eye). Six lights a frame at
   most, the first six of the list, as before: Drain Bash has ten lamps, so its six barrels light what's round them and the
@@ -445,7 +450,10 @@ speed, and the two runs' starts differ by a few tenths): Snow Bash 14.7 s, Space
 hold the game's speed; Jungle Bash 15.5 s, as before the change. The snooped frames: 141,000 triangles in Snow Bash, 116,000 in
 Space Bash, 45,000 in Drain Bash (190,000 in Jungle Bash). Reading at the start takes as long as before for what's shared and
 the heroes, then 7 to 10 s an arena behind the game. With the remaster off the picture is the same to the pixel as before
-(`pngdiff.py`, Jungle Bash at frame 600).
+(`pngdiff.py`, Jungle Bash at frame 600). The timings are from before the last two changes (`look_ready`, and the table's sky
+and ground), which add nothing to a frame. Jungle Bash's own picture differs from before only where its plants sway and
+their shadows fall (the wind goes by the clock, and the reader now starts half a second later): 55 of the ziggurat's
+56,000 pixels differ, as between two runs of one build.
 
 The lists are written by scripts in `scratch/nf/` (not committed, as the jungle's): `snow.py`, `space.py`, `drain.py` write a
 props list, `arena2c.py BANK NAME LIST` puts it between that arena's two marks in `BuiltIn`, `lvshot.sh MODE LIST NAME` shoots

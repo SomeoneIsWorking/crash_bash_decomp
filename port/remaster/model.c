@@ -2448,7 +2448,13 @@ static int SDLCALL load_all(void *unused) {
     SDL_SetAtomicInt(&Phase, 2);
     /* then each arena's pieces, the one the game is drawing first */
     for (;;) {
-        int want = SDL_GetAtomicInt(&Wanted), pick = -1;
+        int want, pick = -1;
+
+        /* (a moment for the game to say which it's drawing, before one is begun that it isn't: each takes seconds) */
+        for (i = 0; i < 10 && SDL_GetAtomicInt(&Wanted) == 0; i++) {
+            SDL_Delay(50);
+        }
+        want = SDL_GetAtomicInt(&Wanted);
 
         for (i = 0; i < (int)SDL_arraysize(Arenas); i++) {
             if (!SDL_GetAtomicInt(&ArenaRead[i]) && (pick < 0 || Arenas[i] == want)) {
