@@ -833,7 +833,7 @@ static const char *const BuiltIn[] = {
     "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
     "ground=0.73 tint=170,215,140 shade=0.74 fringe=-5 wander=0.74 bend=0.547 leaves box=2035,2373,8,196,-3400,1500",
     "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
-    "ground=10.54 tint=170,215,140 shade=0.74 fringe=5 wander=0.74 bend=0.547 leaves turn=90 box=-2400,2450,8,196,1022,1360",
+    "ground=10.54 tint=170,215,140 shade=0.74 fringe=-5 wander=0.74 bend=0.547 leaves turn=90 box=-2400,2450,8,196,1022,1360",
     "36 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
     "ground=10.54 tint=170,215,140 shade=0.74 fringe=5 wander=0.4 turn=90 tilt=-3 box=-2400,2450,172,182,-3250,-3010",
     /* Crash 1's jungle over the banks, spread: ferns, bushes and big leaves up the slopes, tufts and flowers between them and on the rim's lip, a few stones and mushrooms */
