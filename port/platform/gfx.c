@@ -80,6 +80,7 @@ typedef struct {
     char hidden;
     char mesh;
     char shows; /* a hero or a hero's picture, for the launcher's examples (gfx_mark_shows) */
+    char lit;   /* the game's own face in the world, for the remaster's light (gfx_relight) */
 } Tri;
 
 typedef struct {
@@ -124,6 +125,10 @@ static int NumClips, CurClip;
 static int ShownClear; /* the shown frame starts from a cleared picture */
 
 static int DepthOn;
+/* The remaster's light (gfx_relight): this frame's and the shown one's, with the game's projection then; and whether what's drawn now
+   is lit already (gfx_own_light) */
+static int Relight, ShownRelight, OwnLight;
+static float RelightView[3], ShownView[3];
 static uint64_t MarkObject, MarkOwner;
 static int MarkShows;
 static int MarkFace;
@@ -168,20 +173,32 @@ static const char *ShotPath;
 
 static const char *const VS_SRC =
     "struct In { float4 pos : TEXCOORD0; float2 uv : TEXCOORD1; float4 col : TEXCOORD2; };\n"
-    "struct Out { float2 uv : TEXCOORD0; float4 col : TEXCOORD1; float4 pos : SV_Position; };\n"
-    "Out main(In i) { Out o; o.pos = i.pos; o.uv = i.uv; o.col = i.col; return o; }\n";
+    "struct Out { float2 uv : TEXCOORD0; float4 col : TEXCOORD1; float3 at : TEXCOORD2; float4 pos : SV_Position; };\n"
+    "Out main(In i) { Out o; o.pos = i.pos; o.uv = i.uv; o.col = i.col; o.at = i.pos.xyw; return o; }\n";
 
 /* mode.x: the alpha written, for the blend. mode.y: 0 solid, 1 textured keeping all but clear texels, 2 textured keeping only
  * opaque ones, 3 textured keeping only the semi-transparent ones (a texel's alpha: 0 clear, 0.5 semi, 1 opaque), 4 the last picture,
- * put back as it was. */
+ * put back as it was. mode.z: 1 for the remaster's light on the game's own solid faces (gfx_relight), those of a vertex alpha of 1.
+ * view: how a point's place in clip space is its place in the game's view (x right, y down, z away), for its face's slope: x is
+ * (clip x - view.x w) view.y, y (view.z w - clip y) view.w, and z is w. */
 /* centroid: with anti-aliasing, a triangle that only just touches a pixel would otherwise be read at the pixel's middle, outside itself, and
  * pick up the next texture on the atlas or a clear texel. */
 static const char *const FS_SRC =
     "Texture2D<float4> tex : register(t0, space2);\n"
     "SamplerState smp : register(s0, space2);\n"
-    "cbuffer U : register(b0, space3) { float4 mode; };\n"
-    "struct In { centroid float2 uv : TEXCOORD0; centroid float4 col : TEXCOORD1; };\n"
+    "cbuffer U : register(b0, space3) { float4 mode; float4 view; };\n"
+    "struct In { centroid float2 uv : TEXCOORD0; centroid float4 col : TEXCOORD1; float3 at : TEXCOORD2; };\n"
+    "float3 relit(float3 c, float3 n) {\n"
+    "  const float3 sun = float3(-0.36, -0.78, -0.51);\n"
+    "  float wrap = saturate(dot(n, sun) * 0.5 + 0.5);\n"
+    "  c *= lerp(0.72, 1.22, wrap) * lerp(float3(0.86, 0.92, 1.08), float3(1.07, 1.01, 0.92), wrap);\n"
+    "  float l = dot(c, float3(0.2126, 0.7152, 0.0722));\n"
+    "  c = saturate(lerp(float3(l, l, l), c, 1.12));\n"
+    "  return lerp(c, c * c * (3.0 - 2.0 * c), 0.25);\n"
+    "}\n"
     "float4 main(In i) : SV_Target0 {\n"
+    "  float3 p = float3((i.at.x - view.x * i.at.z) * view.y, (view.z * i.at.z - i.at.y) * view.w, i.at.z);\n"
+    "  float3 n = cross(ddx(p), ddy(p));\n"
     "  if (mode.y > 3.5) return float4(tex.Sample(smp, i.uv).rgb, 1.0);\n"
     "  float3 c = i.col.rgb;\n"
     "  if (mode.y > 0.5) {\n"
@@ -190,6 +207,10 @@ static const char *const FS_SRC =
     "    if (mode.y > 1.5 && mode.y < 2.5 && t.a < 0.75) discard;\n"
     "    if (mode.y > 2.5 && t.a > 0.75) discard;\n"
     "    c = saturate(c * t.rgb * 2.0);\n"
+    "  }\n"
+    "  if (mode.z > 0.5 && i.col.a > 0.5 && dot(n, n) > 0.0) {\n"
+    "    n = normalize(n);\n"
+    "    c = relit(c, dot(n, p) > 0.0 ? -n : n);\n"
     "  }\n"
     "  return float4(c, mode.x);\n"
     "}\n";
@@ -922,6 +943,17 @@ void gfx_mark_owner(uint64_t owner) {
     MarkOwner = owner;
 }
 
+void gfx_relight(int on, float cx, float cy, float distance) {
+    Relight = on && distance > 0;
+    RelightView[0] = cx;
+    RelightView[1] = cy;
+    RelightView[2] = distance;
+}
+
+void gfx_own_light(int own) {
+    OwnLight = own;
+}
+
 int gfx_mark_shows(int what) {
     int was = MarkShows;
 
@@ -956,6 +988,7 @@ void gfx_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend) {
     t->object = MarkObject;
     t->owner = MarkOwner;
     t->shows = (char)MarkShows;
+    t->lit = (char)(!OwnLight && !(v[0].w == 1 && v[1].w == 1 && v[2].w == 1));
     t->face = MarkFace++;
 }
 
@@ -1558,7 +1591,7 @@ static float filtered_texel(float t, int size, int low_joined, int high_joined) 
     return at < 0 ? 0 : at > size ? (float)size : at;
 }
 
-static void put_vert(GpuVert *o, const GfxVert *v, const GfxPos *from, float step, const GfxTex *tex, int depth, int smooth) {
+static void put_vert(GpuVert *o, const GfxVert *v, const GfxPos *from, float step, const GfxTex *tex, int depth, int smooth, int lit) {
     float x = v->x, y = v->y, w = v->w;
     float closest;
 
@@ -1589,7 +1622,8 @@ static void put_vert(GpuVert *o, const GfxVert *v, const GfxPos *from, float ste
         o->u = 0;
         o->v = 0;
     }
-    o->rgba = v->rgba;
+    /* its alpha isn't the game's: it says whether the remaster's light is on it */
+    o->rgba = (v->rgba & 0x00FFFFFFu) | (lit ? 0xFF000000u : 0);
 }
 
 /* A blend for a depth-tested opaque triangle, past the others in Run.blend. */
@@ -1751,9 +1785,9 @@ static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step,
                 r->sharp = (short)(textured && tex->sharp);
                 r->clip = t->clip;
             }
-            put_vert(&gv[used++], &t->v[0], t->moving ? &t->from[0] : NULL, step, tex, depth, smooth);
-            put_vert(&gv[used++], &t->v[1], t->moving ? &t->from[1] : NULL, step, tex, depth, smooth);
-            put_vert(&gv[used++], &t->v[2], t->moving ? &t->from[2] : NULL, step, tex, depth, smooth);
+            put_vert(&gv[used++], &t->v[0], t->moving ? &t->from[0] : NULL, step, tex, depth, smooth, t->lit);
+            put_vert(&gv[used++], &t->v[1], t->moving ? &t->from[1] : NULL, step, tex, depth, smooth, t->lit);
+            put_vert(&gv[used++], &t->v[2], t->moving ? &t->from[2] : NULL, step, tex, depth, smooth, t->lit);
             r->count += 3;
             /* for the example to be shown at: what the game said is a player's hero, and the heroes' pictures (gfx_mark_shows; a
                picture's two triangles touch) */
@@ -1847,14 +1881,24 @@ static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step,
 static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const Run *runs, int first, int last, int psx) {
     SDL_GPUBufferBinding vb;
     SDL_GPUTextureSamplerBinding tb;
+    float view[4] = { 0, 1, 0, 1 };
     int i;
 
+    /* the game's projection, from its screen back into its view (FS_SRC); the launcher's examples are as the game draws them */
+    if (ShownRelight && !psx) {
+        float across = (float)ScreenW + ViewExtra * 2;
+
+        view[0] = (ShownView[0] + ViewExtra) * 2 / across - 1;
+        view[1] = across / (2 * ShownView[2]);
+        view[2] = 1 - 2 * ShownView[1] / (float)ScreenH;
+        view[3] = (float)ScreenH / (2 * ShownView[2]);
+    }
     vb.buffer = VertexBuf;
     vb.offset = 0;
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
     for (i = first; i < last; i++) {
         const Run *r = &runs[i];
-        float mode[4];
+        float mode[8];
         int pipe;
 
         mode[1] = 1;
@@ -1904,6 +1948,9 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
         if (!r->textured) {
             mode[1] = 0;
         }
+        /* the remaster's light on solid faces only: not what's blended, nor the game's own picture */
+        mode[2] = ShownRelight && !psx && (r->blend == GFX_OPAQUE || r->blend == -2 || r->blend == BLEND_DEPTH) ? 1.0f : 0.0f;
+        SDL_memcpy(&mode[4], view, sizeof(view));
         SDL_BindGPUGraphicsPipeline(pass, psx ? PsxPipes[pipe] : *Pipes[pipe]);
         if (psx) {
             SDL_Rect c = ShownClips[r->clip];
@@ -2003,7 +2050,7 @@ static void draw_overlay(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Uint32
     SDL_GPURenderPass *pass;
     SDL_GPUBufferBinding vb;
     SDL_GPUTextureSamplerBinding tb;
-    float mode[4] = { alpha[0], 0, 0, 0 };
+    float mode[8] = { alpha[0], 0, 0, 0, 0, 1, 0, 1 };
 
     SDL_zero(ct);
     ct.texture = swap;
@@ -2548,6 +2595,8 @@ void gfx_end_frame(void) {
     FrameSerial++;
     NumShown = NumTris;
     memcpy(ShownClips, Clips, sizeof(ShownClips));
+    ShownRelight = Relight;
+    memcpy(ShownView, RelightView, sizeof(ShownView));
     ShownClear = ClearPending;
     ClearPending = 0;
     /* a test run that's after speed draws now and then, when it wants a shot, and while new textures are waiting to go up */

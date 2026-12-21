@@ -25,6 +25,8 @@ static int Count;
 static RemasterObject *Taking; /* the hero being drawn now, or NULL */
 static float Tallest[9];       /* each hero's model at its tallest so far, so a crouch doesn't shrink the new one */
 static int TallestIn = -2;     /* the overlay those are for: a menu's models are another size than a game's */
+static float Projection[3];    /* the game's projection as it drew its last model this frame, for the light on its own faces */
+static int Projected;
 
 #define TITLES_ENTRY 722 /* the menus' overlay (platform/overlay_list.h) */
 
@@ -166,6 +168,13 @@ static void warm_pictures(void) {
 }
 
 void remaster_frame_end(void) {
+    /* the light on the game's own faces (gfx_relight; phase 2 of the plan), by the projection its models were drawn with: not under
+       the launcher, whose examples are the game's own */
+    if (!Projected) {
+        view_get_projection(&Projection[0], &Projection[1], &Projection[2]);
+    }
+    gfx_relight(settings()->remaster && !launcher_open(), Projection[0], Projection[1], Projection[2]);
+    Projected = 0;
     Count = 0;
     Taking = NULL;
     /* the models read ahead, as soon as the look is on (in the launcher too, while it's open), so none is read as it's drawn */
@@ -217,6 +226,8 @@ int remaster_take_verts(const SVECTOR *v, const uint8_t *runs) {
     const uint8_t *r;
     int n = 0, i, k;
 
+    view_get_projection(&Projection[0], &Projection[1], &Projection[2]);
+    Projected = 1;
     if (o == NULL) {
         return 0;
     }
@@ -347,6 +358,7 @@ static void draw_new(const RemasterObject *o) {
     layer = o->layer + (otz < 1 ? 1 : otz);
 
     gfx_mark_owner(name);
+    gfx_own_light(1);
     draw_depth(1);
     for (p = 0; p < m->nparts; p++) {
         const RemasterPart *part = &m->parts[p];
@@ -377,6 +389,7 @@ static void draw_new(const RemasterObject *o) {
         }
     }
     draw_depth(0);
+    gfx_own_light(0);
     view_set_rotation(&before);
     view_set_translation(&before);
 }

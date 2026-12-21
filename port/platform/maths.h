@@ -14,6 +14,8 @@ typedef struct { uint8_t r, g, b, cd; } CVECTOR;
 /* The view points are projected through. */
 void view_set_centre(int x, int y);
 void view_set_distance(int distance);
+/* Those two now, as a projected point's x and y are made from them */
+void view_get_projection(float *cx, float *cy, float *distance);
 void view_set_rotation(const void *matrix);
 void view_set_translation(const void *matrix);
 void view_set_translation_vector(const void *vector);

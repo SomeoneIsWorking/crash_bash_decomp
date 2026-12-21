@@ -81,6 +81,10 @@ void gfx_mark_owner(uint64_t owner);
    (GFX_SHOWS_HERO + 0 to 3), or a hero's or boss's picture. Returns what it was */
 enum { GFX_SHOWS_NOTHING, GFX_SHOWS_HERO, GFX_SHOWS_PORTRAIT = GFX_SHOWS_HERO + 4 };
 int gfx_mark_shows(int what);
+/* The remaster's light on the game's own faces in the world, from this frame on (port/remaster/): the game's projection, its centre and
+   distance, takes a point on the screen back into the view for its face's slope. What's drawn while gfx_own_light is on is lit already. */
+void gfx_relight(int on, float cx, float cy, float distance);
+void gfx_own_light(int own);
 
 /* A triangle, with key the sort order: higher draws first. tex NULL is untextured. */
 void gfx_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend);

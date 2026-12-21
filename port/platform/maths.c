@@ -76,6 +76,12 @@ void view_set_distance(int distance) {
     Distance = distance & 0xFFFF;
 }
 
+void view_get_projection(float *cx, float *cy, float *distance) {
+    *cx = (float)CentreX / 65536.0f;
+    *cy = (float)CentreY / 65536.0f;
+    *distance = (float)Distance;
+}
+
 void view_set_rotation(const void *matrix) {
     const MATRIX *a = matrix;
     int i, j;
