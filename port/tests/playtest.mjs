@@ -1015,6 +1015,11 @@ async function identical(args) {
         { name: 'save states on, not used', args: ['--turbo', '--save-states', ...presses] },
         /* and why the sound's mixed by the game's clock */
         { name: 'sound mixed by the sound device, as offline', args: ['--sound', ...presses], device_sound: true, want: 'said' },
+        /* the remaster layer only draws (port/remaster/, docs/REMASTER.md): on from the start, and swapped by F3 through the menus and
+           the game, with stand-ins for models so it draws with no other game's files */
+        { name: 'the remaster on', args: ['--remaster', '--turbo', ...presses], env: { CRASHBASH_REMASTER_STANDINS: '1' } },
+        { name: 'the remaster swapped by F3', args: ['--turbo', ...[600, 1200, 1900, 2600, 3300].flatMap(v => ['--key-press', String(v), 'F3']), ...presses],
+          env: { CRASHBASH_REMASTER_STANDINS: '1' } },
     ];
     const results = [];
     const prints = [];
@@ -1026,7 +1031,7 @@ async function identical(args) {
         const saves = ANDROID ? [] : ['--saves', rel(`saves${i}`)];
         const last = Math.max(...presses.map((a, k) => (presses[k - 1] === '--press' ? Number(a) : 0)));
         const r = await run(exe, ['--skip-intro', '--pretend-pads', '2', '--fingerprints', '1', ...(c.device_sound ? [] : ['--game-clock-sound']), ...saves,
-            '--tile', String(i % slots), String(slots), ...c.args, '--frames', String(last + 30)], path.join(dir, `case${i}.txt`), { timeout: MODE_TIMEOUT });
+            '--tile', String(i % slots), String(slots), ...c.args, '--frames', String(last + 30)], path.join(dir, `case${i}.txt`), { timeout: MODE_TIMEOUT, env: c.env ?? {} });
 
         prints[i] = fingerprints(r.text);
         return crash_where(exe, r.text) ?? (r.code !== 0 ? `exit ${r.code}` : !/^players 2, computer 0 0 1 1/m.test(r.text) ? 'never reached the two-player game' : null);
@@ -1058,7 +1063,8 @@ async function identical(args) {
         const flat = [], varied = [], bad = [];
         const mode = async (m, slot, into, more) => {
             const r = await run(exe, ['--mode', String(m), '--skip-intro', '--skip-loading', '--fingerprints', '1', '--game-clock-sound', '--tile', String(slot),
-                String(AT_ONCE), ...more, '--frames', '1400'], path.join(dir, `mode${m}${into === flat ? '' : '-varied'}.txt`), { timeout: MODE_TIMEOUT });
+                String(AT_ONCE), ...more, '--frames', '1400'], path.join(dir, `mode${m}${into === flat ? '' : '-varied'}.txt`),
+                { timeout: MODE_TIMEOUT, env: into === flat ? {} : { CRASHBASH_REMASTER_STANDINS: '1' } });
 
             into[m] = fingerprints(r.text);
             bad[m] ??= crash_where(exe, r.text) ?? (r.code !== 0 ? `exit ${r.code}` : null);
@@ -1069,7 +1075,7 @@ async function identical(args) {
         }
         for (let i = 0; i < modes.length; i += AT_ONCE) {
             await Promise.all(modes.slice(i, i + AT_ONCE).map((m, slot) => mode(m, slot, varied,
-                ['--fps', '120', '--widescreen', '--upscale', '4', '--smooth', '--antialias', '8', '--sharp-icons', '--sound'])));
+                ['--fps', '120', '--widescreen', '--upscale', '4', '--smooth', '--antialias', '8', '--sharp-icons', '--remaster', '--sound'])));
         }
         for (const m of modes) {
             const parted = bad[m] ?? fingerprints_part(flat[m], varied[m]);
