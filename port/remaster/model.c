@@ -204,7 +204,7 @@ static void make_standin(RemasterMesh *m, int hero) {
 
 /* A picture halved until it's small enough to share the atlas with the game's own textures, each texel the mean of those it covers */
 static RemasterImage shrink(const uint32_t *px, int w, int h, int pitch) {
-    RemasterImage out;
+    RemasterImage out = { 0 };
     int step = 1, x, y, i, j, k;
 
     while (w / step > MAX_IMAGE_SIDE || h / step > MAX_IMAGE_SIDE) {
@@ -248,7 +248,22 @@ int remaster_mesh_add_image(RemasterMesh *m, const uint32_t *rgba, int w, int h)
     }
     m->images = grown;
     m->images[m->nimages] = shrink(rgba, w, h, w);
-    return m->images[m->nimages].rgba != NULL ? m->nimages++ : -1;
+    if (m->images[m->nimages].rgba == NULL) {
+        return -1;
+    }
+    {
+        const RemasterImage *im = &m->images[m->nimages];
+        size_t i, n = (size_t)im->w * (size_t)im->h;
+
+        m->images[m->nimages].cutout = 0;
+        for (i = 0; i < n; i++) {
+            if ((im->rgba[i] >> 24) < 128) {
+                m->images[m->nimages].cutout = 1;
+                break;
+            }
+        }
+    }
+    return m->nimages++;
 }
 
 int remaster_mesh_finish(RemasterMesh *m) {

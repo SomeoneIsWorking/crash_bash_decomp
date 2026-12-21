@@ -498,9 +498,9 @@ static void draw_new(const RemasterObject *o) {
         const RemasterPart *part = &m->parts[p];
         const RemasterImage *img = part->image >= 0 ? &m->images[part->image] : NULL;
         const GfxTex *tex = img != NULL ? picture_of(key, part->image, img) : NULL;
-        /* a prop's part over another (a crate's lettering on its sides) drawn a little nearer, so the two don't flicker through each
-           other: a bit more each part, along its view of the eye */
-        float lift = o->prop >= 0 ? (float)p * 0.004f : 0;
+        /* a prop's decal (a crate's lettering, a picture with see-through texels) drawn a little nearer than the faces it lies on, so the
+           two don't flicker through each other */
+        float lift = o->prop >= 0 && img != NULL && img->cutout ? 0.004f : 0;
 
         /* a prop's part with no picture when it has others is what's not read (a blob shadow's material in another level's archive):
            left out rather than drawn white */

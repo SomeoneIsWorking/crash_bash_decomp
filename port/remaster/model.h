@@ -18,6 +18,7 @@ typedef struct {
 typedef struct {
     int w, h;
     uint32_t *rgba; /* w * h, red in the low byte, alpha in the top */
+    int cutout;     /* it has see-through texels: a decal, drawn over the parts under it */
 } RemasterImage;
 
 typedef struct {

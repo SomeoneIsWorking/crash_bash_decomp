@@ -1098,6 +1098,10 @@ static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *
                 have_mg = matfile != NULL && igz_open(&mg, matfile, f->size) ? 1 : -1;
             }
         }
+        /* a shadow's: a box inside the model for the other game's shadows, never seen there */
+        if (mat != NULL && SDL_strcasestr(mat, "shadow") != NULL) {
+            continue;
+        }
         if (mat != NULL && have_mg == 1) {
             pic = material_picture(&mg, mat);
         }
