@@ -57,6 +57,21 @@ int remaster_mesh_reserve(RemasterMesh *m, int nvert, int ntri) {
     if (tri != NULL) {
         m->tri = tri;
     }
+    /* a model with a skeleton: each point's bones too, none until they're read */
+    if (tri != NULL && m->nbones > 0 && nvert > m->nvert) {
+        unsigned char *bone = realloc(m->skin_bone, 4 * (size_t)nvert);
+        unsigned char *share = bone != NULL ? realloc(m->skin_share, 4 * (size_t)nvert) : NULL;
+
+        if (bone != NULL) {
+            m->skin_bone = bone;
+        }
+        if (share == NULL) {
+            return 0;
+        }
+        m->skin_share = share;
+        memset(m->skin_bone + 4 * (size_t)m->nvert, 0, 4 * (size_t)(nvert - m->nvert));
+        memset(m->skin_share + 4 * (size_t)m->nvert, 0, 4 * (size_t)(nvert - m->nvert));
+    }
     return tri != NULL;
 }
 
@@ -402,6 +417,11 @@ void remaster_mesh_free(RemasterMesh *m) {
     free(m->surface);
     free(m->tri);
     free(m->parts);
+    free(m->bone_name);
+    free(m->bone_parent);
+    free(m->bone_at);
+    free(m->skin_bone);
+    free(m->skin_share);
     memset(m, 0, sizeof(*m));
 }
 

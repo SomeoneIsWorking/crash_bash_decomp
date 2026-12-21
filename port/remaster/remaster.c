@@ -18,6 +18,7 @@
 #include "../platform/settings.h"
 #include "model.h"
 #include "nitro.h"
+#include "pose.h"
 #include "remaster.h"
 
 #define MAX_OBJECTS 128
@@ -25,6 +26,17 @@
 static RemasterObject Objects[MAX_OBJECTS];
 static int Count;
 static RemasterObject *Taking; /* the hero being drawn now, or NULL */
+/* Whether the heroes are posed (CRASHBASH_REMASTER_POSE=0: they stand as their models rest, for looking at one) */
+static int Posing = 1;
+/* The game's own points of each hero drawn this frame (its model's first mesh), for its new model to be posed by (pose.c) */
+#define HERO_POINTS 2048
+static SVECTOR HeroPoints[REMASTER_POSE_SLOTS][HERO_POINTS];
+static int NumHeroPoints[REMASTER_POSE_SLOTS];
+static const struct subengine *HeroPointsOf[REMASTER_POSE_SLOTS];
+
+static int pose_slot(const RemasterObject *o) {
+    return o->player >= 0 && o->player < REMASTER_POSE_SLOTS - 1 ? o->player : REMASTER_POSE_SLOTS - 1;
+}
 #define HEIGHTS 64
 static float Heights[9][HEIGHTS]; /* each hero's model's height in its last frames: the middle one sizes the new model, so neither a */
 static int NumHeights[9];         /* crouch nor arms up in a jump changes its size */
@@ -535,6 +547,38 @@ int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *
     }
     if (o == NULL) {
         return 0;
+    }
+    if (o->prop < 0 && o->verts == 0 && n > 0) {
+        /* a flat model in a hero's file (a picture of it: all its points in one plane) is no hero: the game's own, as it is */
+        int lo[3] = { 0x7FFF, 0x7FFF, 0x7FFF }, hi[3] = { -0x8000, -0x8000, -0x8000 };
+
+        for (i = 0; i < n; i++) {
+            const s16 *p = &v[i].vx;
+
+            for (k = 0; k < 3; k++) {
+                lo[k] = p[k] < lo[k] ? p[k] : lo[k];
+                hi[k] = p[k] > hi[k] ? p[k] : hi[k];
+            }
+        }
+        if (lo[0] == hi[0] || lo[1] == hi[1] || lo[2] == hi[2]) {
+            Taking = NULL;
+            Count -= o == &Objects[Count - 1];
+            return 0;
+        }
+    }
+    if (o->prop < 0 && o->hero > 0) {
+        /* (a model's mesh can be drawn in more than one go, its solid strips and then the others: all of them, in order) */
+        int slot = pose_slot(o), had = o->verts == 0 || HeroPointsOf[slot] != o->sub ? 0 : NumHeroPoints[slot];
+
+        if (o->verts != 0 && had == 0) {
+            /* (too many before) */
+        } else if (had + n <= HERO_POINTS) {
+            memcpy(&HeroPoints[slot][had], v, sizeof(SVECTOR) * (size_t)n);
+            NumHeroPoints[slot] = had + n;
+        } else {
+            NumHeroPoints[slot] = 0;
+        }
+        HeroPointsOf[slot] = o->sub;
     }
     if (o->verts == 0) {
         view_get(&o->view);
@@ -1443,6 +1487,29 @@ static void draw_new(const RemasterObject *o) {
     f.mx = mx * f.cs + mz * f.sn;
     f.mz = -mx * f.sn + mz * f.cs;
     f.my = m->min[1];
+    /* a hero whose new model has a skeleton moves as the game's does (pose.c): its points are where the pose puts them, and it's
+       fitted by its hips and its floor, not by the box round it */
+    if (o->prop < 0 && m->nbones > 0 && Posing) {
+        int slot = pose_slot(o);
+        RemasterPosed posed;
+
+        if (HeroPointsOf[slot] == o->sub && NumHeroPoints[slot] > 0 &&
+            o->sub->u6C.dbase >= &HeroModelBank[0] && o->sub->u6C.dbase < &HeroModelBank[DB_COUNT] &&
+            remaster_pose(slot, o->hero, (int)(o->sub->u6C.dbase - HeroModelBank), m, HeroPoints[slot], NumHeroPoints[slot], &posed)) {
+            RemasterMesh moved = *m;
+
+            moved.pos = (float *)posed.pos;
+            moved.normal = (float *)posed.normal;
+            f.kx = f.ky = f.kz = posed.k;
+            f.cx = f.cz = 0;
+            f.mx = posed.mx;
+            f.mz = posed.mz;
+            f.my = posed.my;
+            f.foot = posed.foot;
+            draw_mesh(o, &moved, &f, o->hero, (uint64_t)(uintptr_t)o->sub * 0x9E3779B97F4A7C15ULL ^ 0x52454D4153544552ULL, -1);
+            return;
+        }
+    }
     draw_mesh(o, m, &f, o->prop >= 0 ? 16 + remaster_prop_pictures(o->prop) : o->hero,
               (uint64_t)(uintptr_t)o->sub * 0x9E3779B97F4A7C15ULL ^ 0x52454D4153544552ULL, -1);
 }
@@ -1478,7 +1545,10 @@ static void snoop(const struct subengine *sub) {
 
     snoop_done();
     if (Snooping < 0) {
+        const char *e = getenv("CRASHBASH_REMASTER_POSE");
+
         Snooping = getenv("CRASHBASH_REMASTER_SNOOP") != NULL;
+        Posing = e == NULL || e[0] != '0';
     }
     if (!Snooping || sub == NULL) {
         return;

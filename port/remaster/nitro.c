@@ -938,10 +938,125 @@ static int split_layers(RemasterMesh *m, int base, int nv, int first, int image,
 
 /* One draw call into m: its points turned to glTF's axes, its triangles; 0 if it isn't as expected. plain: its points' colours
    aren't colours (a material that sways), so they're left white. image2: a blended material's second picture, or -1 */
-static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image, int image2, int flip, int plain) {
+/* A driver's skeleton (igSkeleton2: its bones' list, each a name, its parent's place in the list and its own among the blend
+   matrices, and those matrices, each bone's as the model rests, inverted; rows, the fourth where it is), kept by the bones'
+   places among the matrices, which is what a point's bones are counted in. Before the model's points are read: read_call
+   then reads each point's bones too. 0, and none kept, if it isn't there or isn't as expected */
+static int read_skeleton(const Igz *g, RemasterMesh *m) {
+    uint32_t sk, n, i, nm;
+    uint64_t list, arr, inv;
+    short *slot = NULL; /* each list place's among the matrices */
+    int ok = 0;
+
+    if (!igz_first(g, "igSkeleton2", &sk)) {
+        return 0;
+    }
+    list = s1_64(g, sk + 24) & 0x7FFFFFF;
+    n = s1_32(g, list + 12);
+    arr = s1_64(g, list + 32);
+    nm = (uint32_t)(s1_64(g, sk + 32) & 0xFFFFFF) / 64;
+    inv = s1_64(g, sk + 40);
+    if (n == 0 || n > 1024 || nm == 0 || nm > 256 || igz_at(g, arr, (uint64_t)n * 8) == NULL || igz_at(g, inv, (uint64_t)nm * 64) == NULL) {
+        return 0;
+    }
+    slot = malloc(sizeof(short) * n);
+    m->bone_name = calloc(nm, sizeof(*m->bone_name));
+    m->bone_parent = malloc(sizeof(short) * nm);
+    m->bone_at = calloc(nm, sizeof(float) * 3);
+    if (slot == NULL || m->bone_name == NULL || m->bone_parent == NULL || m->bone_at == NULL) {
+        goto done;
+    }
+    for (i = 0; i < nm; i++) {
+        m->bone_parent[i] = -1;
+    }
+    for (i = 0; i < n; i++) {
+        uint64_t b = rd64(igz_at(g, arr, (uint64_t)n * 8) + i * 8) & 0x7FFFFFF;
+        int32_t parent = (int32_t)s1_32(g, b + 24), at = (int32_t)s1_32(g, b + 28);
+        uint64_t name = s1_64(g, b + 16);
+        float *q;
+        float mat[16];
+
+        slot[i] = (short)(at >= 0 && at < (int32_t)nm ? at : -1);
+        if (slot[i] < 0) {
+            continue;
+        }
+        /* (a parent's before its bone in the list; one that isn't, or has no matrix, is no parent) */
+        m->bone_parent[at] = (short)(parent >= 0 && parent < (int32_t)i && slot[parent] < at ? slot[parent] : -1);
+        SDL_strlcpy(m->bone_name[at], name < g->tstr_n ? g->strs[name] : "", sizeof(m->bone_name[at]));
+        memcpy(mat, igz_at(g, inv, (uint64_t)nm * 64) + (size_t)at * 64, sizeof(mat));
+        q = &m->bone_at[at * 3];
+        /* where the joint is: the inverse's fourth row turned back by its first three (z up and facing +x, in centimetres, to
+           y up and facing +z, in metres, as the points are) */
+        q[2] = -(mat[12] * mat[0] + mat[13] * mat[1] + mat[14] * mat[2]) * 0.01f;
+        q[0] = -(mat[12] * mat[4] + mat[13] * mat[5] + mat[14] * mat[6]) * 0.01f;
+        q[1] = -(mat[12] * mat[8] + mat[13] * mat[9] + mat[14] * mat[10]) * 0.01f;
+    }
+    m->nbones = (int)nm;
+    ok = 1;
+done:
+    free(slot);
+    if (!ok) {
+        free(m->bone_name);
+        free(m->bone_parent);
+        free(m->bone_at);
+        m->bone_name = NULL;
+        m->bone_parent = NULL;
+        m->bone_at = NULL;
+        m->nbones = 0;
+    }
+    return ok;
+}
+
+/* A point's bones (the model has a skeleton, read_skeleton): up to eight, each a share of 255 (a vertex's usage 6, two fours of
+   bytes) and a place among its call's bones (usage 8, two fours of whole numbers), which is a run of the model's list of them
+   (palette, n). The four it moves most with are kept, their shares made 255 together. */
+static void read_skin(const uint8_t *v, int stride, const int w_o[2], const int i_o[2], const uint8_t *palette, uint32_t n, int nbones,
+                      unsigned char *bone, unsigned char *share) {
+    int best[4] = { -1, -1, -1, -1 }, bw[4] = { 0, 0, 0, 0 }, k, j, sum = 0, left = 255;
+
+    for (k = 0; k < 8; k++) {
+        int w, at, b;
+
+        if (w_o[k / 4] < 0 || i_o[k / 4] < 0 || w_o[k / 4] + 4 > stride || i_o[k / 4] + 16 > stride) {
+            continue;
+        }
+        w = v[w_o[k / 4] + k % 4];
+        at = (int)rd32(v + i_o[k / 4] + (k % 4) * 4);
+        if (w == 0 || at < 0 || (uint32_t)at >= n) {
+            continue;
+        }
+        b = (int)rd32(palette + (size_t)at * 4);
+        if (b < 0 || b >= nbones) {
+            continue;
+        }
+        for (j = 0; j < 4 && bw[j] >= w; j++) {
+        }
+        if (j < 4) {
+            memmove(&best[j + 1], &best[j], sizeof(int) * (size_t)(3 - j));
+            memmove(&bw[j + 1], &bw[j], sizeof(int) * (size_t)(3 - j));
+            best[j] = b;
+            bw[j] = w;
+        }
+    }
+    for (k = 0; k < 4; k++) {
+        sum += bw[k];
+    }
+    for (k = 3; k >= 0 && sum > 0; k--) {
+        int w = k == 0 ? left : bw[k] * 255 / sum;
+
+        bone[k] = (unsigned char)(best[k] < 0 ? 0 : best[k]);
+        share[k] = (unsigned char)(best[k] < 0 ? 0 : w);
+        left -= best[k] < 0 || k == 0 ? 0 : w;
+    }
+}
+
+static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image, int image2, int flip, int plain, uint32_t skin_md) {
     uint64_t vb = s1_64(g, s1_64(g, call + 72) + 32), ib = s1_64(g, s1_64(g, call + 80) + 32), fmt, ep;
     uint32_t nv = (uint32_t)s1_64(g, vb + 96), stride, ni, isz, i, k;
     int pos_t = -1, pos_o = 0, nrm_t = -1, nrm_o = 0, uv_t = -1, uv_o = 0, col_t = -1, col_o = 0, base = m->nvert, first = m->ntri;
+    int w_o[2] = { -1, -1 }, i_o[2] = { -1, -1 };
+    const uint8_t *palette = NULL;
+    uint32_t npalette = 0;
     char described[256] = "";
     const uint8_t *vdat, *idat;
     int wide;
@@ -963,6 +1078,10 @@ static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image, in
             uv_t = e[0], uv_o = e[8] | e[9] << 8;
         } else if (e[4] == 4 && e[5] == 0) {
             col_t = e[0], col_o = e[8] | e[9] << 8;
+        } else if (e[4] == 6 && e[5] < 2 && e[0] == 26) {
+            w_o[e[5]] = e[8] | e[9] << 8;
+        } else if (e[4] == 8 && e[5] < 2 && e[0] == 13) {
+            i_o[e[5]] = e[8] | e[9] << 8;
         }
         if (Describe) {
             size_t n = strlen(described);
@@ -982,10 +1101,21 @@ static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image, in
         m->ntri + (int)(ni / 3) > REMASTER_MAX_TRIS || !remaster_mesh_reserve(m, m->nvert + (int)nv, m->ntri + (int)(ni / 3))) {
         return 0;
     }
+    /* its bones: a run of the model's list (the call says from where and how many) */
+    if (skin_md != 0 && m->nbones > 0 && m->skin_bone != NULL) {
+        uint32_t all = (uint32_t)s1_64(g, skin_md + 184), from = s1_32(g, call + 96) & 0xFFFF;
+
+        npalette = s1_32(g, call + 96) >> 16;
+        palette = from + npalette <= all ? igz_at(g, s1_64(g, skin_md + 200) + (uint64_t)from * 4, (uint64_t)npalette * 4) : NULL;
+    }
     for (i = 0; i < nv; i++) {
         const uint8_t *v = vdat + (size_t)i * stride;
         float p[4] = { 0, 0, 0, 0 }, n[4] = { 0, 0, 1, 0 }, t[4] = { 0, 0, 0, 0 };
         int at = base + (int)i;
+
+        if (palette != NULL) {
+            read_skin(v, (int)stride, w_o, i_o, palette, npalette, m->nbones, &m->skin_bone[at * 4], &m->skin_share[at * 4]);
+        }
 
         if (pos_o + 12 > (int)stride || element(v + pos_o, pos_t, p) < 3) {
             return 0;
@@ -1366,7 +1496,7 @@ static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, 
 
 /* A model's draw calls into m, each with its material's colour map from mats (NULL: none). A material's file is the handle's namespace up
    to its first comma (the rest says which model asked), read once while the calls go on asking for it */
-static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *m, const char *what) {
+static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *m, const char *what, int skin) {
     uint64_t n = s1_64(g, md + 112), list_at = s1_64(g, md + 128) & 0x7FFFFFF, c;
     char *seen_names[64], open_name[512] = "";
     int seen_index[64], nseen = 0, have_mg = 0, i, from, sw = 0, sh = 0, surface_n = 0;
@@ -1421,7 +1551,7 @@ static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *
             image2 = add_picture(m, mats, also, is.maps[1], is.solid, 0, is.normals[1], NULL, seen_names, seen_index, &nseen);
         }
         from = m->nvert;
-        if (!read_call(g, call, m, image, image2, is.flip, is.sways)) {
+        if (!read_call(g, call, m, image, image2, is.flip, is.sways, skin ? md : 0)) {
             remaster_note("remaster: %s's draw call %d isn't as expected: left out", what, (int)c);
         }
         /* what its surface is like, at each of its points: its material's other picture there */
@@ -1554,7 +1684,14 @@ int nitro_read_hero(RemasterMesh *m, int hero, const char *dir) {
         remaster_note("remaster: %s has no driver's model that can be read", skins_path);
         goto done;
     }
-    read_calls(&g, md, mats.io != NULL ? &mats : NULL, NULL, m, mf->path);
+    /* its skeleton first: its points' bones are read with them */
+    if (!read_skeleton(&g, m)) {
+        remaster_note("remaster: %s has no skeleton that can be read: the hero stands as its model rests", skins_path);
+    }
+    read_calls(&g, md, mats.io != NULL ? &mats : NULL, NULL, m, mf->path, 1);
+    if (m->nbones > 0) {
+        remaster_note("remaster: %s's skeleton, %d bones", base_name(mf->path), m->nbones);
+    }
     ok = remaster_mesh_finish(m);
 done:
     igz_free(&g);
@@ -1671,7 +1808,7 @@ int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, con
     }
     m->max_side = 256;
     Describe = 1;
-    read_calls(&g, md, &k, have_shared ? &shared : NULL, m, f->path);
+    read_calls(&g, md, &k, have_shared ? &shared : NULL, m, f->path, 0);
     Describe = 0;
     ok = remaster_mesh_finish(m);
 done:

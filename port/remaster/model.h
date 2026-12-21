@@ -38,6 +38,14 @@ typedef struct {
     RemasterImage *images;
     int nimages;
     float min[3], max[3];
+    /* a hero's skeleton and how its points move with it (Nitro-Fueled's: nitro.c), for pose.c to move it as the game's hero
+       moves; nbones 0: none, and it stands as it rests */
+    int nbones;
+    char (*bone_name)[32];     /* nbones */
+    short *bone_parent;        /* nbones: each one's parent, which is before it, or -1 */
+    float *bone_at;            /* nbones * 3: where its joint is as the model rests */
+    unsigned char *skin_bone;  /* nvert * 4: the bones a point moves with, */
+    unsigned char *skin_share; /* nvert * 4: and how much with each, of 255 together (all 0: with none) */
     int standin;    /* made here, not read from a file */
     int max_side;   /* its pictures made no bigger than this on a side (0: 512): a prop's small on screen, and the atlas has no
                        smaller copies, so a big picture there sparkles into a smear */
