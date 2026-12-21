@@ -926,6 +926,31 @@ void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[
     }
     gfx_face_tri(key, v, tex, GFX_OPAQUE, 0, 0);
 }
+
+void draw_remaster_glow(int32_t layer, const ViewPoint q[3], uint32_t rgba, const void *tex, const float uv[6], uint64_t object,
+                        int32_t face, const float *was) {
+    s32 key = key_of(layer);
+    GfxVert v[3];
+    s32 i;
+
+    if (key < 0 || behind_camera(q)) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        v[i].x = q[i].x;
+        v[i].y = q[i].y;
+        v[i].w = q[i].w;
+        v[i].u = uv[i * 2];
+        v[i].v = uv[i * 2 + 1];
+        v[i].rgba = rgba;
+    }
+    if (gfx_off_screen(v)) {
+        return;
+    }
+    gfx_mark(object, face);
+    gfx_was(was);
+    gfx_tri(key, v, tex, GFX_GLOW);
+}
 #endif
 
 void draw_mesh_tri_plain(s32 layer, const DrawFace *f, const ViewPoint q[3], s32 face, s32 wind, s32 hidden) {

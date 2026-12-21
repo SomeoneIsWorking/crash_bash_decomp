@@ -13,5 +13,8 @@ int nitro_read_hero(RemasterMesh *m, int hero, const char *dir);
 /* Any model of that game, the file at that path (its end, no letter case) in the archive of that name: its pictures from the same
    archive. 1 if there was one */
 int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, const char *dir);
+/* One picture of that game by itself (an effect's, which no model has): the file of that name in the archive of that name, as w by h
+   colours, red in the low byte and alpha in the top, to be freed; NULL if there's none */
+uint32_t *nitro_read_image(const char *archive, const char *file, const char *dir, int *w, int *h);
 
 #endif

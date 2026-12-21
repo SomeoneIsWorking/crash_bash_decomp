@@ -1,6 +1,6 @@
 #version 450
 // The renderer's fragment shader for Vulkan, gfx.c's FS_SRC (HLSL, for Direct3D 12) the same in GLSL: see there for mode, view, the
-// sun's rows (l0, l1, l2, lp, sn) and what a vertex's alpha says. SDL3's GPU API puts a fragment shader's samplers in set 2 and its
+// sun's rows (l0, l1, l2, lp, sn), the torches' lights (la, lc) and what a vertex's alpha says. SDL3's GPU API puts a fragment shader's samplers in set 2 and its
 // uniform buffers in set 3. make.sh compiles it to SPIR-V, gfx_frag.h.
 layout(set = 2, binding = 0) uniform sampler2D tex;
 layout(set = 2, binding = 1) uniform sampler2D surf;
@@ -13,6 +13,8 @@ layout(set = 3, binding = 0) uniform U {
     vec4 l2;
     vec4 lp;
     vec4 sn;
+    vec4 la[6];
+    vec4 lc[6];
 };
 layout(location = 0) centroid in vec2 v_uv;
 layout(location = 1) centroid in vec4 v_col;
@@ -52,6 +54,21 @@ float sunlit(vec3 p, vec3 n, float ndl) {
     return sum / 9.0;
 }
 
+// The remaster's lights (a torch's fire) on a point of the view with that normal: each where la says, as far as its last number
+// lets it (1 over its reach's square), in lc's colour
+vec3 torches(vec3 p, vec3 n) {
+    vec3 sum = vec3(0.0);
+    for (int k = 0; k < 6; k++) {
+        vec3 d = la[k].xyz - p;
+        float dd = dot(d, d), q = dd * la[k].w;
+        if (q < 1.0) {
+            float f = (1.0 - q) * (1.0 - q) / (1.0 + 8.0 * q);
+            sum += lc[k].rgb * (f * (0.3 + 0.7 * clamp(dot(n, d) * inversesqrt(dd + 1.0), 0.0, 1.0)));
+        }
+    }
+    return sum;
+}
+
 void main() {
     // the point in the view, and its face's way, before anything's discarded (a slope needs the pixels round it)
     vec3 p = vec3((v_at.x - view.x * v_at.z) * view.y, (view.z * v_at.z - v_at.y) * view.w, v_at.z);
@@ -59,7 +76,7 @@ void main() {
     vec2 ux = dFdx(v_uv), uy = dFdy(v_uv);
     vec3 fn = cross(px, py);
     if (mode.y > 3.5) {
-        o = vec4(texture(tex, v_uv).rgb, 1.0);
+        o = texture(tex, v_uv);
         return;
     }
     vec3 c = v_col.rgb;
@@ -120,13 +137,14 @@ void main() {
             vec3 base = c;
             vec3 h = normalize(sn.xyz - normalize(p));
             float spot = pow(clamp(dot(n, h), 0.0, 1.0), 8.0 + gloss * gloss * 120.0) * lit * step(0.0, ndl);
-            c = base * (1.0 + vec3(1.5, 1.15, 0.65) * (clamp(ndl, 0.0, 1.0) * lit));
+            c = base * (1.0 + vec3(1.5, 1.15, 0.65) * (clamp(ndl, 0.0, 1.0) * lit) + (v_col.a < 0.45 ? vec3(0.0) : torches(p, n)));
             c += spot * mix(vec3(0.3) * gloss, base * 2.5, metal);
             c = graded(c * 1.15, 1.3);
         } else {
             float sh = min(lit, smoothstep(-0.1, 0.25, dot(fn, sn.xyz)));
-            c = graded(relit(clamp(c, 0.0, 1.0), fn) * mix(0.62, 1.0, sh), 1.1);
+            c = graded(relit(clamp(c, 0.0, 1.0), fn) * mix(0.62, 1.0, sh) + clamp(c, 0.0, 1.0) * torches(p, fn), 1.1);
         }
     }
-    o = vec4(clamp(c, 0.0, 1.0), mode.x);
+    // (with the remaster's look, a solid face's alpha says whether it's the world's: only that glows, post.frag)
+    o = vec4(clamp(c, 0.0, 1.0), mode.z > 0.5 ? (v_col.a > 0.45 ? 1.0 : 0.0) : mode.x);
 }

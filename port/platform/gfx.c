@@ -133,9 +133,27 @@ static int Smooth;
 static SDL_GPUBuffer *VertexBuf;
 static SDL_GPUTransferBuffer *VertexXfer, *AtlasXfer, *ShotXfer;
 /* solid or textured for each blend, by how the fragment shader is told to treat alpha */
-static SDL_GPUGraphicsPipeline *PipeOpaque, *PipeDepth, *PipeHalf, *PipeAdd, *PipeSub, *PipeQuarter;
+static SDL_GPUGraphicsPipeline *PipeOpaque, *PipeDepth, *PipeHalf, *PipeAdd, *PipeSub, *PipeQuarter, *PipeGlow;
+/* The remaster's glow (gfx_relight; draw_glow): the bright parts of the world in the picture, spread out and put back over it, into
+   Glow, which is then what's shown. Bloom A and B are a quarter of the picture's size each way, C and D a sixteenth. */
+static SDL_GPUShader *PostV, *PostF;
+static SDL_GPUGraphicsPipeline *PipePost;
+static SDL_GPUSampler *SamplerPost;
+static SDL_GPUTexture *Glow, *BloomA, *BloomB, *BloomC, *BloomD;
+static int GlowW, GlowH;
+/* The remaster's lights (gfx_light) and how many of the frame's triangles are its fire's (GFX_GLOW): the frame being drawn's, and
+   the shown one's */
+typedef struct {
+    float x, y, w, reach, rgb[3];
+} Light;
+static Light Lights[GFX_MAX_LIGHTS], ShownLights[GFX_MAX_LIGHTS];
+static int NumLights, NumShownLights, NumGlow, NumShownGlow;
 /* The touch buttons, over the picture on the window itself (touch.h) */
 static SDL_GPUGraphicsPipeline *PipeOverlay;
+/* The glow: how bright a part of the picture has to be to have any (of 1), and how much of the near and the wide one is put back */
+#define BLOOM_FROM 0.7f
+#define BLOOM_NEAR 0.65f
+#define BLOOM_WIDE 0.9f
 #define OVERLAY_MAX_VERTS 6000
 static int TargetW, TargetH;
 static int ScreenW = 640, ScreenH = 480;
@@ -266,7 +284,8 @@ static const char *const FS_SRC =
     "SamplerState smp : register(s0, space2);\n"
     "SamplerState smp1 : register(s1, space2);\n"
     "SamplerComparisonState smp2 : register(s2, space2);\n"
-    "cbuffer U : register(b0, space3) { float4 mode; float4 view; float4 l0; float4 l1; float4 l2; float4 lp; float4 sn; };\n"
+    "cbuffer U : register(b0, space3) { float4 mode; float4 view; float4 l0; float4 l1; float4 l2; float4 lp; float4 sn;\n"
+    "                                   float4 la[6]; float4 lc[6]; };\n"
     "struct In { centroid float2 uv : TEXCOORD0; centroid float4 col : TEXCOORD1; float3 at : TEXCOORD2; float3 nrm : TEXCOORD3; };\n"
     "#define sun (sn.xyz)\n"
     "float3 relit(float3 c, float3 n) {\n"
@@ -288,12 +307,24 @@ static const char *const FS_SRC =
     "      sum += shade.SampleCmpLevelZero(smp2, s.xy + float2(x, y) * (lp.x * 1.25), s.z);\n"
     "  return sum / 9.0;\n"
     "}\n"
+    "float3 torches(float3 p, float3 n) {\n"
+    "  float3 sum = float3(0.0, 0.0, 0.0);\n"
+    "  for (int k = 0; k < 6; k++) {\n"
+    "    float3 d = la[k].xyz - p;\n"
+    "    float dd = dot(d, d), q = dd * la[k].w;\n"
+    "    if (q < 1.0) {\n"
+    "      float f = (1.0 - q) * (1.0 - q) / (1.0 + 8.0 * q);\n"
+    "      sum += lc[k].rgb * (f * (0.3 + 0.7 * saturate(dot(n, d) * rsqrt(dd + 1.0))));\n"
+    "    }\n"
+    "  }\n"
+    "  return sum;\n"
+    "}\n"
     "float4 main(In i) : SV_Target0 {\n"
     "  float3 p = float3((i.at.x - view.x * i.at.z) * view.y, (view.z * i.at.z - i.at.y) * view.w, i.at.z);\n"
     "  float3 px = ddx(p), py = ddy(p);\n"
     "  float2 ux = ddx(i.uv), uy = ddy(i.uv);\n"
     "  float3 fn = cross(px, py);\n"
-    "  if (mode.y > 3.5) return float4(tex.Sample(smp, i.uv).rgb, 1.0);\n"
+    "  if (mode.y > 3.5) return tex.Sample(smp, i.uv);\n"
     "  float3 c = i.col.rgb;\n"
     "  if (mode.y > 0.5) {\n"
     "    float4 t = tex.Sample(smp, i.uv);\n"
@@ -331,15 +362,59 @@ static const char *const FS_SRC =
     "      float3 base = c;\n"
     "      float3 h = normalize(sun - normalize(p));\n"
     "      float spot = pow(saturate(dot(n, h)), 8.0 + gloss * gloss * 120.0) * lit * step(0.0, ndl);\n"
-    "      c = base * (1.0 + float3(1.5, 1.15, 0.65) * (saturate(ndl) * lit));\n"
+    "      c = base * (1.0 + float3(1.5, 1.15, 0.65) * (saturate(ndl) * lit) + (i.col.a < 0.45 ? float3(0.0, 0.0, 0.0) : torches(p, n)));\n"
     "      c += spot * lerp(float3(0.3, 0.3, 0.3) * gloss, base * 2.5, metal);\n"
     "      c = graded(c * 1.15, 1.3);\n"
     "    } else {\n"
     "      float sh = min(lit, smoothstep(-0.1, 0.25, dot(fn, sun)));\n"
-    "      c = graded(relit(saturate(c), fn) * lerp(0.62, 1.0, sh), 1.1);\n"
+    "      c = graded(relit(saturate(c), fn) * lerp(0.62, 1.0, sh) + saturate(c) * torches(p, fn), 1.1);\n"
     "    }\n"
     "  }\n"
-    "  return float4(saturate(c), mode.x);\n"
+    "  return float4(saturate(c), mode.z > 0.5 ? (i.col.a > 0.45 ? 1.0 : 0.0) : mode.x);\n"
+    "}\n";
+
+/* The remaster's glow: a picture drawn over the whole of another, from its three corners' numbers alone (no vertices) */
+static const char *const POST_VS_SRC =
+    "struct Out { float2 uv : TEXCOORD0; float4 pos : SV_Position; };\n"
+    "Out main(uint id : SV_VertexID) {\n"
+    "  Out o;\n"
+    "  o.uv = float2(float((id << 1) & 2), float(id & 2));\n"
+    "  o.pos = float4(o.uv.x * 2.0 - 1.0, 1.0 - o.uv.y * 2.0, 0.0, 1.0);\n"
+    "  return o;\n"
+    "}\n";
+
+/* mode.x says which step. 0: a's bright parts, made a quarter the size (mode.yz: a texel of a; mode.w: how bright counts; a's alpha
+ * is how much of the world it is, so the HUD doesn't glow). 1: a blurred along mode.yz, a texel that way. 2: a made a quarter the
+ * size. 3: a with the two blurred ones (b, c) put over it, mode.y and mode.z of each. */
+static const char *const POST_FS_SRC =
+    "Texture2D<float4> a : register(t0, space2);\n"
+    "Texture2D<float4> b : register(t1, space2);\n"
+    "Texture2D<float4> c : register(t2, space2);\n"
+    "SamplerState sa : register(s0, space2);\n"
+    "SamplerState sb : register(s1, space2);\n"
+    "SamplerState sc : register(s2, space2);\n"
+    "cbuffer U : register(b0, space3) { float4 mode; };\n"
+    "float4 main(float2 uv : TEXCOORD0) : SV_Target0 {\n"
+    "  if (mode.x < 0.5 || (mode.x > 1.5 && mode.x < 2.5)) {\n"
+    "    float3 sum = float3(0.0, 0.0, 0.0);\n"
+    "    for (int y = 0; y < 2; y++) {\n"
+    "      for (int x = 0; x < 2; x++) {\n"
+    "        float4 t = a.Sample(sa, uv + (float2(x, y) * 2.0 - 1.0) * mode.yz);\n"
+    "        float k = saturate((max(t.r, max(t.g, t.b)) - mode.w) / (1.0 - mode.w));\n"
+    "        sum += mode.x < 0.5 ? t.rgb * (k * k * t.a) : t.rgb;\n"
+    "      }\n"
+    "    }\n"
+    "    return float4(sum * 0.25, 1.0);\n"
+    "  }\n"
+    "  if (mode.x < 1.5) {\n"
+    "    float3 sum = a.Sample(sa, uv).rgb * 0.227027;\n"
+    "    sum += (a.Sample(sa, uv + mode.yz * 1.3846).rgb + a.Sample(sa, uv - mode.yz * 1.3846).rgb) * 0.3162162;\n"
+    "    sum += (a.Sample(sa, uv + mode.yz * 3.2308).rgb + a.Sample(sa, uv - mode.yz * 3.2308).rgb) * 0.0702703;\n"
+    "    return float4(sum, 1.0);\n"
+    "  }\n"
+    "  float3 t = a.Sample(sa, uv).rgb;\n"
+    "  float3 g = b.Sample(sb, uv).rgb * mode.y + c.Sample(sc, uv).rgb * mode.z;\n"
+    "  return float4(1.0 - (1.0 - t) * (1.0 - saturate(g)), 1.0);\n"
     "}\n";
 
 /* The sun's map: the same vertices, each put where the sun sees it (view, l0, l1, l2 as FS_SRC's); only those of the world
@@ -390,6 +465,10 @@ typedef long(__stdcall *D3DCompileFn)(const void *, size_t, const char *, const 
 #include "shaders/shadow_frag.h"
 #include "shaders/shadow_vert_msl.h"
 #include "shaders/shadow_frag_msl.h"
+#include "shaders/post_vert.h"
+#include "shaders/post_frag.h"
+#include "shaders/post_vert_msl.h"
+#include "shaders/post_frag_msl.h"
 #endif
 
 /* A shader from its code for the GPU API in use */
@@ -413,7 +492,8 @@ static SDL_GPUShader *create_shader(const void *code, size_t size, const char *e
     return s;
 }
 
-/* src and profile are the HLSL's, which Direct3D's are compiled from as the game starts. Vulkan's are the shaders in shaders/, compiled
+/* shadow: 1 for the sun's map's shaders, 2 for the glow's, 0 for the picture's own.
+ * src and profile are the HLSL's, which Direct3D's are compiled from as the game starts. Vulkan's are the shaders in shaders/, compiled
  * ahead to SPIR-V, and Metal's those made into MSL by SPIRV-Cross, which calls each one's entry point main0 (make.sh). */
 static SDL_GPUShader *make_shader(const char *src, const char *profile, SDL_GPUShaderStage stage, int samplers, int uniforms, int shadow) {
 #ifdef _WIN32
@@ -442,12 +522,20 @@ static SDL_GPUShader *make_shader(const char *src, const char *profile, SDL_GPUS
     (void)src;
     (void)profile;
     if (SDL_GetGPUShaderFormats(Device) & SDL_GPU_SHADERFORMAT_MSL) {
+        if (shadow == 2) {
+            return create_shader(vertex ? post_vert_msl : post_frag_msl, vertex ? sizeof(post_vert_msl) - 1 : sizeof(post_frag_msl) - 1, "main0",
+                                 SDL_GPU_SHADERFORMAT_MSL, stage, samplers, uniforms);
+        }
         if (shadow) {
             return create_shader(vertex ? shadow_vert_msl : shadow_frag_msl, vertex ? sizeof(shadow_vert_msl) - 1 : sizeof(shadow_frag_msl) - 1,
                                  "main0", SDL_GPU_SHADERFORMAT_MSL, stage, samplers, uniforms);
         }
         return create_shader(vertex ? gfx_vert_msl : gfx_frag_msl, vertex ? sizeof(gfx_vert_msl) - 1 : sizeof(gfx_frag_msl) - 1, "main0",
                              SDL_GPU_SHADERFORMAT_MSL, stage, samplers, uniforms);
+    }
+    if (shadow == 2) {
+        return create_shader(vertex ? (const void *)post_vert_spv : (const void *)post_frag_spv,
+                             vertex ? sizeof(post_vert_spv) : sizeof(post_frag_spv), "main", SDL_GPU_SHADERFORMAT_SPIRV, stage, samplers, uniforms);
     }
     if (shadow) {
         return create_shader(vertex ? (const void *)shadow_vert_spv : (const void *)shadow_frag_spv,
@@ -513,8 +601,9 @@ static SDL_GPUGraphicsPipeline *make_pipeline_for(SDL_GPUShader *vs, SDL_GPUShad
     p.target_info.num_color_targets = format != SDL_GPU_TEXTUREFORMAT_INVALID;
     p.target_info.has_depth_stencil_target = has_depth != 0;
     p.target_info.depth_stencil_format = has_depth ? SDL_GPU_TEXTUREFORMAT_D32_FLOAT : SDL_GPU_TEXTUREFORMAT_INVALID;
+    /* (depth 2: tested, none written: the remaster's fire, behind what's nearer) */
     p.depth_stencil_state.enable_depth_test = depth != 0;
-    p.depth_stencil_state.enable_depth_write = depth != 0;
+    p.depth_stencil_state.enable_depth_write = depth == 1;
     p.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     return SDL_CreateGPUGraphicsPipeline(Device, &p);
 }
@@ -566,12 +655,126 @@ static void make_sun(void) {
     }
 }
 
+/* What the remaster's glow needs, made as the renderer starts: without, the picture's shown as it's drawn */
+static void make_glow(void) {
+    SDL_GPUGraphicsPipelineCreateInfo p;
+    SDL_GPUColorTargetDescription c;
+    SDL_GPUSamplerCreateInfo sc;
+
+    PostV = make_shader(POST_VS_SRC, "vs_5_1", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 2);
+    PostF = make_shader(POST_FS_SRC, "ps_5_1", SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1, 2);
+    if (PostV == NULL || PostF == NULL) {
+        return;
+    }
+    SDL_zero(p);
+    SDL_zero(c);
+    c.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    p.vertex_shader = PostV;
+    p.fragment_shader = PostF;
+    p.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    p.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    p.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    p.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    p.target_info.color_target_descriptions = &c;
+    p.target_info.num_color_targets = 1;
+    PipePost = SDL_CreateGPUGraphicsPipeline(Device, &p);
+    SDL_zero(sc);
+    sc.min_filter = SDL_GPU_FILTER_LINEAR;
+    sc.mag_filter = SDL_GPU_FILTER_LINEAR;
+    sc.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sc.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    SamplerPost = SDL_CreateGPUSampler(Device, &sc);
+    if (PipePost == NULL || SamplerPost == NULL) {
+        fprintf(stderr, "No glow: %s\n", SDL_GetError());
+        PipePost = NULL;
+    }
+}
+
+/* Its pictures, as big as the game's (and remade when that's another size): 0 if there's no glow */
+static int ready_glow(void) {
+    static int off = -1;
+    SDL_GPUTextureCreateInfo t;
+    SDL_GPUTexture **all[] = { &Glow, &BloomA, &BloomB, &BloomC, &BloomD };
+    size_t i;
+
+    if (off < 0) {
+        const char *e = getenv("CRASHBASH_GFX_BLOOM"); /* a test's: 0 for none */
+
+        off = e != NULL && e[0] == '0';
+    }
+    if (PipePost == NULL || off) {
+        return 0;
+    }
+    if (Glow != NULL && GlowW == TargetW && GlowH == TargetH) {
+        return BloomD != NULL;
+    }
+    for (i = 0; i < SDL_arraysize(all); i++) {
+        if (*all[i] != NULL) {
+            SDL_ReleaseGPUTexture(Device, *all[i]);
+        }
+    }
+    SDL_zero(t);
+    t.type = SDL_GPU_TEXTURETYPE_2D;
+    t.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    t.layer_count_or_depth = 1;
+    t.num_levels = 1;
+    t.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    for (i = 0; i < SDL_arraysize(all); i++) {
+        int by = i == 0 ? 1 : i < 3 ? 4 : 16;
+
+        t.width = (Uint32)(TargetW / by > 0 ? TargetW / by : 1);
+        t.height = (Uint32)(TargetH / by > 0 ? TargetH / by : 1);
+        *all[i] = SDL_CreateGPUTexture(Device, &t);
+    }
+    GlowW = TargetW;
+    GlowH = TargetH;
+    return Glow != NULL && BloomA != NULL && BloomB != NULL && BloomC != NULL && BloomD != NULL;
+}
+
+/* One step of it: a (and b and c) drawn over the whole of to, as mode says (POST_FS_SRC) */
+static void post_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *to, SDL_GPUTexture *a, SDL_GPUTexture *b, SDL_GPUTexture *c, float m0, float m1,
+                      float m2, float m3) {
+    SDL_GPUColorTargetInfo ct;
+    SDL_GPUTextureSamplerBinding tb[3];
+    SDL_GPURenderPass *pass;
+    float mode[4] = { m0, m1, m2, m3 };
+
+    SDL_zero(ct);
+    ct.texture = to;
+    ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    pass = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
+    SDL_BindGPUGraphicsPipeline(pass, PipePost);
+    tb[0].texture = a;
+    tb[1].texture = b != NULL ? b : a;
+    tb[2].texture = c != NULL ? c : a;
+    tb[0].sampler = tb[1].sampler = tb[2].sampler = SamplerPost;
+    SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);
+    SDL_PushGPUFragmentUniformData(cmd, 0, mode, sizeof(mode));
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+}
+
+/* The picture with its glow, into Glow: the world's bright parts (a fire, the sun on pale stone) spread a little way and a long way */
+static void draw_glow(SDL_GPUCommandBuffer *cmd) {
+    float aw = (float)(GlowW / 4 > 0 ? GlowW / 4 : 1), ah = (float)(GlowH / 4 > 0 ? GlowH / 4 : 1);
+    float cw = (float)(GlowW / 16 > 0 ? GlowW / 16 : 1), ch = (float)(GlowH / 16 > 0 ? GlowH / 16 : 1);
+
+    post_pass(cmd, BloomA, Target, NULL, NULL, 0, 1.0f / (float)GlowW, 1.0f / (float)GlowH, BLOOM_FROM);
+    post_pass(cmd, BloomB, BloomA, NULL, NULL, 1, 1 / aw, 0, 0);
+    post_pass(cmd, BloomA, BloomB, NULL, NULL, 1, 0, 1 / ah, 0);
+    post_pass(cmd, BloomC, BloomA, NULL, NULL, 2, 1 / aw, 1 / ah, 0);
+    post_pass(cmd, BloomD, BloomC, NULL, NULL, 1, 1 / cw, 0, 0);
+    post_pass(cmd, BloomC, BloomD, NULL, NULL, 1, 0, 1 / ch, 0);
+    post_pass(cmd, Glow, Target, BloomA, BloomC, 3, BLOOM_NEAR, BLOOM_WIDE, 0);
+}
+
 /* For the picture the game's drawn into */
 static SDL_GPUGraphicsPipeline *make_pipeline(SDL_GPUShader *vs, SDL_GPUShader *fs, SDL_GPUBlendFactor src, SDL_GPUBlendFactor dst, SDL_GPUBlendOp op, int blend, int depth) {
     return make_pipeline_for(vs, fs, src, dst, op, blend, depth, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, Samples, 1);
 }
 
-static SDL_GPUGraphicsPipeline **const Pipes[] = { &PipeOpaque, &PipeDepth, &PipeHalf, &PipeAdd, &PipeSub, &PipeQuarter };
+static SDL_GPUGraphicsPipeline **const Pipes[] = { &PipeOpaque, &PipeDepth, &PipeHalf, &PipeAdd, &PipeSub, &PipeQuarter, &PipeGlow };
 
 /* They're made for a number of samples. */
 static int make_pipelines(void) {
@@ -588,7 +791,8 @@ static int make_pipelines(void) {
     PipeAdd = make_pipeline(ShaderV, ShaderF, SDL_GPU_BLENDFACTOR_ONE, SDL_GPU_BLENDFACTOR_ONE, SDL_GPU_BLENDOP_ADD, 1, 0);
     PipeSub = make_pipeline(ShaderV, ShaderF, SDL_GPU_BLENDFACTOR_ONE, SDL_GPU_BLENDFACTOR_ONE, SDL_GPU_BLENDOP_REVERSE_SUBTRACT, 1, 0);
     PipeQuarter = make_pipeline(ShaderV, ShaderF, SDL_GPU_BLENDFACTOR_SRC_ALPHA, SDL_GPU_BLENDFACTOR_ONE, SDL_GPU_BLENDOP_ADD, 1, 0);
-    return PipeOpaque && PipeDepth && PipeHalf && PipeAdd && PipeSub && PipeQuarter;
+    PipeGlow = make_pipeline(ShaderV, ShaderF, SDL_GPU_BLENDFACTOR_ONE, SDL_GPU_BLENDFACTOR_ONE, SDL_GPU_BLENDOP_ADD, 1, 2);
+    return PipeOpaque && PipeDepth && PipeHalf && PipeAdd && PipeSub && PipeQuarter && PipeGlow;
 }
 
 /* The most the card can do, of what's asked for. */
@@ -1049,6 +1253,7 @@ int gfx_init(void *window, const GfxConfig *config) {
         sun_set(up, round);
     }
     make_sun();
+    make_glow();
     Samples = sample_count(config->antialias);
     Smooth = config->smooth;
     if (!make_pipelines()) {
@@ -1241,7 +1446,25 @@ int gfx_mark_shows(int what) {
     return was;
 }
 
+void gfx_light(float x, float y, float w, float reach, float r, float g, float b) {
+    Light *l;
+
+    if (NumLights >= GFX_MAX_LIGHTS || !(w > 1) || !(reach > 0)) {
+        return;
+    }
+    l = &Lights[NumLights++];
+    l->x = x;
+    l->y = y;
+    l->w = w;
+    l->reach = reach;
+    l->rgb[0] = r;
+    l->rgb[1] = g;
+    l->rgb[2] = b;
+}
+
 void gfx_begin_frame(void) {
+    NumLights = 0;
+    NumGlow = 0;
     NumTris = 0;
     NumLoose = 0;
     NumClips = 0;
@@ -1269,6 +1492,7 @@ void gfx_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend) {
         HaveWas = 0;
         return;
     }
+    NumGlow += blend == GFX_GLOW;
     t = &Tris[NumTris++];
     memcpy(t->v, v, sizeof(t->v));
     t->tex = tex;
@@ -1942,6 +2166,28 @@ static void sort_tris(void) {
     for (i = NumShown - 1; i >= 0; i--) {
         Order[counts[maxK - Shown[i].key]++] = i;
     }
+    /* the remaster's fire (GFX_GLOW) is added to what's behind it, so it's drawn after the last of the world's solid faces, wherever
+       its own place in the order is: it tests their depths, and what's drawn later still (the HUD) is over it */
+    if (NumShownGlow > 0) {
+        static int held[1024];
+        int last = -1, n = 0, to = 0;
+
+        for (i = NumShown - 1; i >= 0 && last < 0; i--) {
+            const Tri *t = &Shown[Order[i]];
+
+            if (t->depth && t->blend == GFX_OPAQUE && t->lit && t->lit != 4) {
+                last = i;
+            }
+        }
+        for (i = 0; i <= last; i++) {
+            if (Shown[Order[i]].blend == GFX_GLOW && n < (int)SDL_arraysize(held)) {
+                held[n++] = Order[i];
+            } else {
+                Order[to++] = Order[i];
+            }
+        }
+        memcpy(&Order[to], held, sizeof(int) * (size_t)n);
+    }
 }
 
 /* Depth for the triangles that test it, from 1 to the projection's furthest. */
@@ -2290,7 +2536,7 @@ static void part_build(Part *p) {
         const Tri *t = &Shown[Order[i]];
         const GfxTex *tex = t->tex;
         int textured = tex != NULL;
-        int passes = (t->blend != GFX_OPAQUE && textured) ? 2 : 1;
+        int passes = (t->blend != GFX_OPAQUE && t->blend != GFX_GLOW && textured) ? 2 : 1;
         int k;
 
         if (!tri_shows(t, PartJob.step)) {
@@ -2298,11 +2544,11 @@ static void part_build(Part *p) {
         }
         for (k = 0; k < passes; k++) {
             int b = (passes == 2 && k == 0) ? -2 : t->blend;
-            int depth = b == GFX_OPAQUE ? t->depth : 0;
+            int depth = b == GFX_OPAQUE || b == GFX_GLOW ? t->depth : 0;
             Run *r = p->nruns ? &p->runs[p->nruns - 1] : NULL;
             GpuVert *o = &p->verts[p->used];
 
-            if (depth) {
+            if (depth && b == GFX_OPAQUE) {
                 b = BLEND_DEPTH;
             }
             if (r == NULL || r->blend != b || r->textured != textured || r->clip != t->clip || r->sharp != (textured && tex->sharp)) {
@@ -2317,7 +2563,7 @@ static void part_build(Part *p) {
             put_vert(&o[0], &t->v[0], t->moving ? &t->from[0] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[0]);
             put_vert(&o[1], &t->v[1], t->moving ? &t->from[1] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[1]);
             put_vert(&o[2], &t->v[2], t->moving ? &t->from[2] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[2]);
-            if (PartJob.reach && depth && t->lit && t->lit != 4) {
+            if (PartJob.reach && b == BLEND_DEPTH && t->lit && t->lit != 4) {
                 reach_add(&p->reach, o);
             }
             p->used += 3;
@@ -2464,7 +2710,7 @@ static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step,
         const Tri *t = &Shown[Order[i]];
         const GfxTex *tex = t->tex;
         int textured = tex != NULL;
-        int passes = (t->blend != GFX_OPAQUE && textured) ? 2 : 1;
+        int passes = (t->blend != GFX_OPAQUE && t->blend != GFX_GLOW && textured) ? 2 : 1;
         int p;
 
         if (!tri_shows(t, step)) {
@@ -2479,10 +2725,10 @@ static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step,
 
         for (p = 0; p < passes && used + 3 <= MAX_TRIS * 3 && numRuns < MAX_TRIS; p++) {
             int b = (passes == 2 && p == 0) ? -2 : t->blend; /* -2: the opaque texels of a semi-transparent triangle */
-            int depth = b == GFX_OPAQUE ? t->depth : 0;
+            int depth = b == GFX_OPAQUE || b == GFX_GLOW ? t->depth : 0;
             Run *r = numRuns ? &runs[numRuns - 1] : NULL;
 
-            if (depth) {
+            if (depth && b == GFX_OPAQUE) {
                 b = BLEND_DEPTH;
             }
             if (r == NULL || r->blend != b || r->textured != textured || r->clip != t->clip || r->sharp != (textured && tex->sharp)) {
@@ -2497,7 +2743,7 @@ static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step,
             put_vert(&gv[used++], &t->v[0], t->moving ? &t->from[0] : NULL, step, tex, depth, smooth, t->lit, t->n[0]);
             put_vert(&gv[used++], &t->v[1], t->moving ? &t->from[1] : NULL, step, tex, depth, smooth, t->lit, t->n[1]);
             put_vert(&gv[used++], &t->v[2], t->moving ? &t->from[2] : NULL, step, tex, depth, smooth, t->lit, t->n[2]);
-            if (reaching && depth && t->lit && t->lit != 4) {
+            if (reaching && b == BLEND_DEPTH && t->lit && t->lit != 4) {
                 reach_add(&reach, &gv[used - 3]);
             }
             r->count += 3;
@@ -2663,7 +2909,7 @@ static void draw_shadows(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) 
 static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const Run *runs, int first, int last, int psx) {
     SDL_GPUBufferBinding vb;
     SDL_GPUTextureSamplerBinding tb[3];
-    float view[4] = { 0, 1, 0, 1 }, rows[20];
+    float view[4] = { 0, 1, 0, 1 }, rows[20], lights[GFX_MAX_LIGHTS * 8];
     int i;
 
     /* the game's projection, from its screen back into its view (FS_SRC); the launcher's examples are as the game draws them */
@@ -2677,6 +2923,26 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
     rows[16] = -SunAxes[2][0];
     rows[17] = -SunAxes[2][1];
     rows[18] = -SunAxes[2][2];
+    /* the remaster's lights, each where it is in the view (FS_SRC's la: the last of each how far it reaches, as 1 over its square)
+       and its colour (lc), which flickers as a fire's does: by the clock, each its own way */
+    SDL_zero(lights);
+    for (i = 0; i < GFX_MAX_LIGHTS; i++) {
+        lights[i * 4 + 3] = 1e30f;
+    }
+    for (i = 0; ShownRelight && !psx && i < NumShownLights; i++) {
+        const Light *l = &ShownLights[i];
+        float t = (float)(SDL_GetTicks() % 100000) / 1000.0f;
+        float f = 0.84f + 0.10f * SDL_sinf(t * 9.7f + (float)i * 2.1f) + 0.06f * SDL_sinf(t * 23.3f + (float)i * 4.3f);
+        float cx = ((l->x + ViewExtra) / ((float)ScreenW + ViewExtra * 2) * 2.0f - 1.0f) * l->w, cy = (1.0f - l->y / (float)ScreenH * 2.0f) * l->w;
+
+        lights[i * 4] = (cx - view[0] * l->w) * view[1];
+        lights[i * 4 + 1] = (view[2] * l->w - cy) * view[3];
+        lights[i * 4 + 2] = l->w;
+        lights[i * 4 + 3] = 1 / (l->reach * l->reach);
+        lights[GFX_MAX_LIGHTS * 4 + i * 4] = l->rgb[0] * f;
+        lights[GFX_MAX_LIGHTS * 4 + i * 4 + 1] = l->rgb[1] * f;
+        lights[GFX_MAX_LIGHTS * 4 + i * 4 + 2] = l->rgb[2] * f;
+    }
     /* the second atlas and the sun's map, or what stands in for them */
     tb[1].texture = SurfTex != NULL ? SurfTex : SurfNone;
     tb[1].sampler = SamplerSmooth;
@@ -2687,7 +2953,7 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
     for (i = first; i < last; i++) {
         const Run *r = &runs[i];
-        float mode[28];
+        float mode[28 + GFX_MAX_LIGHTS * 8];
         int pipe;
 
         mode[1] = 1;
@@ -2712,6 +2978,12 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
             pipe = 5;
             mode[0] = 0.25f;
             mode[1] = 3;
+            break;
+        case GFX_GLOW:
+            /* (the launcher's examples have no depths of the world's to test) */
+            pipe = psx ? 3 : 6;
+            mode[0] = 1;
+            mode[1] = 1;
             break;
         case -2:
             pipe = 0;
@@ -2741,6 +3013,7 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
         mode[2] = ShownRelight && !psx && (r->blend == GFX_OPAQUE || r->blend == -2 || r->blend == BLEND_DEPTH) ? 1.0f : 0.0f;
         SDL_memcpy(&mode[4], view, sizeof(view));
         SDL_memcpy(&mode[8], rows, sizeof(rows)); /* l0, l1, l2, lp and sn */
+        SDL_memcpy(&mode[28], lights, sizeof(lights)); /* la and lc */
         SDL_BindGPUGraphicsPipeline(pass, psx ? PsxPipes[pipe] : *Pipes[pipe]);
         if (psx) {
             SDL_Rect c = ShownClips[r->clip];
@@ -2754,7 +3027,8 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
             SDL_SetGPUScissor(pass, &ShownClips[r->clip]);
         }
         tb[0].texture = r->blend == BLEND_PICTURE ? Base : Atlas;
-        tb[0].sampler = Smooth && !r->sharp && !(psx && PsxLike == GFX_PSX_TEXELS) ? SamplerSmooth : Sampler;
+        /* (a fire's picture is always smoothed: it's a few texels of flame, far bigger on the picture) */
+        tb[0].sampler = (Smooth || r->blend == GFX_GLOW) && !r->sharp && !(psx && PsxLike == GFX_PSX_TEXELS) ? SamplerSmooth : Sampler;
         SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);
         SDL_PushGPUFragmentUniformData(cmd, 0, mode, sizeof(mode));
         SDL_DrawGPUPrimitives(pass, r->count, 1, r->first, 0);
@@ -2920,7 +3194,7 @@ static void draw_shown(float step) {
     Uint32 overlay_first;
     float overlay_alpha[2];
     SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(Device);
-    SDL_GPUTexture *swap = NULL;
+    SDL_GPUTexture *swap = NULL, *shown = Target;
     Uint32 sw = 0, sh = 0;
     int shot_launcher = 0;
     GpuVert *gv;
@@ -3163,6 +3437,11 @@ static void draw_shown(float step) {
         PsxShown = 1;
     }
 
+    /* the remaster's look has a glow, in a picture of its own: the game's is what the next one starts from, and is left as it is */
+    if (ShownRelight && ready_glow()) {
+        draw_glow(cmd);
+        shown = Glow;
+    }
     if (ShotPath != NULL) {
         SDL_GPUCopyPass *c2 = SDL_BeginGPUCopyPass(cmd);
         SDL_GPUTextureRegion src;
@@ -3170,7 +3449,7 @@ static void draw_shown(float step) {
 
         SDL_zero(src);
         SDL_zero(dst);
-        src.texture = Target;
+        src.texture = shown;
         src.w = TargetW;
         src.h = TargetH;
         src.d = 1;
@@ -3194,7 +3473,7 @@ static void draw_shown(float step) {
         AcquireFailed = 0;
 
         SDL_zero(b);
-        b.source.texture = Target;
+        b.source.texture = shown;
         b.source.w = TargetW;
         b.source.h = TargetH;
         b.destination.texture = to;
@@ -3247,7 +3526,7 @@ static void draw_shown(float step) {
         SDL_WaitForGPUFences(Device, true, &f, 1);
         SDL_ReleaseGPUFence(Device, f);
         px = SDL_MapGPUTransferBuffer(Device, from, false);
-        s = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_ABGR8888, px, w * 4);
+        s = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_XBGR8888, px, w * 4);
         if (s != NULL) {
             SDL_SavePNG(s, ShotPath);
             SDL_DestroySurface(s);
@@ -3562,6 +3841,9 @@ void gfx_end_frame(void) {
     memcpy(ShownView, RelightView, sizeof(ShownView));
     ShownClear = ClearPending;
     ClearPending = 0;
+    memcpy(ShownLights, Lights, sizeof(ShownLights));
+    NumShownLights = NumLights;
+    NumShownGlow = NumGlow;
     /* a test run that's after speed draws now and then, when it wants a shot, and while new textures are waiting to go up */
     if (DrawEvery > 1 && ShotPath == NULL && NumDirty == 0 && ++DrawnSince < DrawEvery) {
         gfx_begin_frame();

@@ -734,20 +734,30 @@ static const char *const BuiltIn[] = {
     /* the great stone head at the back, its mouth the way in (a wall in the dark inside it), and a mossy stack each side of it */
     "36 20481 a135_rampage_ruins.pak models/Levels/Crash2/Temple/Ruin_BigHead_02.igz shade=0.85 turn=90 whole box=-1250,1250,60,3000,1400,3600",
     "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_wall_Blue.igz "
-    "shade=0.1 turn=90 box=-900,900,60,1900,2650,2800",
+    "shade=0.1 turn=90 box=-900,900,820,2300,2300,2450",
     "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
     "crop=1.50,1.74,-2.60,-2.00 turn=90 shade=0.7 box=-1300,1300,55,65,1340,3400",
     "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.8 whole box=-2500,-1300,700,1900,1750,2950",
     "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.8 whole turn=180 box=1300,2500,700,1900,1750,2950",
+    /* and a wall across the back of the cut the head stands in, from its ground up to the cliff's foot */
+    "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_wall_Blue.igz "
+    "shade=0.6 turn=90 box=-1400,1400,30,1100,3200,3380",
+    /* the back bank is cut for the head: stone steps up each side of the cut, so nothing shows under the grass */
+    "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=90 box=-1350,-1200,30,440,1330,1770",
+    "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=90 box=-1350,-1200,30,850,1740,2180",
+    "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=90 box=-1350,-1200,30,1060,2150,3420",
+    "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=270 box=1200,1350,30,440,1330,1770",
+    "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=270 box=1200,1350,30,850,1740,2180",
+    "36 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=270 box=1200,1350,30,1060,2150,3420",
     /* painted idols at the back corners, and torches round the floor */
     "36 20481 t111_crash_cove.pak models/Levels/Crash1/L107_HogWild/L107_VillageIdol01.igz whole turn=60 box=-3250,-2650,800,2400,1250,1850",
     "36 20481 t111_crash_cove.pak models/Levels/Crash1/L107_HogWild/L107_VillageIdol01.igz whole turn=120 box=2700,3300,800,2400,1250,1850",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=-2760,-2440,230,1000,-2660,-2340",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=2490,2810,230,1000,-2660,-2340",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=-2760,-2440,230,1000,-860,-540",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=2490,2810,230,1000,-860,-540",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=-2760,-2440,230,1000,840,1160",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole box=2490,2810,230,1000,840,1160",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=-2760,-2440,230,1000,-2660,-2340",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=2490,2810,230,1000,-2660,-2340",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=-2760,-2440,230,1000,-860,-540",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=2490,2810,230,1000,-860,-540",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=-2760,-2440,230,1000,840,1160",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=2490,2810,230,1000,840,1160",
     /* the wall behind, each side of it */
     "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_Temple_Wall_Blue.igz "
     "shade=0.7 turn=90 box=-3900,-1300,850,2420,2700,3050",
@@ -1130,6 +1140,10 @@ static void add_prop(const char *line) {
             p->fit.whole = 1;
         } else if (strcmp(word, "leaves") == 0) {
             p->fit.leaves = 1;
+        } else if (strcmp(word, "fire") == 0) {
+            p->fit.fire = 1;
+        } else if (strncmp(word, "fire=", 5) == 0) {
+            p->fit.fire = (float)atof(word + 5);
         } else if (strcmp(word, "spin") == 0) {
             p->fit.spin = last - first + 1;
         } else if (strncmp(word, "size=", 5) == 0) {
@@ -1219,6 +1233,67 @@ static void pieces_off(void) {
     NumBroken = 0;
 }
 
+/* The fire's pictures (model.h): from a level of Nitro-Fueled's that has fires, read only if a piece burns */
+static RemasterImage FireImages[2];
+
+static void load_fire(void) {
+    static const char *const In[] = { "t132_tiger_temple.pak", "h100_hub_chunk_lost_ruins.pak" };
+    static const char *const File[2] = { "ColorMap,textures@!VFX!Fire!FXT_ANIM_flameBodyLarge02ADD`tga,111.igz",
+                                         "ColorMap,textures@!VFX!CTR!fxt_anim_fire_add`tga,111.igz" };
+    int i, k;
+
+    for (i = 0; i < NumProps && Props[i].fit.fire <= 0; i++) {
+    }
+    if (i == NumProps) {
+        return;
+    }
+    for (k = 0; k < 2; k++) {
+        uint32_t *rgba = NULL;
+        int w = 0, h = 0;
+
+        for (i = 0; i < (int)SDL_arraysize(In) && rgba == NULL; i++) {
+            rgba = nitro_read_image(In[i], File[k], nitro_folder(), &w, &h);
+        }
+        if (rgba == NULL || w != h || w % REMASTER_FIRE_FRAMES != 0 || w > 2048) {
+            remaster_note("remaster: no picture of a fire is read (%s): the torches aren't lit", File[k]);
+            free(rgba);
+            return;
+        }
+        /* its alpha is the fire's shape: its colours dimmed by it, as it's added whole to what's behind it */
+        for (i = 0; i < w * h; i++) {
+            uint32_t c = rgba[i], a = c >> 24;
+
+            rgba[i] = 0xFF000000u | ((c & 0xFF) * a / 255) | ((c >> 8 & 0xFF) * a / 255) << 8 | ((c >> 16 & 0xFF) * a / 255) << 16;
+        }
+        /* a frame 128 texels a side is as much as a torch's fire shows of it, and the atlas is shared */
+        while (w / REMASTER_FIRE_FRAMES > 128 && w % 2 == 0) {
+            int x, y, j;
+
+            for (y = 0; y < h / 2; y++) {
+                for (x = 0; x < w / 2; x++) {
+                    const uint32_t *q = &rgba[(size_t)y * 2 * w + x * 2];
+                    uint32_t out = 0xFF000000u;
+
+                    for (j = 0; j < 24; j += 8) {
+                        out |= (((q[0] >> j & 0xFF) + (q[1] >> j & 0xFF) + (q[w] >> j & 0xFF) + (q[w + 1] >> j & 0xFF) + 2) / 4) << j;
+                    }
+                    rgba[(size_t)y * (w / 2) + x] = out;
+                }
+            }
+            w /= 2;
+            h /= 2;
+        }
+        FireImages[k].rgba = rgba;
+        FireImages[k].w = w;
+        FireImages[k].h = h;
+    }
+    remaster_note("remaster: a fire's pictures read, %d and %d a side", FireImages[0].w, FireImages[1].w);
+}
+
+const RemasterImage *remaster_fire_image(int which) {
+    return SDL_GetAtomicInt(&Phase) == 2 && FireImages[0].rgba != NULL && FireImages[1].rgba != NULL ? &FireImages[which != 0] : NULL;
+}
+
 static void load_props(void) {
     char path[1024];
     size_t size = 0, i;
@@ -1247,6 +1322,7 @@ static void load_props(void) {
     AddingBuiltIn = 0;
     whole_models_free();
     pieces_off();
+    load_fire();
 }
 
 const RemasterMesh *remaster_prop_mesh(int bank, int entity, const uint8_t *drawn, int *index) {

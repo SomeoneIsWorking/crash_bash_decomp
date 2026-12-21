@@ -15,7 +15,10 @@ typedef struct GfxVert {
 } GfxVert;
 
 /* Blends, as the PS1's semi-transparency modes. */
-enum { GFX_OPAQUE = -1, GFX_HALF = 0, GFX_ADD = 1, GFX_SUB = 2, GFX_ADD_QUARTER = 3 };
+enum { GFX_OPAQUE = -1, GFX_HALF = 0, GFX_ADD = 1, GFX_SUB = 2, GFX_ADD_QUARTER = 3, GFX_GLOW = 4 };
+/* GFX_GLOW isn't the PS1's: the remaster's fire. Added to the picture whole, as GFX_ADD (all its texels but the clear ones), but
+   behind what's nearer in the world (it tests the depths its layer's solid faces wrote, gfx_set_depth, and writes none), and drawn
+   after all the world's solid faces, wherever its key puts it. */
 
 typedef struct GfxTex {
     float u0, v0, us, vs; /* where it is in the atlas: origin and scale per texel */
@@ -139,6 +142,11 @@ void gfx_was(const float *was);
 void gfx_sun(float to[3]);
 /* Whether that sun casts shadows: the renderer can draw its map (gfx.c, draw_shadows) */
 int gfx_sun_casts(void);
+/* A light of the remaster's in the frame being drawn (a torch's fire), on the world's faces round it: where it is on the game's
+   screen (x, y and w, as a GfxVert's), how far it reaches in the view's units, and its colour (1: as bright as the picture's own).
+   It flickers. GFX_MAX_LIGHTS a frame; more are left out. */
+#define GFX_MAX_LIGHTS 6
+void gfx_light(float x, float y, float w, float reach, float r, float g, float b);
 
 /* An icon, made sharp at 4x if icons is on (GfxConfig), or else as gfx_texture. Its id has to be another than the same pixels' as gfx_texture. */
 const GfxTex *gfx_texture_icon(uint64_t id, const void *pixels, int width_texels, int height, int bpp, const void *palette);

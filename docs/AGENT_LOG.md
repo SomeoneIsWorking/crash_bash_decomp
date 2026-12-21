@@ -67,7 +67,8 @@ The remaster layer (docs/REMASTER.md, REMASTER_PLAN.md; draft PR 34, branch `cla
 has Nitro-Fueled's heroes (in a T), crates, stone blocks, fruit and plants, and its whole arena of placed Nitro-Fueled pieces (a
 first layout, by eye). Next there: the user's word on the layout (which pieces, where; `scratch/nf/arena.py` writes the lines, and
 `shot.sh LIST NAME [wide]` beside it shoots the game with a list), then the heroes' animation (the plan's phase 4), at the user's
-go. Not done for the arena: the shafts of light and effects are the game's; a two-layer material is face by face, not mixed.
+go. Not done for the arena: the shafts of light and effects are the game's, but for the torches' fire; a two-layer material is
+face by face, not mixed.
 **The remaster is Windows only for now (the user's word), and its
 shadow work stalls the Linux build in an arena under the container's software Vulkan, with the remaster off too
 (REMASTER.md, Windows only for now): that has to be fixed before PR 34 goes into `main`.**
@@ -692,6 +693,18 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 ## Session log
 
 Newest first, a few lines each. Details are in the commits.
+
+- 2026-12-21 (night, after that): the user's report and word: something under the stone head "tripping out and going on
+  forever", and bloom, and the tiki torches lit. All three, on Windows (REMASTER.md, Fire, its light and the glow; No gaps).
+  The first was gaps between the arena's pieces, where each picture kept the last (the game never clears an arena's picture):
+  the picture now starts dark with placed pieces, and the gaps under the head have stone in them (`CRASHBASH_REMASTER_GAPS=1`
+  paints any pink). The torches burn with Nitro-Fueled's own fire pictures on cards (a new blend, `GFX_GLOW`, depth-tested and
+  drawn after the world), each a flickering light in the fragment shader (`gfx_light`), and the picture's bright parts glow
+  (`draw_glow`, a picture of its own that's shown; the HUD's left out by the game's picture's alpha). The timed run at the
+  user's settings takes as long as the build before it (59.6 s against 59.4 s for 3000 frames), and with the remaster off the
+  picture is the same to the pixel. The GLSL has it too and the Linux menu draws with it; the Linux arena still isn't run.
+  Gotcha: a blended triangle that should test the world's depths has to be drawn after the world's solid faces, whatever its
+  key, and the HUD's models are depth-layered too (so "after the last depth-layered face" isn't enough: not light class 0 or 4).
 
 - 2026-12-21 (night, last): the user's word: hide the blob shadows. The game's one blob model (the powerups' 8193, under
   heroes, crates and fruit) is left out with the remaster on in Jungle Bash, where the sun casts real shadows (`blob_left_out`

@@ -1598,6 +1598,33 @@ const char *nitro_folder(void) {
     return path;
 }
 
+uint32_t *nitro_read_image(const char *archive, const char *file, const char *dir, int *w, int *h) {
+    Sources *list = dir != NULL ? sources_in(dir) : NULL;
+    Pak k;
+    const PakFile *f;
+    uint8_t *b;
+    uint32_t *rgba = NULL;
+    int i, at = -1;
+
+    if (list == NULL) {
+        return NULL;
+    }
+    memset(&k, 0, sizeof(k));
+    for (i = 0; i < list->n && at < 0; i++) {
+        if (SDL_strcasecmp(base_name(list->s[i].inner != NULL ? list->s[i].inner : list->s[i].path), archive) == 0) {
+            at = i;
+        }
+    }
+    if (at >= 0 && open_source(&k, list, at)) {
+        f = pak_find(&k, file);
+        b = f != NULL ? pak_read(&k, f) : NULL;
+        rgba = b != NULL ? read_picture(b, f->size, w, h, 0) : NULL;
+        free(b);
+        pak_close(&k);
+    }
+    return rgba;
+}
+
 int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, const char *dir) {
     Sources *list;
     Pak k;

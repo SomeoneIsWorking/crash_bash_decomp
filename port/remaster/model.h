@@ -71,6 +71,8 @@ typedef struct {
     float box[6];    /* that place, in the game's model's own units: x from and to, up from and to (up is -y), z from and to (z grows
                         away from the eye). The piece fills it, or with "whole" stands in the middle of its floor */
     float turn;      /* a placed piece's "turn=DEGREES" about its upright, before it's fitted */
+    float fire;      /* "fire" or "fire=N": a fire burns on its top (a torch's bowl), N times as big as the piece is wide, and lights
+                        what's round it (remaster.c, draw_fire). 0: none */
     float tilt, roll; /* "tilt=DEGREES": leant so its far edge rises; "roll=DEGREES": so its right does; about the middle of the
                         box's floor, after it's fitted (a bank of grass) */
     float min[3], max[3]; /* a placed piece's model's extent once turned */
@@ -89,6 +91,12 @@ int remaster_prop_next(int bank, int entity, const uint8_t *drawn, int after);
 #define REMASTER_MAX_PROPS 320
 /* How it's put in place */
 const RemasterFit *remaster_prop_fit(int index);
+/* A fire's pictures, for the pieces that burn (RemasterFit.fire): Nitro-Fueled's own, each REMASTER_FIRE_FRAMES frames a side in one
+   picture, bright on black to be added to what's behind it. which 0: a flame's body, standing (its frames upside down, the last
+   row first, as that game keeps them); 1: puffs of fire, each row after the last, for what rises off it. NULL if a piece has no
+   fire, or they aren't read */
+#define REMASTER_FIRE_FRAMES 8
+const RemasterImage *remaster_fire_image(int which);
 
 /* Making one (model.c, for nitro.c): room for nvert points and ntri triangles in all, 0 if there's no memory */
 int remaster_mesh_reserve(RemasterMesh *m, int nvert, int ntri);

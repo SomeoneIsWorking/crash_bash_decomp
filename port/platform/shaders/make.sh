@@ -1,5 +1,6 @@
 #!/bin/sh
-# Makes the renderer's shaders for Vulkan and Metal from gfx.vert and gfx.frag, and the sun's map's from shadow.vert and shadow.frag, as
+# Makes the renderer's shaders for Vulkan and Metal from gfx.vert and gfx.frag, the sun's map's from shadow.vert and shadow.frag, and the
+# remaster's glow's from post.vert and post.frag, as
 # the C headers gfx.c includes: SPIR-V for Vulkan (gfx_vert.h, gfx_frag.h), and MSL for Metal made from that by SPIRV-Cross
 # (gfx_vert_msl.h, gfx_frag_msl.h), whose entry points it calls main0. Run it in the port's Linux container after changing them:
 # tools/dl sh port/platform/shaders/make.sh
@@ -8,7 +9,7 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-for name in gfx shadow; do
+for name in gfx shadow post; do
 for stage in vert frag; do
     glslangValidator -V --vn "${name}_${stage}_spv" -o "${name}_${stage}.h" "$name.${stage}"
     glslangValidator -V -o "$tmp/$name.$stage.spv" "$name.$stage"

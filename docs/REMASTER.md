@@ -63,6 +63,7 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   | Word | What it does |
   | --- | --- |
   | `leaves` | Its faces show from both sides: grass blades, a flower |
+  | `fire`, `fire=N` | A fire burns on its top (a torch's bowl), N times as big as the piece is wide, and lights what's round it (Fire, its light and the glow, below) |
 | `whole` | Its own shape kept: one size every way, the largest that fits the box (a plant, a fruit). A flat box, a picture that faces the eye, is fitted by its other two ways |
   | `spin` | The line's run of entities is a flat picture's frames of something turning once round: the model turns about its upright with them |
   | `size=N` | Times the size it's fitted to |
@@ -124,9 +125,32 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   (the powerups' 8193, one model for all), is left out where the real ones are: with the remaster on, in an arena whose pieces
   are the remaster's, and only if the renderer can cast (`blob_left_out` in remaster.c, with the arenas' banks; the user's
   word: hide them). In the game's other arenas it stays, as what isn't swapped there casts nothing else. A lit TNT, which is
-  still the game's model, has neither now. Not done: no bloom; the sun's the same in every arena.
+  still the game's model, has neither now. Not done: the sun's the same in every arena.
+  **Fire, its light and the glow** (the user's word, 2026-12-21: bloom, and the tiki torches lit). A placed piece with `fire`
+  (Jungle Bash's six torches) burns: Nitro-Fueled's own pictures of fire, read with the models from a level that has them
+  (`fxt_anim_fire_add` and `FXT_ANIM_flameBodyLarge02ADD` in `t132_tiger_temple.pak` or `h100_hub_chunk_lost_ruins.pak`: 64
+  frames each in one picture; none read, no fire), each frame on a card that faces the eye (`draw_fire` in remaster.c): the
+  flame's body standing in the bowl, two of its frames at once (that picture is kept upside down, its last row first), and
+  three puffs that rise off it one after another, smaller and dimmer as they go. A new blend draws them, `GFX_GLOW`
+  (gfx.h): added to the picture, behind what's nearer in the world (it tests the depths the world wrote and writes none),
+  always smoothed, and drawn after the last of the world's solid faces wherever its key is, so it's over the arena and under
+  the HUD. Each fire is a light too (`gfx_light`, six a frame): warm, reaching about seven torch-widths, on the remaster's
+  faces and the game's own, worked out at each pixel with the sun's (`torches` in the fragment shader), and flickering by the
+  clock. The glow is the picture's bright parts spread out and put back over it (`draw_glow` in gfx.c: brighter than 0.7 of
+  white, made a quarter the size and blurred, then a sixteenth and blurred again, both laid over the picture), into a picture
+  of its own that's then shown: the game's is what the next one starts from. A solid face's alpha in the game's picture says
+  whether it's the world's, so the HUD doesn't glow. `CRASHBASH_GFX_BLOOM=0` leaves it out, for a test. It's on wherever the
+  remaster's look is, the menus too. No smoke, no sparks, and the fires cast no shadows.
+  **No gaps** (the user's report, 2026-12-21: something under the stone head "tripping out and going on forever"). The game's
+  own arena covers the whole picture, so the game never clears it, and each picture starts as the last: where the new pieces
+  left a gap, the last picture showed through, again and again as the view moved. Two things: with placed pieces drawn the
+  picture starts dark (`draw_placed` calls `gfx_clear`), and the gaps under the head are closed: the back bank is cut for the
+  head, and there was nothing at the cut's sides or its back, so stone steps go up each side and a wall across the back,
+  and the dark wall inside the mouth only fills the mouth. `CRASHBASH_REMASTER_GAPS=1` starts the picture bright pink
+  instead, to find any: what's left in Jungle Bash is a few slivers between the leaves at the top.
   **Windows only for now** (the user's word, 2026-12-21: this proof of concept is Windows only). The same shaders are in GLSL
-  (`shaders/gfx.vert`, `gfx.frag`, `shadow.vert`, `shadow.frag`) and compile, and the Linux build's menu draws with them, but
+  (`shaders/gfx.vert`, `gfx.frag`, `shadow.vert`, `shadow.frag`, and the glow's `post.vert`, `post.frag`) and compile, and the
+  Linux build's menu draws with them, glow and all, but
   under the container's software Vulkan (lavapipe, Mesa 22.3) the Linux build stalls as an arena starts, **with the remaster
   off too**: each picture's 400 draw calls take over a second in the driver and its memory grows until it's killed (the last
   commit before the shadows runs the same 330 frames in a second). Not the shadow read (a fragment shader without it stalls the
@@ -242,9 +266,8 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
 - Only on foot. Where a hero rides or holds something that's part of its model (Pogo's stick, a tank, the mallet, a keg, a cart, a fish,
   a dino, Ballistix), the game's own model stays until the new ones move: a stiff hero there has no prop and is the wrong size.
 - The new models are heroes, props and an arena's placed pieces, only what `draw_verts` draws, each in the place of one of the
-  game's. Only Jungle Bash's arena is laid out; every other arena is the game's own, relit. Effects are a later step of the
-  plan. No shadow map yet: the relit faces have the sun's slope but nothing casts, and the new arena's pieces cast nothing on each
-  other.
+  game's. Only Jungle Bash's arena is laid out; every other arena is the game's own, relit. The only new effect is a torch's
+  fire (Fire, its light and the glow); the game's own effects (an explosion, a crate's pieces) are still the game's.
 - Nitro-Fueled's skeleton is Havok's, in each driver's `behaviors/.../CharacterAssets/Driver<Name>.hkx` (Havok 2014 packfile:
   `hkaSkeleton`, bones `Bone_Root`, `Bone_Pelvis`, `Bone_L_Thigh`...), and its moves in `anims/Drivers/Driver<Name>.hka`.
 - Only Crash's archives have been read in the cloud. A hero's archives are found by the driver's name, exactly

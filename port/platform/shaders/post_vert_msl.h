@@ -1,0 +1,22 @@
+/* post.vert as MSL, made by make.sh with SPIRV-Cross from its SPIR-V */
+static const char post_vert_msl[] =
+    "#include <metal_stdlib>\n"
+    "#include <simd/simd.h>\n"
+    "\n"
+    "using namespace metal;\n"
+    "\n"
+    "struct main0_out\n"
+    "{\n"
+    "    float2 v_uv [[user(locn0)]];\n"
+    "    float4 gl_Position [[position]];\n"
+    "};\n"
+    "\n"
+    "vertex main0_out main0(uint gl_VertexIndex [[vertex_id]])\n"
+    "{\n"
+    "    main0_out out = {};\n"
+    "    out.v_uv = float2(float((int(gl_VertexIndex) << 1) & 2), float(int(gl_VertexIndex) & 2));\n"
+    "    out.gl_Position = float4((out.v_uv.x * 2.0) - 1.0, 1.0 - (out.v_uv.y * 2.0), 0.0, 1.0);\n"
+    "    return out;\n"
+    "}\n"
+    "\n"
+    ;

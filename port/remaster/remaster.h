@@ -57,5 +57,9 @@ uint32_t draw_face_average(const struct DrawFace *f);
    Not drawn if it's off the picture, or (solid: a face of a closed shape, not a leaf's card) turned away from the eye. */
 void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const signed char normals[3][3], const void *tex,
                        const float uv[6], uint64_t object, int32_t face, int32_t solid, int32_t shadow_only, const float *was);
+/* draw.c: a triangle of the remaster's fire, its picture added to what's behind it and hidden by what's nearer in the world (gfx.h,
+   GFX_GLOW). Between draw_depth(1) and (0), as the model it burns on */
+void draw_remaster_glow(int32_t layer, const ViewPoint q[3], uint32_t rgba, const void *tex, const float uv[6], uint64_t object,
+                        int32_t face, const float *was);
 
 #endif
