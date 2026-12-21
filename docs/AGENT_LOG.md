@@ -65,7 +65,8 @@ leads**, add any new gotcha, and add one short entry at the top of the
 
 The remaster layer (docs/REMASTER.md, REMASTER_PLAN.md; draft PR 34, branch `claude/project-thread-rmn27e`): the Jungle Bash slice
 has Nitro-Fueled's heroes, posed every frame from the game's own moves (pose.c; on foot only), crates, stone blocks, fruit and
-plants, its whole arena of placed Nitro-Fueled pieces (a first layout, by eye), Nitro-Fueled's racer icons on the HUD, plants
+plants, its whole arena of placed Nitro-Fueled pieces (a first layout, by eye; a ziggurat at its back and palms on its banks
+since the user's report of 2026-12-21), Nitro-Fueled's racer icons on the HUD, stretched to the faces' places, plants
 that sway, and the crate's explosion drawn with Nitro-Fueled's fire and smoke. Next there: the user's word on all of it, by
 playing (none of the last day's work has been played by hand, only seen in shots); `scratch/nf/edge.py` and `tobuiltin.py`
 write the arena's lines, and `shot.sh LIST NAME [wide]` beside them shoots the game with a list. Not done: the shafts of light,
@@ -705,6 +706,12 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-21 (night): the user's report on the remaster's arena: a black square at the back, the back looked overlapped, stretch
+  the HUD's icons, more jungle and fewer flowers. The square was the dark sheet in the stone head's mouth: the head, its two
+  stacks and the two slanted walls went for Crash 1's ziggurat, solid (REMASTER.md, The back, again). The racer icons are cut
+  from their margins and drawn 1.45 times as wide (`FACE_STRETCH`). Palms, banana ferns, roots, a log and totems on the banks;
+  flower clumps 18 to 2. Checked in shots, the plain game's picture unchanged (0 pixels), about 15.5 s for the busiest 900
+  frames at the user's settings. Not run: `identical`, the play-test suites, hand play, Linux.
 - 2026-12-21 (late evening): the user's word on the list of what would make the remaster look better: do it all. Done, a commit each
   (REMASTER.md, The rest of the list): Nitro-Fueled's racer icons for the HUD's faces; plants that sway in a wind, moved in
   the vertex shaders; Crash 1's grass on the banks, the remaster's pictures always filtered and cut-outs antialiased by

@@ -253,7 +253,10 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   better, one piece at a time, each seen in the game and committed on its own):
   - **The HUD.** A hero's face on the panel is Nitro-Fueled's own icon of that racer from its menus (`remaster_face` in
     remaster.c, drawn by draw.c in the face's place and filtered), for the five heroes that game has one of; N. Brio, Koala Kong
-    and Rilla Roo keep the game's. The panel's text and bars are the game's, drawn crisp (`gfx_texture_crisp`).
+    and Rilla Roo keep the game's. The panel's text and bars are the game's, drawn crisp (`gfx_texture_crisp`). The icon is
+    stretched (the user's word, later that day: stretch them out): the game's own faces are drawn wide to fill their place, and
+    an icon stood unstretched in its middle was small and narrow beside them. The head, cut from the icon's clear margin, is
+    as tall as the place and `FACE_STRETCH` (1.45) times as wide as it would be unstretched.
   - **Wind.** A piece with `sway=N` moves in a wind (N times as far as a plant does; `leaves` pieces that aren't a fringe or
     the ground have 1 unless told, the canopy 0.3): each point's weight is how high it is on its piece (none at its foot), kept
     in the point's fourth normal byte, and the three vertex shaders move it by a slow gust and a quicker flutter (`swayed`,
@@ -351,7 +354,8 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
       over them (`leaves`; the user's word: grass there isn't a flat picture), 42 of them, leant as the bank is;
     - at the back a great mossy stone head (`Ruin_BigHead_02`), its mouth the way in, with a dark sheet inside it, a mossy stack
       each side, painted idols at the back corners and six tiki torches round the floor. (The first, Papu's Pyramid's ziggurat,
-      flickered and didn't fit: the user's word);
+      flickered and didn't fit: the user's word). The head and its stacks went later for Crash 1's ziggurat (The back,
+      again, below);
     - Lost Ruins' walls (`H130_Big_Temple_Wall_Blue` behind, `H130_Big_wall_Blue` from the temple out to each side and down the
       left, `H130_Blue_brick_trim_09` as the low broken walls by the near edge);
     - Tiger Temple's stone face statue where the game's two pale stones stand, and `ZiggRoof01` and `03`, carved blocks, down the right;
@@ -362,6 +366,21 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
 
     It's a first layout, by eye from shots in 4:3 and 16:9, for the user to say what to change: the pieces' places are near the
     game's, their look is Nitro-Fueled's. `scratch/nf/arena.py` (not committed) writes the lines.
+
+    **The back, again, and the banks' jungle** (the user's report, 2026-12-21: a black square there, and the back looked as if
+    it overlapped; more of the jungle and fewer flowers). The black square was the dark sheet in the stone head's mouth, and
+    the overlaps the head, the mossy stack each side of it and the two walls slanted out from it, which ran through the stacks.
+    All of those are gone. In the bank's cut stands Crash 1's ziggurat (`Crash_Ziggurat01` from Mystery Caves' archive, 7506
+    triangles, a quarter turn so its carved front and doorway face the floor): solid, so nothing dark has to fill it, and the
+    game's two flames (x -616 and 573, 1904 up, z 2359) burn on its towers' tops. The straight walls behind, the idols and the
+    torches are as they were. On the banks (`edge_plants.py`): palms of five kinds (`C1_PalmTree01`, `Short01`, `Short02`,
+    `Tall01`, `01_Exotic`; none on the near side, where they'd stand before the floor; a palm is stood by its trunk's foot,
+    `STAND`, not its crown's width, and shaded 0.68, its pale trunk being too bright by the dark stone), banana-leaved ferns
+    (`A115_Foliage_03_fern03`), roots, a mossy log and two totems (`T132_Totem01`). The flower clumps went from 18 to 2 and the
+    red bromeliads from 15 to 3. The list is 311 lines of `BuiltIn` and the frame's triangles 189,600 (182,800 before).
+    Seen in shots; the busiest 900 frames at the user's settings took about 15.5 s (15.0 is full speed), a little less than
+    before, the stacks and walls being gone. Not looked for a use: `C1_Bush01` to `03` (their leaves read white), `C1_CanopyTree01`
+    and `C1_PalmCluster01` (5471 and 7457 triangles each).
 - **Looking into Nitro-Fueled's models**:
   - `nfview` (`port/remaster/tools/nfview.c`, built by name: `cmake --build --preset windows-clang --target nfview`) draws any of
     its models to a PNG, a grid of them with numbers, read as the game reads them: `nfview OUT.png ARCHIVE MODEL...` or `@LIST`,
