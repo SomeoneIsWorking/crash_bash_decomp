@@ -10,5 +10,8 @@
 const char *nitro_folder(void);
 /* Hero n's model (1 to 8, as remaster_hero_mesh) from the archives in dir, into m (empty): 1 if there was one */
 int nitro_read_hero(RemasterMesh *m, int hero, const char *dir);
+/* Any model of that game, the file at that path (its end, no letter case) in the archive of that name: its pictures from the same
+   archive. 1 if there was one */
+int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, const char *dir);
 
 #endif

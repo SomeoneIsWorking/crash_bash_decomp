@@ -12,11 +12,12 @@
 
 struct subengine;
 
-/* A hero as the game drew it this frame: the scene snapshot a remaster renderer works from */
+/* A hero or a swapped prop as the game drew it this frame: the scene snapshot a remaster renderer works from */
 typedef struct RemasterObject {
     const struct subengine *sub; /* the game's object, only to tell one from another */
     int32_t player;              /* 0 to 3, or -1 for a hero that's no player's (the adventure hub's) */
-    int32_t hero;                /* the game's hero_name, 1 to 8 */
+    int32_t hero;                /* the game's hero_name, 1 to 8, or 0 for a prop */
+    int32_t prop;                /* a prop's index (remaster/props.txt), or -1 for a hero */
     MATRIX view;                 /* its model's points into the view, as the game projects them */
     int16_t min[3], max[3];      /* its model's extent this frame, in its own axes (y down) */
     int32_t layer, otz_add, ot_len; /* where its view puts it in the frame's order */

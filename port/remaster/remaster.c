@@ -19,7 +19,7 @@
 #include "model.h"
 #include "remaster.h"
 
-#define MAX_OBJECTS 32
+#define MAX_OBJECTS 128
 
 static RemasterObject Objects[MAX_OBJECTS];
 static int Count;
@@ -225,16 +225,21 @@ const RemasterObject *remaster_objects(int *count) {
 }
 
 /* A model's picture in the renderer's atlas */
+/* hero 1 to 8, or a prop's 16 on */
 static const GfxTex *picture_of(int hero, int image, const RemasterImage *img) {
     return gfx_texture_art(0x52454D0000000000ULL | (uint64_t)hero << 16 | (uint64_t)image, img->rgba, img->w, img->h, img->w, img->h);
+}
+
+static const RemasterMesh *mesh_of(const RemasterObject *o) {
+    return o->prop >= 0 ? remaster_prop_index(o->prop) : remaster_hero_mesh(o->hero);
 }
 
 /* The models' pictures put in the renderer's atlas one a frame once they're read, so a hero's first sight doesn't do them all at once */
 static void warm_pictures(void) {
     static int hero = 1, image = 0;
 
-    while (hero <= 8) {
-        const RemasterMesh *m = remaster_hero_mesh(hero);
+    while (hero <= 16 + 64) {
+        const RemasterMesh *m = hero <= 8 ? remaster_hero_mesh(hero) : hero >= 16 ? remaster_prop_index(hero - 16) : NULL;
 
         if (m != NULL && image < m->nimages) {
             const RemasterImage *img = &m->images[image];
@@ -350,7 +355,7 @@ int remaster_take_verts(const SVECTOR *v, const uint8_t *runs) {
         }
     }
     o->verts += n;
-    return settings()->remaster && remaster_hero_mesh(o->hero) != NULL;
+    return settings()->remaster && mesh_of(o) != NULL;
 }
 
 /* The light, in the view's axes (x right, y down, z away): from above, a little left and in front */
@@ -392,8 +397,9 @@ static void draw_new(const RemasterObject *o) {
     static ViewPoint *proj;
     static float *shade;
     static int room;
-    const RemasterMesh *m = remaster_hero_mesh(o->hero);
-    float height, k, cx, cz, foot, mx, mz;
+    const RemasterMesh *m = mesh_of(o);
+    float height, k, cx, cz, foot, mx, mz, kx, ky, kz;
+    int key = o->prop >= 0 ? 16 + o->prop : o->hero;
     uint64_t name = (uint64_t)(uintptr_t)o->sub * 0x9E3779B97F4A7C15ULL ^ 0x52454D4153544552ULL;
     MATRIX before;
     SVECTOR centre;
@@ -418,8 +424,10 @@ static void draw_new(const RemasterObject *o) {
         room = m->nvert;
     }
     height = (float)(o->max[1] - o->min[1]);
-    height = usual_height(o->hero, height);
-    if (Snooping > 0 && NumHeights[o->hero] == HEIGHTS) {
+    if (o->prop < 0) {
+        height = usual_height(o->hero, height);
+    }
+    if (Snooping > 0 && o->prop < 0 && NumHeights[o->hero] == HEIGHTS) {
         fprintf(stderr, "remaster snoop: hero %d sized by the game's height %.0f (now %d), its new model's %.3f\n", o->hero, height,
                 o->max[1] - o->min[1], m->max[1] - m->min[1]);
     }
@@ -429,6 +437,13 @@ static void draw_new(const RemasterObject *o) {
     foot = (float)o->max[1];
     mx = (m->min[0] + m->max[0]) / 2;
     mz = (m->min[2] + m->max[2]) / 2;
+    kx = ky = kz = k;
+    if (o->prop >= 0) {
+        /* a prop fills the game's model's box, each way: a crate is a crate, whatever its size in the other game */
+        kx = (float)(o->max[0] - o->min[0]) / fmaxf(m->max[0] - m->min[0], 1e-6f);
+        ky = k;
+        kz = (float)(o->max[2] - o->min[2]) / fmaxf(m->max[2] - m->min[2], 1e-6f);
+    }
 
     view_get(&before);
     view_set_rotation(&o->view);
@@ -440,9 +455,9 @@ static void draw_new(const RemasterObject *o) {
         SVECTOR at;
         int i;
 
-        at.vx = (s16)lrintf(cx + (q[0] - mx) * k);
-        at.vy = (s16)lrintf(foot - (q[1] - m->min[1]) * k);
-        at.vz = (s16)lrintf(cz - (q[2] - mz) * k);
+        at.vx = (s16)lrintf(cx + (q[0] - mx) * kx);
+        at.vy = (s16)lrintf(foot - (q[1] - m->min[1]) * ky);
+        at.vz = (s16)lrintf(cz - (q[2] - mz) * kz);
         at.pad = 0;
         project_point(&at, &proj[v]);
         for (i = 0; i < 3; i++) {
@@ -482,7 +497,7 @@ static void draw_new(const RemasterObject *o) {
     for (p = 0; p < m->nparts; p++) {
         const RemasterPart *part = &m->parts[p];
         const RemasterImage *img = part->image >= 0 ? &m->images[part->image] : NULL;
-        const GfxTex *tex = img != NULL ? picture_of(o->hero, part->image, img) : NULL;
+        const GfxTex *tex = img != NULL ? picture_of(key, part->image, img) : NULL;
 
         for (t = part->first; t < part->first + part->count; t++) {
             const uint32_t *i = &m->tri[t * 3];
@@ -582,7 +597,23 @@ void remaster_owner(const struct subengine *sub) {
         o->sub = sub;
         o->player = player;
         o->hero = hero;
+        o->prop = -1;
         o->verts = 0;
         Taking = o;
+    } else if (hero == 0 && sub != NULL && !launcher_open() && Count < MAX_OBJECTS && sub->u6C.dbase >= &HeroModelBank[0] &&
+               sub->u6C.dbase < &HeroModelBank[DB_COUNT]) {
+        /* one of the props swapped (remaster/props.txt) */
+        int prop;
+
+        if (remaster_prop_mesh((int)(sub->u6C.dbase - HeroModelBank), sub->entity, &prop) != NULL) {
+            RemasterObject *o = &Objects[Count++];
+
+            o->sub = sub;
+            o->player = -1;
+            o->hero = 0;
+            o->prop = prop;
+            o->verts = 0;
+            Taking = o;
+        }
     }
 }

@@ -514,6 +514,80 @@ void remaster_note(const char *format, ...) {
     }
 }
 
+/* The game's other models swapped too (the props: crates and the like): a model of the bank, one entity of it or all (-1), and the
+   Nitro-Fueled archive and file of the model drawn instead. Built in, and more from remaster/props.txt in the user's folder, a line
+   each: BANK ENTITY ARCHIVE FILE (ENTITY * for all of them), # for a note. The first that matches is drawn. */
+#define MAX_PROPS 64
+typedef struct {
+    int bank, entity;
+    char archive[64], file[192];
+    RemasterMesh mesh;
+} Prop;
+static Prop Props[MAX_PROPS];
+static int NumProps;
+
+static void add_prop(int bank, int entity, const char *archive, const char *file) {
+    Prop *p;
+
+    if (NumProps >= MAX_PROPS) {
+        return;
+    }
+    p = &Props[NumProps];
+    p->bank = bank;
+    p->entity = entity;
+    SDL_strlcpy(p->archive, archive, sizeof(p->archive));
+    SDL_strlcpy(p->file, file, sizeof(p->file));
+    memset(&p->mesh, 0, sizeof(p->mesh));
+    if (nitro_read_model(&p->mesh, archive, file, nitro_folder())) {
+        remaster_note("remaster: model %d entity %d as %s's %s (%d triangles, %d pictures)", bank, entity, archive, file, p->mesh.ntri,
+                      p->mesh.nimages);
+        NumProps++;
+    } else {
+        remaster_mesh_free(&p->mesh);
+    }
+}
+
+static void load_props(void) {
+    char path[1024];
+    size_t size = 0;
+    char *text, *line, *next;
+
+    SDL_snprintf(path, sizeof(path), "%sremaster/props.txt", folders_user() != NULL ? folders_user() : "");
+    text = SDL_LoadFile(path, &size);
+    for (line = text; line != NULL && *line; line = next) {
+        size_t n = strcspn(line, "\r\n");
+        char entity[16], archive[64], file[192];
+        int bank;
+
+        next = line + n;
+        next += strspn(next, "\r\n");
+        line[n] = 0;
+        if (line[0] != '#' && sscanf(line, "%d %15s %63s %191[^\r\n]", &bank, entity, archive, file) == 4) {
+            add_prop(bank, entity[0] == '*' ? -1 : atoi(entity), archive, file);
+        }
+    }
+    SDL_free(text);
+}
+
+const RemasterMesh *remaster_prop_mesh(int bank, int entity, int *index) {
+    int i;
+
+    if (SDL_GetAtomicInt(&Phase) != 2) {
+        return NULL;
+    }
+    for (i = 0; i < NumProps; i++) {
+        if (Props[i].bank == bank && (Props[i].entity < 0 || Props[i].entity == entity)) {
+            *index = i;
+            return &Props[i].mesh;
+        }
+    }
+    return NULL;
+}
+
+const RemasterMesh *remaster_prop_index(int index) {
+    return SDL_GetAtomicInt(&Phase) == 2 && index >= 0 && index < NumProps ? &Props[index].mesh : NULL;
+}
+
 static int SDLCALL load_all(void *unused) {
     Uint64 start = SDL_GetTicks();
     int i;
@@ -522,7 +596,8 @@ static int SDLCALL load_all(void *unused) {
     for (i = 0; i < MAX_HEROES; i++) {
         load_hero(i);
     }
-    remaster_note("remaster: the heroes' models read in %d ms", (int)(SDL_GetTicks() - start));
+    load_props();
+    remaster_note("remaster: the models read in %d ms", (int)(SDL_GetTicks() - start));
     SDL_SetAtomicInt(&Phase, 2);
     return 0;
 }

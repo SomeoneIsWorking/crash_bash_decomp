@@ -53,6 +53,13 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   not the HUD (drawn flat, `w` of 1), not what's blended, not the remaster's own heroes, which are lit already (`gfx_own_light`),
   and not the launcher's examples. Faces are lit flat, a slope a face: no normals of the game's are smoothed yet.
 
+- **Props**: any of the game's models swapped for any of Nitro-Fueled's, by `remaster/props.txt` in the user's folder, a line each:
+  `BANK ENTITY ARCHIVE FILE`, the model bank's number (`DB_` in `modelbank.h`), the entity in it or `*` for all, the archive's name
+  and the model's path in it (its end will do); `#` for a note. Read with the heroes, its materials and pictures from the same
+  archive. A prop fills the game's model's box each way (a crate is a crate whatever its size in the other game), with its bottom where
+  the game's is. To find what to swap, `CRASHBASH_REMASTER_SNOOP=1` logs each model the game draws, once an overlay, with its extent
+  (and how each hero is sized).
+
 ## Nitro-Fueled's files
 
 Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by reading the files):

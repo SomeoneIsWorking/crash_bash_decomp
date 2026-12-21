@@ -46,6 +46,11 @@ void remaster_note(const char *format, ...) SDL_PRINTF_VARARG_FUNC(1);
 int remaster_models_ready(void);
 /* Where it came from, for the log: "file", "Nitro-Fueled", "stand-in" or "none" */
 const char *remaster_hero_source(int hero);
+/* A prop's new model (model.c, remaster/props.txt): for that model of the bank and entity, and its index; NULL for none, and until
+   all are read */
+const RemasterMesh *remaster_prop_mesh(int bank, int entity, int *index);
+/* And by its index */
+const RemasterMesh *remaster_prop_index(int index);
 
 /* Making one (model.c, for nitro.c): room for nvert points and ntri triangles in all, 0 if there's no memory */
 int remaster_mesh_reserve(RemasterMesh *m, int nvert, int ntri);

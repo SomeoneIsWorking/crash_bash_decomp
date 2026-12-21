@@ -870,6 +870,27 @@ static void free_sources(Sources *l) {
     l->n = 0;
 }
 
+/* Every archive, listed once (only the models' thread reads them): opening every archive's table takes most of a second */
+static Sources *sources_in(const char *dir) {
+    static Sources *list;
+    static char *listed;
+
+    if (list != NULL && listed != NULL && SDL_strcmp(listed, dir) == 0) {
+        return list;
+    }
+    if (list == NULL) {
+        list = SDL_calloc(1, sizeof(*list));
+        if (list == NULL) {
+            return NULL;
+        }
+    }
+    free_sources(list);
+    SDL_free(listed);
+    listed = SDL_strdup(dir);
+    list_sources(list, dir);
+    return list;
+}
+
 /* The source called driver<key><ending> (no letter case), or -1 */
 static int find_source(const Sources *l, const char *key, const char *ending) {
     char want[128];
@@ -979,16 +1000,64 @@ static int add_picture(RemasterMesh *m, Pak *mats, const char *name, char **seen
     return index;
 }
 
+/* A model's draw calls into m, each with its material's colour map from mats (NULL: none). A material's file is the handle's namespace up
+   to its first comma (the rest says which model asked), read once while the calls go on asking for it */
+static void read_calls(Igz *g, uint32_t md, Pak *mats, RemasterMesh *m, const char *what) {
+    uint64_t n = s1_64(g, md + 112), list_at = s1_64(g, md + 128) & 0x7FFFFFF, c;
+    char *seen_names[64], open_name[512] = "";
+    int seen_index[64], nseen = 0, have_mg = 0, i;
+    uint8_t *matfile = NULL;
+    Igz mg;
+
+    for (c = 0; c < n && c < 256; c++) {
+        uint64_t call = s1_64(g, list_at + 8 * c) & 0x7FFFFFF;
+        const char *space = NULL, *mat = handle_name(g, s1_32(g, call + 64), &space);
+        const char *pic = NULL;
+        int image = -1;
+
+        if (mat != NULL && space != NULL && mats != NULL) {
+            char file[512];
+
+            SDL_snprintf(file, sizeof(file), "%.*s.igz", (int)strcspn(space, ","), space);
+            if (SDL_strcasecmp(file, open_name) != 0) {
+                const PakFile *f = pak_find(mats, file);
+
+                if (have_mg == 1) {
+                    igz_free(&mg);
+                }
+                free(matfile);
+                SDL_strlcpy(open_name, file, sizeof(open_name));
+                matfile = f != NULL ? pak_read(mats, f) : NULL;
+                have_mg = matfile != NULL && igz_open(&mg, matfile, f->size) ? 1 : -1;
+            }
+        }
+        if (mat != NULL && have_mg == 1) {
+            pic = material_picture(&mg, mat);
+        }
+        if (pic != NULL) {
+            image = add_picture(m, mats, pic, seen_names, seen_index, &nseen);
+        }
+        if (!read_call(g, call, m, image)) {
+            remaster_note("remaster: %s's draw call %d isn't as expected: left out", what, (int)c);
+        }
+    }
+    if (have_mg == 1) {
+        igz_free(&mg);
+    }
+    free(matfile);
+    for (i = 0; i < nseen; i++) {
+        SDL_free(seen_names[i]);
+    }
+}
+
 int nitro_read_hero(RemasterMesh *m, int hero, const char *dir) {
     Sources *list;
     Pak skins, mats;
     const PakFile *mf = NULL;
-    uint8_t *model = NULL, *matfile = NULL;
-    Igz g, mg;
-    int have_mg = 0, ok = 0, i, k, nseen = 0, skins_at = -1, mats_at = -1;
+    uint8_t *model = NULL;
+    Igz g;
+    int ok = 0, k, skins_at = -1, mats_at = -1;
     uint32_t md;
-    char *seen_names[64];
-    int seen_index[64];
     const char *skins_path = "";
 
     memset(m, 0, sizeof(*m));
@@ -998,11 +1067,10 @@ int nitro_read_hero(RemasterMesh *m, int hero, const char *dir) {
     if (hero < 1 || hero > 8 || dir == NULL) {
         return 0;
     }
-    list = SDL_calloc(1, sizeof(*list));
+    list = sources_in(dir);
     if (list == NULL) {
         return 0;
     }
-    list_sources(list, dir);
     /* its model: the first of its names with one, and of two, the one whose model's name says it's this hero */
     for (k = 0; k < 4 && HeroKeys[hero - 1][k] != NULL; k++) {
         Pak try;
@@ -1052,51 +1120,13 @@ int nitro_read_hero(RemasterMesh *m, int hero, const char *dir) {
         remaster_note("remaster: %s has no driver's model that can be read", skins_path);
         goto done;
     }
-    {
-        uint64_t n = s1_64(&g, md + 112), list_at = s1_64(&g, md + 128) & 0x7FFFFFF, c;
-
-        for (c = 0; c < n && c < 256; c++) {
-            uint64_t call = s1_64(&g, list_at + 8 * c) & 0x7FFFFFF;
-            const char *space = NULL, *mat = handle_name(&g, s1_32(&g, call + 64), &space);
-            const char *pic = NULL;
-            int image = -1;
-
-            /* its material's file, once: the handle's namespace up to its first comma (the rest says which model asked) */
-            if (mat != NULL && space != NULL && mats.io != NULL && !have_mg) {
-                char file[512];
-                const PakFile *f;
-
-                SDL_snprintf(file, sizeof(file), "%.*s.igz", (int)strcspn(space, ","), space);
-                f = pak_find(&mats, file);
-                matfile = f != NULL ? pak_read(&mats, f) : NULL;
-                have_mg = matfile != NULL && igz_open(&mg, matfile, f->size) ? 1 : -1;
-            }
-            if (mat != NULL && have_mg == 1) {
-                pic = material_picture(&mg, mat);
-            }
-            if (pic != NULL) {
-                image = add_picture(m, &mats, pic, seen_names, seen_index, &nseen);
-            }
-            if (!read_call(&g, call, m, image)) {
-                remaster_note("remaster: %s's draw call %d isn't as expected: left out", mf->path, (int)c);
-            }
-        }
-    }
+    read_calls(&g, md, mats.io != NULL ? &mats : NULL, m, mf->path);
     ok = remaster_mesh_finish(m);
 done:
-    if (have_mg == 1) {
-        igz_free(&mg);
-    }
     igz_free(&g);
     free(model);
-    free(matfile);
     pak_close(&skins);
     pak_close(&mats);
-    for (i = 0; i < nseen; i++) {
-        SDL_free(seen_names[i]);
-    }
-    free_sources(list);
-    SDL_free(list);
     return ok;
 }
 
@@ -1132,4 +1162,45 @@ const char *nitro_folder(void) {
         }
     }
     return path;
+}
+
+int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, const char *dir) {
+    Sources *list;
+    Pak k;
+    const PakFile *f;
+    uint8_t *model = NULL;
+    Igz g;
+    uint32_t md;
+    int ok = 0, i, at = -1;
+
+    memset(m, 0, sizeof(*m));
+    memset(&k, 0, sizeof(k));
+    memset(&g, 0, sizeof(g));
+    list = dir != NULL ? sources_in(dir) : NULL;
+    if (list == NULL) {
+        return 0;
+    }
+    for (i = 0; i < list->n && at < 0; i++) {
+        if (SDL_strcasecmp(base_name(list->s[i].inner != NULL ? list->s[i].inner : list->s[i].path), archive) == 0) {
+            at = i;
+        }
+    }
+    if (at < 0 || !open_source(&k, list, at)) {
+        remaster_note("remaster: no Nitro-Fueled archive %s for %s", archive, file);
+        goto done;
+    }
+    f = pak_find(&k, file);
+    model = f != NULL ? pak_read(&k, f) : NULL;
+    if (model == NULL || !igz_open(&g, model, f->size) || !igz_first(&g, "igModelData", &md)) {
+        remaster_note("remaster: %s has no model %s that can be read", archive, file);
+        goto done;
+    }
+    /* a level's model has its materials and pictures in its own archive */
+    read_calls(&g, md, &k, m, file);
+    ok = remaster_mesh_finish(m);
+done:
+    igz_free(&g);
+    free(model);
+    pak_close(&k);
+    return ok;
 }
