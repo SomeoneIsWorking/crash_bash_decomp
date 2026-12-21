@@ -216,7 +216,8 @@ static RemasterImage shrink(const uint32_t *px, int w, int h, int pitch, int sid
     out.rgba = malloc(sizeof(uint32_t) * (size_t)out.w * (size_t)out.h);
     for (y = 0; out.rgba != NULL && y < out.h; y++) {
         for (x = 0; x < out.w; x++) {
-            uint32_t sum[4] = { 0, 0, 0, 0 }, n = 0, c = 0;
+            uint32_t sum[4] = { 0, 0, 0, 0 }, n = 0, c = 0, a;
+            uint64_t seen[3] = { 0, 0, 0 };
 
             for (j = 0; j < step && y * step + j < h; j++) {
                 for (i = 0; i < step && x * step + i < w; i++) {
@@ -225,16 +226,67 @@ static RemasterImage shrink(const uint32_t *px, int w, int h, int pitch, int sid
                     for (k = 0; k < 4; k++) {
                         sum[k] += (p >> (k * 8)) & 0xFF;
                     }
+                    /* the colour by how much each texel shows: a see-through texel's colour (a decal's red behind its letters) isn't
+                       seen, so isn't averaged in */
+                    for (k = 0; k < 3; k++) {
+                        seen[k] += (uint64_t)((p >> (k * 8)) & 0xFF) * (p >> 24);
+                    }
                     n++;
                 }
             }
+            a = sum[3];
             for (k = 0; k < 4 && n > 0; k++) {
-                c |= (sum[k] / n) << (k * 8);
+                c |= (k < 3 && a > 0 ? (uint32_t)(seen[k] / a) : sum[k] / n) << (k * 8);
             }
             out.rgba[(size_t)y * out.w + x] = c;
         }
     }
     return out;
+}
+
+/* A decal's see-through texels given the colour of the ones that show beside them, a few texels out: filtered, a letter's edge then
+   fades to nothing rather than to the colour behind it in the picture (a red fringe) */
+static void bleed(RemasterImage *im) {
+    int pass, x, y, d;
+    uint8_t *done = calloc((size_t)im->w * (size_t)im->h, 1);
+
+    if (done == NULL) {
+        return;
+    }
+    for (y = 0; y < im->h; y++) {
+        for (x = 0; x < im->w; x++) {
+            done[(size_t)y * im->w + x] = (im->rgba[(size_t)y * im->w + x] >> 24) >= 128;
+        }
+    }
+    for (pass = 0; pass < 4; pass++) {
+        for (y = 0; y < im->h; y++) {
+            for (x = 0; x < im->w; x++) {
+                uint32_t sum[3] = { 0, 0, 0 }, n = 0, *p = &im->rgba[(size_t)y * im->w + x];
+
+                if (done[(size_t)y * im->w + x] & 1) {
+                    continue;
+                }
+                for (d = 0; d < 4; d++) {
+                    int nx = x + (d == 0) - (d == 1), ny = y + (d == 2) - (d == 3);
+
+                    if (nx >= 0 && ny >= 0 && nx < im->w && ny < im->h && (done[(size_t)ny * im->w + nx] & 1)) {
+                        uint32_t q = im->rgba[(size_t)ny * im->w + nx];
+
+                        sum[0] += q & 0xFF, sum[1] += (q >> 8) & 0xFF, sum[2] += (q >> 16) & 0xFF;
+                        n++;
+                    }
+                }
+                if (n > 0) {
+                    *p = (*p & 0xFF000000u) | (sum[0] / n) | (sum[1] / n) << 8 | (sum[2] / n) << 16;
+                    done[(size_t)y * im->w + x] = 2; /* coloured this pass: a source from the next */
+                }
+            }
+        }
+        for (x = 0; x < im->w * im->h; x++) {
+            done[x] = done[x] != 0;
+        }
+    }
+    free(done);
 }
 
 int remaster_mesh_add_image(RemasterMesh *m, const uint32_t *rgba, int w, int h) {
@@ -262,6 +314,9 @@ int remaster_mesh_add_image(RemasterMesh *m, const uint32_t *rgba, int w, int h)
                 m->images[m->nimages].cutout = 1;
                 break;
             }
+        }
+        if (m->images[m->nimages].cutout) {
+            bleed(&m->images[m->nimages]);
         }
     }
     return m->nimages++;
