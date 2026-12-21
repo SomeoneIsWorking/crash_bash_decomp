@@ -69,11 +69,13 @@ first layout, by eye). Next there: the user's word on the layout (which pieces, 
 `shot.sh LIST NAME [wide]` beside it shoots the game with a list), then the heroes' animation (the plan's phase 4), at the user's
 go. Not done for the arena: the shafts of light and effects are the game's, but for the torches' fire; a two-layer material is
 face by face, not mixed. The frame's triangles are the remaster's budget: the Jungle Bash arena is at the edge of full speed
-at the user's settings (REMASTER.md, What paid for them), so whatever is added there has to be paid for, and timed
+at the user's settings (REMASTER.md, What paid for them), and since the banks' plants were spread it's about 5% under it
+in the busiest stretch (the user's word, 2026-12-22: not to worry about speed yet, only not to go overboard; to be dialled
+down later, REMASTER.md, A border that wanders), so whatever is added there has to be paid for, and timed
 (`--frames 600` and `1500` with `--fps 120 --vsync 1 --antialias 8 --upscale 4 --widescreen`, the difference being the
 busiest 900 frames, against the build before).
 For the look (the user's word: not AAA yet), told to the user biggest first and done one at a time at their word: the HUD
-(still the PS1's), the heroes' animation, the floor (plain, half the picture), things that move (wind, dust), sharper pictures
+(still the PS1's), the heroes' animation (the floor's done), things that move (wind, dust), sharper pictures
 (256 texels at most, no smaller copies), the game's own effects. The lighting pass is in (REMASTER.md, Light on the whole picture).
 **The remaster is Windows only for now (the user's word), and its
 shadow work stalls the Linux build in an arena under the container's software Vulkan, with the remaster off too
@@ -700,6 +702,13 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-22 (small hours): the user's word: start the floor. Done (REMASTER.md, The floor): Crash 1's cobbled dirt with
+  its normal map as one made sheet with the rim (`ground=N rim=W tint=R,G,B`), varied point by point, fallen leaves on it.
+  Then, while that was timed, three more words from them: a natural mud and grass border, not ruled lines; the foliage
+  spread, not clumped at the edges, and less clipping; and not to worry about speed yet, only not to go overboard. Done
+  (REMASTER.md, A border that wanders): the grass strips bend down the rim and out over the flat with a wandering edge
+  (`wander=`, `bend=`), and all the banks' plants are scattered together with room between them (`edge_plants.py`). 400
+  lines now. One timed run has the busiest stretch 5% under full speed: told to the user, with what to take out first.
 - 2026-12-21 (late night): the user asked what was still missing ("not AAA"): told, biggest first, the PS1 HUD, heroes that
   don't move, flat light, a plain floor, nothing moving, mixed sharpness, the game's own effects. Their word: start the
   lighting pass. Done (REMASTER.md, Light on the whole picture): the world's depths drawn once more from the eye, contact

@@ -65,6 +65,7 @@ typedef struct {
                         round: the model turns about its upright with them */
     float size;      /* "size=N": times the size it's fitted to */
     float shade;     /* "shade=N": times as bright (a plant of another game's brighter level, darkened to this one's) */
+    float tint[3];   /* "tint=R,G,B": its colours times these, each of 255 (a leaf that game colours itself; 1 each: as it is) */
     int with;        /* "with=BANK": only while a model of that bank is drawn too (an arena's: games share their objects), or -1 */
     int placed;      /* "box=X0,X1,UP0,UP1,Z0,Z1": a piece put in a place of its own within the game's model, which every such line
                         of that model stands in for together (an arena's walls, floor and temple, each a piece) */
@@ -88,7 +89,7 @@ int remaster_prop_pictures(int index);
 /* The next placed piece for that model after line `after`, or -1: all of them are drawn */
 int remaster_prop_next(int bank, int entity, const uint8_t *drawn, int after);
 /* The most lines there are */
-#define REMASTER_MAX_PROPS 320
+#define REMASTER_MAX_PROPS 400
 /* How it's put in place */
 const RemasterFit *remaster_prop_fit(int index);
 /* A fire's pictures, for the pieces that burn (RemasterFit.fire): Nitro-Fueled's own, each REMASTER_FIRE_FRAMES frames a side in one

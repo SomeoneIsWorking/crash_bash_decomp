@@ -605,6 +605,7 @@ typedef struct {
     float cs, sn;         /* turned about its upright */
     float tc, ts, rc, rs; /* leant about the middle of its foot: tilted, its far edge up, then rolled, its right up */
     float shade;          /* times as bright */
+    float tint[3];        /* and each colour times this */
     float height;         /* how tall it stands, for its place in the frame's order */
     int each;             /* a placed piece of an arena: each face has a place of its own in the frame's order, as the faces of
                              the game's model it stands in for have, so what the game draws itself (a shadow on the floor, a crate's
@@ -701,7 +702,7 @@ static void light_point(const RemasterObject *o, const RemasterMesh *m, const Fi
         }
     }
     for (i = 0; i < 3; i++) {
-        out[i] = col[i] * f->shade * (f->stands ? 0.58f + 0.42f * foot * (2 - foot) : 1);
+        out[i] = col[i] * f->shade * f->tint[i] * (f->stands ? 0.58f + 0.42f * foot * (2 - foot) : 1);
     }
 }
 
@@ -1341,6 +1342,7 @@ static void draw_placed(const RemasterObject *o) {
         f.rc = cosf(a);
         f.rs = sinf(a);
         f.shade = fit->shade;
+        memcpy(f.tint, fit->tint, sizeof(f.tint));
         f.height = e[1];
         f.each = 1;
         f.prop = 1;
@@ -1389,6 +1391,7 @@ static void draw_new(const RemasterObject *o) {
     f.cs = 1;
     f.tc = f.rc = 1;
     f.shade = 1;
+    f.tint[0] = f.tint[1] = f.tint[2] = 1;
     f.height = height;
     f.prop = o->prop >= 0;
     if (o->prop >= 0) {
@@ -1409,6 +1412,7 @@ static void draw_new(const RemasterObject *o) {
         f.ky *= fit->size;
         f.kz *= fit->size;
         f.shade = fit->shade;
+        memcpy(f.tint, fit->tint, sizeof(f.tint));
         if (fit->spin > 0) {
             /* a picture's frames of something turning: the model turned as far round as the frame is */
             float turn = 6.2831853f * (float)(o->entity - fit->first) / (float)fit->spin;

@@ -64,6 +64,11 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   | --- | --- |
   | `leaves` | Its faces show from both sides: grass blades, a flower |
   | `fringe=N` | With `crop=`: the piece is made a strip of grass with one long edge ragged, its picture N times along it; N less than 0 for the other edge (The floor's edge, below) |
+  | `wander=A` | A fringe's ragged edge wanders and isn't ruled: out at the strip's far side in one place, A of the strip short of it in another |
+  | `bend=B` | A fringe lies down a bank and on the flat at its foot: from the box's top at its whole side down to the box's floor at B of its width, flat from there |
+  | `ground=N` | The line's file is a picture, not a model: the piece is a floor of it, N times across, with its relief (The floor, below) |
+  | `rim=W` | A ground's left, right and far sides rise to the box's top over that width: a bowl's rim, one sheet with the floor |
+  | `tint=R,G,B` | Its colours times these, each of 255: a picture the other game colours itself (a ground's, a fallen leaf's) |
   | `fire`, `fire=N` | A fire burns on its top (a torch's bowl), N times as big as the piece is wide, and lights what's round it (Fire, its light and the glow, below) |
 | `whole` | Its own shape kept: one size every way, the largest that fits the box (a plant, a fruit). A flat box, a picture that faces the eye, is fitted by its other two ways |
   | `spin` | The line's run of entities is a flat picture's frames of something turning once round: the model turns about its upright with them |
@@ -83,7 +88,7 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   one model and its pictures. Pieces may cross: they have real depth among themselves, so the nearer shows (two banks leant up
   from a floor make a mitred corner where they cross). Each face is put in the frame's order as the game's own faces are, by the
   model's layer and its farthest point, so what the game still draws itself (a shadow on the floor, a broken crate's pieces) is over
-  what's behind it. The player's placed lines for a model stand in for the built-in ones, not among them. There can be 320 lines.
+  what's behind it. The player's placed lines for a model stand in for the built-in ones, not among them. There can be 400 lines.
 
 - **Finding what to swap.** `CRASHBASH_REMASTER_SNOOP=1` logs each model the game draws, once an overlay, with its extent (and how
   each hero is sized); one that's out of sight is logged when it's first seen. `CRASHBASH_REMASTER_HIDE=BANK:ENTITY,BANK:ENTITY`
@@ -162,7 +167,7 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
     under it. Gotcha: a piece is fitted to its box each way, and a normal is divided by the fit's size each way
     (`light_point`), so a model with no thickness at all has no way up left: the strip is as thick as the piece it's made of,
     one long edge to the other, with that piece's mean normal (flat, it was lit from the side and came out near black).
-  - **Crash 1's jungle along it**, 60 pieces: grass tufts and Skull Rock's ferns on the rim's lip, big leaves, bushes and a
+  - **Crash 1's jungle along it** (since spread over the banks: A border that wanders, below), 60 pieces: grass tufts and Skull Rock's ferns on the rim's lip, big leaves, bushes and a
     trefoil plant by the corners, stones and pebbles (`C1_Rock03`, `04`, `C1_RubbleRocks01`) on the rim's dirt, low grass and
     pebbles along the near edge (nothing tall there: it's between the eye and the floor), and two spotted mushrooms at the
     back left corner. Only low grass in front of the head. All from archives the arena already reads.
@@ -181,6 +186,47 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   `CRASHBASH_GFX_TIME=1` now says how many of a frame's triangles were drawn and how many more were given for shadows. With
   the plants' pictures the atlas at the default size (no upscaling) fills and is emptied once more as the arena starts (twice,
   not once; never at 4X, whose atlas is four times the size): the next pictures added there need the atlas looked at.
+  **The floor** (the user's word, 2026-12-21: start the floor, the largest part of the picture and the plainest). It had
+  been a 34-unit patch of Temple Turmoil's terrain stretched over the arena's 4850, so its picture was a blur with streaks.
+  Now it's Crash 1's own cobbled dirt, `C1_Dirt01` with its normal map, from Crash Cove's archive, which the arena reads
+  already. Nitro-Fueled lays a ground's picture over a track's own shape, which is no use here, so the sheet is made
+  (`ground=N`, `ground_mesh` in model.c; the picture's read by `nitro_read_picture`): flat, with the bowl's rim at its
+  left, right and far sides part of it (the three rim strips are gone, and their joins), 392 triangles, the picture six
+  times across.
+  - The picture is grey for its level to colour (`tint=`), and the sheet's points vary it: patches lighter and darker,
+    warmer and cooler, and darker and damper towards the rim and up it, so no two parts of the floor are alike though the
+    picture's the same.
+  - The rim's foot wanders (out from the floor only, so what stands at the floor's edge stays on the flat).
+  - Gotchas. A repeated picture's uv is taken to 0..1 a triangle at a time, so no triangle may cross from one copy to the
+    next: the sheet's lines are at each copy's edge and middle, the picture starts half a copy out from the rim's foot (the
+    rim and the foot's wander are inside one copy), and a line's share of a picture is its number's, exactly (worked out
+    from its place it fell a hair short of a whole one, and a row of faces took the copy before: a streaked band). A
+    picture that isn't a cutout is culled by its winding (the fringe's, a cutout, isn't), and the sheet copied from the
+    fringe faced down and wasn't drawn.
+  - Fourteen fallen leaves lie on it, most by the rim: Jungle Boogie's single leaf (136 triangles) laid flat, each tinted
+    a yellow, an orange, a brown or a green.
+  **A border that wanders, and the jungle spread over the banks** (the user's words, 2026-12-21: a natural mud and grass
+  border in Crash Bash's style, not ruled lines; the foliage clumped at the edges and the grass beyond it plain; less
+  clipping).
+  - The strips of grass (The floor's edge, above) now lie on the rim, 8 over it, from its top to its foot and out over the
+    flat (`bend=`), and their ragged edge wanders (`wander=`): anywhere from 110 down the rim to 153 out on the floor, in
+    slow turns with quicker ones on them, each strip its own. The picture moves out and back with the edge at one size (it's
+    twice as tall, with whole grass behind the blades). The bank part is lit as a slope half as steep, which is how the
+    grass above the rim lies, so there's no line where they meet. The near strip, a ledge over the floor's near edge, stays
+    flat and wanders less. The lines carry `leaves`: an upright piece over 150 tall is darkened towards its foot, which a
+    strip of grass isn't to be.
+  - The banks' plants are all placed together by `scratch/nf/edge_plants.py`: 44 on each side bank, 30 on the back one and
+    8 low ones along the near edge, each tried at random places till one is free (no rows): nothing nearer another than
+    most of their two widths, nor on a torch, an idol, a statue, a carved block or the left wall. Tufts and flowers on the
+    lip; ferns, bushes, big leaves, tall grass and three colours of flowers up the slopes, the big-leaved kinds at any size
+    from 0.6 to 1.05. A piece leans with its ground as far as its kind does (grass all the way, a fern half, a mushroom
+    not at all), and what stands straighter is sunk by half of what its downhill side would hang in the air. The banks' old
+    grass and flowers (42 pieces, most by the lip or far out) and the 60 along the edge are gone for them.
+  - Speed (the user's word with this: not to worry about it yet, only not to go overboard; it can be dialled down later).
+    A frame has 196,000 triangles, 10,000 more than before, and the one timed run of it had the busiest 900 frames at
+    15.8 s, where 15.0 s is full speed and the build before took 15.0 s: about 5% under. The floor and its leaves alone cost
+    nothing that could be measured. The first thing to take out, if it's to be paid back: the big-leaved plants
+    (`A115_Foliage_02`, 1628 triangles each, and `A115_Foliage_04_plant02`, 1180), then the count on each bank.
   **Light on the whole picture** (the user's word, 2026-12-21: better, but the scene "still feels wrong and not AAA"; of what
   was missing, this first). All of it is the graphics card's work on the finished picture, so it costs the game's side
   nothing: the frame's triangles are the remaster's budget, and none are added. With it on and off the card's load is the

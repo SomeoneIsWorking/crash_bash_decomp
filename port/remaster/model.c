@@ -660,6 +660,11 @@ typedef struct {
     int crops;
     int fringe;        /* "fringe=N": the piece is made a strip of grass with a ragged edge, its picture N times along, the edge the
                           other one for N less than 0 (fringe_mesh) */
+    float wander;      /* "wander=A": a fringe's ragged edge wanders, over that much of its width (fringe_mesh) */
+    float bend;        /* "bend=B": a fringe lies down a bank, to B of its width, and flat from its foot */
+    int ground;        /* "ground=N": the file is a ground's picture, and the piece a floor of it, N copies across, with a rim "rim=W"
+                          wide, coloured "tint=R,G,B" (ground_mesh) */
+    float rim, tint[3];
     int built_in;      /* one of the built-in lines, not the player's: a model's placed pieces are all of the one or of the other */
     int off;           /* a placed piece of a model one of whose pieces wasn't read: none is drawn, and the model stays the game's */
     RemasterFit fit;
@@ -692,14 +697,8 @@ static const char *const BuiltIn[] = {
        walls, the temple and every stone. Nothing of Nitro-Fueled's is that arena, so it's built of its pieces, each a line. The light
        shafts (20489, 20495) stay the game's */
     /* the floor: dirt, and its rim up to the grass */
-    "36 20492 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
-    "crop=-215,-181,-17,17 shade=1.15 box=-2400,2450,-30,0,-3300,1450",
-    "36 20481 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
-    "crop=-215,-213,-17,17 shade=1.15 roll=-46 box=-2351,-2089,85,95,-3400,1500",
-    "36 20481 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
-    "crop=-215,-213,-17,17 shade=1.15 roll=46 box=2144,2406,85,95,-3400,1500",
-    "36 20481 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
-    "crop=-215,-181,-17,-15 shade=1.15 tilt=46 box=-2400,2450,85,95,1131,1393",
+    "36 20492 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_Dirt01_C`tga,111.igz "
+    "ground=6 rim=182 tint=255,172,104 shade=1.3 box=-2311,2366,0,188,-3300,1353",
     /* the banks: grass, steep from the floor as a bowl is, then easing out */
     "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
     "crop=1.50,1.74,-2.60,-2.00 roll=-28 box=-2475,-2204,135,145,-4600,3300",
@@ -796,64 +795,6 @@ static const char *const BuiltIn[] = {
     "shade=0.75 turn=180 box=-6200,-4900,800,2890,-3000,3300",
     "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
     "shade=0.75 box=4900,6200,800,2890,-3000,3300",
-    /* grass and flowers on the banks, as the other game has them: blades of their own, not a flat picture */
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-28 turn=15 box=-2743,-2057,142,472,-4132,-3446",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz "
-    "whole leaves roll=-24 turn=270 box=-3668,-3055,905,1235,-3840,-3227",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz "
-    "whole leaves roll=-24 turn=30 box=-3641,-3112,912,1242,-3462,-2933",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
-    "whole leaves roll=-28 turn=30 box=-2500,-2080,83,463,-2938,-2518",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-28 turn=105 box=-2607,-2056,105,435,-2622,-2071",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz "
-    "whole leaves roll=-24 turn=270 box=-3690,-3023,903,1233,-2312,-1645",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz "
-    "whole leaves roll=-28 turn=60 box=-2686,-2024,118,448,-2048,-1386",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
-    "whole leaves roll=-28 turn=45 box=-2629,-2209,152,532,-1622,-1202",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-24 turn=270 box=-3646,-3100,910,1240,-1248,-702",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=-28 turn=255 box=-2669,-2125,140,470,-906,-362",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=-24 turn=90 box=-3696,-3018,903,1233,-584,93",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
-    "whole leaves roll=-24 turn=150 box=-3614,-3194,924,1304,-187,232",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-24 turn=105 box=-3494,-2898,831,1161,54,650",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=-9 turn=270 box=-3901,-3361,974,1304,536,1076",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz "
-    "whole leaves roll=-24 turn=210 box=-3546,-2840,830,1160,625,1331",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
-    "whole leaves roll=-28 turn=240 box=-2485,-2065,75,455,1105,1525",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-9 turn=225 box=-4222,-3664,1023,1353,1422,1980",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=9 turn=255 box=3301,4016,970,1300,-4094,-3379",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=9 turn=330 box=3686,4293,1022,1352,-3595,-2988",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz "
-    "whole leaves roll=24 turn=210 box=2912,3636,844,1174,-3353,-2629",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
-    "whole leaves roll=28 turn=225 box=2134,2554,85,465,-2923,-2503",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=28 turn=330 box=1963,2670,71,401,-2437,-1730",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=24 turn=330 box=3161,3753,925,1255,-2142,-1550",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=9 turn=210 box=3431,3956,976,1306,-1693,-1168",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
-    "whole leaves roll=24 turn=225 box=3204,3624,906,1286,-1265,-845",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=9 turn=345 box=3709,4262,1022,1352,-1060,-507",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=24 turn=75 box=2993,3533,839,1169,-594,-54",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=24 turn=60 box=3062,3808,915,1245,-232,513",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
-    "whole leaves roll=9 turn=120 box=3810,4230,1027,1407,460,880",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=24 turn=60 box=2808,3387,765,1095,723,1302",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=28 turn=105 box=2085,2773,130,460,814,1502",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=9 turn=120 box=3742,4308,1028,1358,1234,1800",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves tilt=24 turn=270 box=-3819,-3143,762,1092,1833,2509",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=315 box=-3364,-2728,88,418,1113,1749",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves tilt=24 turn=45 box=-2734,-2114,851,1181,2061,2681",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
-    "whole leaves tilt=28 turn=30 box=-2347,-1927,136,516,1311,1731",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves tilt=28 turn=285 box=-1809,-1202,88,418,1127,1734",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves tilt=28 turn=45 box=1193,1850,136,466,1192,1849",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=90 box=1947,2690,88,418,1059,1802",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves tilt=24 turn=165 box=2260,2934,762,1092,1834,2508",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
-    "whole leaves tilt=24 turn=225 box=2749,3169,851,1231,2161,2581",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves tilt=28 turn=150 box=3027,3738,88,418,1075,1786",
     /* the jungle behind (the backdrop: its own space is the arena's less 104 across, 1516 up and 5040 away) */
     "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=-7104,-4704,-816,1344,-2340,300",
     "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=-5104,-2704,-816,1344,-2340,300",
@@ -888,106 +829,222 @@ static const char *const BuiltIn[] = {
     "shade=0.7 whole box=-1429,2546,2119,4148,1800,1900",
     /* the grass grown over the rim's edge on every side: a strip of it with blades cut out, lying on the rim (and hung off the near grass) */
     "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 fringe=5 roll=-28 box=-2323,-2117,139,149,-3400,1500",
+    "crop=1.50,1.74,-2.60,-2.00 fringe=5 wander=0.74 bend=0.547 leaves box=-2318,-1980,8,196,-3400,1500",
     "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 fringe=-5 roll=28 box=2172,2378,139,149,-3400,1500",
+    "crop=1.50,1.74,-2.60,-2.00 fringe=-5 wander=0.74 bend=0.547 leaves box=2035,2373,8,196,-3400,1500",
     "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 fringe=5 turn=90 tilt=28 box=-2400,2450,139,149,1159,1365",
+    "crop=1.50,1.74,-2.60,-2.00 fringe=5 wander=0.74 bend=0.547 leaves turn=90 box=-2400,2450,8,196,1022,1360",
     "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
-    "crop=1.50,1.74,-2.60,-2.00 fringe=5 turn=90 tilt=-3 box=-2400,2450,173,183,-3250,-3044",
-    /* Crash 1's jungle along the floor's edge: tufts and ferns on the rim's lip, big leaves and bushes by its corners, stones and pebbles on its dirt, mushrooms */
+    "crop=1.50,1.74,-2.60,-2.00 fringe=5 wander=0.4 turn=90 tilt=-3 box=-2400,2450,172,182,-3250,-3010",
+    /* Crash 1's jungle over the banks, spread: ferns, bushes and big leaves up the slopes, tufts and flowers between them and on the rim's lip, a few stones and mushrooms */
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomBig01.igz whole turn=45 box=-2260,-1980,131,671,1308,1588",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomSmall02.igz whole turn=165 box=-1980,-1780,143,423,1303,1503",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=60 box=-2336,-2146,82,242,-2565,-2375",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=345 box=-2356,-2146,92,332,-1485,-1275",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole roll=-46 turn=0 box=-2326,-2106,56,96,-70,310",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=120 box=-2341,-2151,87,247,765,955",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=285 box=2201,2411,92,332,-2705,-2495",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole roll=46 turn=180 box=2156,2376,50,90,-2040,-1660",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=75 box=2201,2391,82,242,-275,-85",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole roll=46 turn=180 box=2161,2381,56,96,570,950",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=90 box=-1515,-1325,87,247,1193,1383",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=300 box=875,1085,92,332,1188,1398",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole tilt=46 turn=90 box=-520,-140,50,90,1143,1363",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole tilt=-3 turn=270 box=-1440,-1060,151,191,-3409,-3189",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole tilt=-3 turn=270 box=610,990,151,191,-3409,-3189",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=-23 turn=345 box=-3099,-2654,577,895,-2251,-1806",
     "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
-    "whole leaves shade=0.85 roll=-10 turn=45 box=-2641,-2121,164,504,-3380,-2860",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=-28 turn=165 box=-2501,-2141,164,394,-3080,-2720",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
-    "whole leaves roll=-14 turn=60 box=-2631,-2071,164,564,-2980,-2420",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=345 box=-2336,-2146,82,242,-2565,-2375",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
-    "whole roll=-46 turn=0 box=-2321,-2101,75,115,-2520,-2140",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz "
-    "whole leaves roll=-28 turn=120 box=-2521,-2141,164,424,-2340,-1960",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
-    "whole leaves roll=-8 turn=285 box=-2621,-2141,164,604,-2060,-1580",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=-28 turn=270 box=-2506,-2126,164,404,-1750,-1370",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=90 box=-2356,-2146,92,332,-1485,-1275",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
-    "whole leaves roll=-14 turn=75 box=-2626,-2066,164,564,-1430,-870",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/T133_HighResGrass_01.igz "
-    "whole leaves shade=0.75 roll=-28 turn=285 box=-2646,-2126,164,279,-1160,-640",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=-28 turn=90 box=-2491,-2131,164,394,-610,-250",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
-    "whole leaves roll=-14 turn=300 box=-2636,-2076,164,564,-400,160",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
-    "whole roll=-46 turn=0 box=-2326,-2106,81,121,-70,310",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves roll=-28 turn=30 box=-2516,-2136,164,424,140,520",
+    "whole leaves shade=0.85 roll=-16 turn=45 box=-3077,-2598,510,824,-3227,-2748",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz "
+    "whole leaves roll=-46 turn=135 box=-3130,-2610,645,952,-643,-123",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
-    "whole leaves roll=-10 turn=285 box=-2606,-2166,164,504,400,840",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=15 box=-2341,-2151,87,247,765,955",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
-    "whole leaves shade=0.85 roll=-10 turn=60 box=-2641,-2121,164,504,970,1490",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
-    "whole leaves roll=14 turn=345 box=2146,2706,164,564,-3330,-2770",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves roll=28 turn=120 box=2191,2571,164,424,-3010,-2630",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=15 box=2201,2411,92,332,-2705,-2495",
+    "whole leaves roll=-16 turn=120 box=-2913,-2497,376,698,462,878",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
-    "whole leaves roll=10 turn=330 box=2216,2656,164,504,-2600,-2160",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=28 turn=75 box=2176,2556,164,404,-2270,-1890",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
-    "whole roll=46 turn=180 box=2156,2376,75,115,-2040,-1660",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
-    "whole leaves roll=14 turn=240 box=2131,2691,164,564,-1920,-1360",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
-    "whole leaves shade=0.85 roll=10 turn=60 box=2186,2706,164,504,-1640,-1120",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=28 turn=15 box=2196,2556,164,394,-1280,-920",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
-    "whole leaves roll=8 turn=30 box=2196,2676,164,604,-660,-180",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=255 box=2201,2391,82,242,-275,-85",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves roll=28 turn=240 box=2196,2576,164,424,-130,250",
+    "whole leaves roll=-16 turn=60 box=-2922,-2519,396,708,-1503,-1100",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/T133_HighResGrass_01.igz "
-    "whole leaves shade=0.75 roll=28 turn=60 box=2186,2706,164,279,40,560",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
-    "whole leaves roll=14 turn=15 box=2126,2686,164,564,260,820",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
-    "whole roll=46 turn=180 box=2161,2381,81,121,570,950",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=28 turn=120 box=2181,2561,164,404,850,1230",
+    "whole leaves shade=0.75 roll=-28 turn=165 box=-2600,-2100,164,275,-713,-213",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
+    "whole leaves roll=-23 turn=45 box=-2766,-2463,311,584,-2012,-1709",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole leaves roll=-23 turn=240 box=-2678,-2390,223,483,44,332",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=-16 turn=285 box=-3038,-2575,480,782,-1194,-732",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-46 turn=165 box=-3178,-2752,750,1004,-917,-491",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves roll=-16 turn=345 box=-2780,-2412,265,550,-1785,-1417",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
+    "whole leaves roll=-13 turn=75 box=-3137,-2777,662,992,-2778,-2418",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-46 turn=225 box=-2985,-2573,544,790,158,571",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=-28 turn=135 box=-2603,-2223,165,406,-3225,-2845",
     "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
-    "whole leaves roll=14 turn=0 box=2296,2596,164,424,1110,1410",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomBig01.igz whole turn=240 box=-2260,-1980,172,712,1308,1588",
-    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomSmall02.igz whole turn=195 box=-2000,-1800,172,452,1313,1513",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
-    "whole leaves tilt=14 turn=135 box=-1930,-1370,164,564,1103,1663",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=345 box=-1515,-1325,87,247,1193,1383",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves tilt=28 turn=15 box=-1330,-970,164,394,1183,1543",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/T133_HighResGrass_01.igz "
-    "whole leaves shade=0.75 tilt=28 turn=75 box=-1020,-500,164,279,1113,1633",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
-    "whole tilt=46 turn=90 box=-520,-140,75,115,1143,1363",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/T133_HighResGrass_01.igz "
-    "whole leaves shade=0.75 tilt=28 turn=225 box=-110,410,164,279,1108,1628",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=225 box=450,830,164,404,1168,1548",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=285 box=875,1085,92,332,1188,1398",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves tilt=28 turn=330 box=1040,1420,164,424,1183,1563",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
-    "whole leaves tilt=14 turn=270 box=1240,1800,164,564,1113,1673",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
-    "whole leaves tilt=8 turn=45 box=1560,2040,164,604,1193,1673",
+    "whole leaves roll=-14 turn=315 box=-2527,-2251,143,382,-1251,-975",
     "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
-    "whole leaves shade=0.85 tilt=10 turn=165 box=1840,2360,164,504,1163,1683",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves turn=345 box=-2330,-1970,170,400,-3519,-3159",
+    "whole leaves shade=0.85 roll=-16 turn=120 box=-2921,-2560,427,663,-249,112",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=-9 turn=345 box=-3143,-2824,743,951,-2510,-2192",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=-16 turn=165 box=-3097,-2702,597,855,673,1068",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves roll=-28 turn=15 box=-2594,-2147,164,469,-291,155",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=-14 turn=150 box=-2615,-2089,123,499,1012,1538",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=-28 turn=30 box=-2618,-2197,164,433,408,829",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=-16 turn=255 box=-3182,-2638,577,933,-1941,-1397",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
+    "whole leaves roll=-14 turn=270 box=-2529,-2182,137,438,-1955,-1608",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=-14 turn=210 box=-2630,-2098,123,503,-2364,-1831",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole leaves roll=-23 turn=150 box=-2802,-2473,332,628,-3393,-3064",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=-12 turn=150 box=-3154,-2814,746,989,432,772",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=-28 turn=135 box=-2577,-2147,164,439,-2938,-2508",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=-16 turn=210 box=-3133,-2812,693,903,-3404,-3083",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
+    "whole leaves roll=-14 turn=165 box=-2533,-2170,136,451,148,512",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
+    "whole leaves roll=-23 turn=75 box=-2828,-2478,345,661,-2358,-2007",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=28 turn=150 box=2213,2655,164,443,-3057,-2615",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
+    "whole leaves roll=23 turn=240 box=2639,2965,454,747,-402,-76",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=23 turn=150 box=2449,2871,280,581,-3367,-2945",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=16 turn=210 box=2596,3097,455,783,-1296,-794",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=23 turn=255 box=2459,2799,259,502,-21,319",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=46 turn=165 box=2646,3111,593,870,-2349,-1884",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole leaves roll=23 turn=240 box=2646,2920,442,688,-1656,-1381",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=28 turn=15 box=2272,2662,164,411,357,747",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=46 turn=90 box=2748,3281,744,1059,-2049,-1516",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=28 turn=195 box=2190,2624,164,438,-675,-241",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
+    "whole leaves roll=23 turn=225 box=2557,2855,352,611,467,766",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=23 turn=240 box=2709,3062,542,794,-3045,-2692",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=14 turn=240 box=2157,2718,120,521,1070,1631",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=28 turn=300 box=2288,2670,171,415,-1546,-1165",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=23 turn=135 box=2733,3124,584,863,-727,-337",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves roll=16 turn=0 box=2834,3133,649,880,861,1160",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole leaves roll=23 turn=345 box=2733,3071,563,867,628,966",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves roll=16 turn=330 box=2491,2874,297,593,-1951,-1569",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
+    "whole leaves roll=14 turn=105 box=2282,2568,142,399,-2158,-1872",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=14 turn=285 box=2236,2602,136,397,-1210,-844",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=23 turn=165 box=2723,3248,624,999,-3500,-2975",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves roll=16 turn=225 box=2679,3096,517,840,1,419",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=46 turn=30 box=2773,3190,708,954,-1557,-1140",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves roll=16 turn=120 box=2419,2719,188,420,-243,57",
+    "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=46 turn=330 box=2392,2788,273,509,-2380,-1984",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves roll=16 turn=120 box=2728,3130,566,877,313,715",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole leaves roll=23 turn=105 box=2505,2795,291,552,-528,-239",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=28 turn=270 box=2263,2589,164,373,-1878,-1551",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
+    "whole leaves roll=23 turn=285 box=2598,2879,391,644,-1439,-1158",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=28 turn=345 box=2229,2584,164,391,91,445",
+    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
+    "whole leaves tilt=23 turn=15 box=1473,1765,174,436,1386,1678",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
+    "whole leaves tilt=23 turn=0 box=1648,1921,471,708,1660,1933",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves tilt=23 turn=210 box=1903,2462,277,676,1385,1944",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves tilt=16 turn=300 box=-2035,-1740,330,559,1535,1831",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
+    "whole leaves tilt=13 turn=75 box=-1821,-1463,313,641,1505,1863",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=240 box=-1172,-708,164,457,1177,1641",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=0 box=1667,2094,164,433,1191,1617",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
+    "whole leaves tilt=23 turn=240 box=2290,2627,604,896,1757,2095",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves tilt=14 turn=300 box=-820,-316,125,485,1211,1715",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves tilt=23 turn=150 box=-2131,-1762,620,883,1760,2129",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=255 box=111,553,164,444,1225,1668",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 tilt=16 turn=135 box=-2479,-2125,547,779,1712,2067",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves tilt=16 turn=300 box=-2619,-2267,285,557,1477,1829",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves tilt=28 turn=165 box=-1760,-1418,164,398,1248,1591",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves tilt=14 turn=15 box=996,1425,131,437,1185,1614",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=180 box=-361,8,164,397,1231,1600",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves tilt=16 turn=75 box=-2834,-2511,622,872,1790,2113",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves tilt=23 turn=165 box=-1780,-1415,615,875,1757,2122",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 tilt=16 turn=195 box=1805,2122,604,812,1775,2093",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves tilt=28 turn=45 box=457,906,164,451,1201,1650",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
+    "whole leaves tilt=13 turn=180 box=1357,1780,538,925,1688,2111",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves tilt=16 turn=135 box=-2268,-1983,286,506,1499,1784",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
+    "whole leaves tilt=14 turn=165 box=-101,219,139,416,1250,1570",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=75 box=-1402,-1048,164,388,1235,1590",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves tilt=16 turn=285 box=2380,2671,349,574,1554,1845",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/T133_HighResGrass_01.igz "
-    "whole leaves shade=0.75 turn=0 box=-1960,-1440,169,284,-3579,-3059",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
-    "whole turn=270 box=-1440,-1060,176,216,-3409,-3189",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves turn=345 box=-990,-610,170,410,-3529,-3149",
+    "whole leaves shade=0.75 tilt=-3 turn=135 box=60,532,169,273,-3560,-3088",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/T133_HighResGrass_01.igz "
-    "whole leaves shade=0.75 turn=255 box=-510,10,169,284,-3579,-3059",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves turn=60 box=110,490,170,430,-3529,-3149",
-    "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
-    "whole turn=270 box=610,990,176,216,-3409,-3189",
+    "whole leaves shade=0.75 tilt=-3 turn=165 box=-609,-69,169,288,-3585,-3046",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves tilt=-3 turn=105 box=-1843,-1410,170,466,-3563,-3130",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=-3 turn=90 box=1660,2019,168,395,-3486,-3126",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves tilt=-3 turn=0 box=1184,1620,170,448,-3555,-3119",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=-3 turn=15 box=403,762,168,394,-3486,-3128",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/T133_HighResGrass_01.igz "
-    "whole leaves shade=0.75 turn=135 box=1040,1560,169,284,-3579,-3059",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves turn=30 box=1570,1930,170,400,-3519,-3159",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz whole leaves turn=195 box=2050,2350,170,430,-3489,-3189",
+    "whole leaves shade=0.75 tilt=-3 turn=60 box=1979,2478,168,279,-3562,-3063",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves tilt=-3 turn=180 box=-2178,-1744,168,465,-3523,-3089",
+    /* fallen leaves on the floor, most by the rim */
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.78 tint=145,170,85 turn=173 box=-1967,-1887,3,19,-2865,-2731",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.92 tint=205,125,65 turn=344 box=-1863,-1745,3,19,-2525,-2353",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.95 tint=210,165,75 turn=336 box=-2043,-1895,3,19,-1579,-1389",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.76 tint=205,125,65 turn=328 box=-1754,-1638,3,19,-933,-799",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.78 tint=210,165,75 turn=30 box=-1950,-1796,3,19,77,263",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.79 tint=210,165,75 turn=67 box=-1546,-1366,3,19,839,977",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.80 tint=160,98,58 turn=352 box=-580,-504,3,19,936,1064",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.87 tint=205,125,65 turn=129 box=233,397,3,19,799,953",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.91 tint=205,125,65 turn=208 box=1891,2007,3,19,731,873",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.77 tint=160,98,58 turn=286 box=1980,2112,3,19,-317,-225",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.92 tint=160,98,58 turn=52 box=1649,1833,3,19,-1278,-1108",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.75 tint=205,125,65 turn=308 box=2019,2159,3,19,-2214,-2084",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.82 tint=160,98,58 turn=123 box=1543,1709,3,19,-2872,-2728",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.72 tint=205,125,65 turn=179 box=-251,-169,3,19,-522,-360",
     /* the three stones by the near edge */
     "36 20490 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Rock_Stack_3.igz whole shade=0.8",
     "36 20493 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Rock_Stack_4.igz whole shade=0.8",
@@ -1157,8 +1214,23 @@ static float fringe_rand(uint32_t *seed) {
     return (float)((*seed >> 8) & 0xFFFF) / 65536.0f;
 }
 
-static int fringe_mesh(RemasterMesh *m, int n) {
-    enum { W = 256, H = 128, CLUMPS = 10, EACH = 7, LOOSE = 16, BLADES = CLUMPS * EACH + LOOSE };
+static float ground_noise(float x, float z);
+
+/* "wander=A": the strip's ragged edge wanders, as a border of grass and earth does, and isn't ruled along the piece: it's
+   out at the strip's far side at one place and that much of the strip short of it at another (0: straight). Its whole side
+   stays where it was, along the grass, and the picture moves out and back across the strip with the edge, at one size: the
+   picture is twice as tall for it, with as much whole grass again behind its blades, and is the strip's whole width.
+   "bend=B": the strip isn't flat but lies on a bank and the flat at its foot: from its whole side at the box's top down to
+   the box's floor at B of its width, and flat from there (rise: the box's height over its width, for how long the bank is).
+   So grass comes down a bowl's side and out over its floor, here a little and there a lot.
+   where: any number, for one strip's wander not to be another's. */
+static int fringe_mesh(RemasterMesh *m, int n, float wander, float where, float bend, float rise) {
+    enum { W = 256, CLUMPS = 10, EACH = 7, LOOSE = 16, BLADES = CLUMPS * EACH + LOOSE, SUB = 6, MOST = 32 };
+    const int tall = wander > 0 || bend > 0, H = tall ? 256 : 128, cols = bend > 0 ? 3 : 2;
+    /* along the strip's surface, of its width: its bank, and all of it */
+    const float bank = bend > 0 ? sqrtf(bend * bend + rise * rise) : 0, all = bank + 1 - bend;
+    float off[MOST * SUB + 1], thick, lean[3];
+    int parts = tall ? SUB : 1, quads, j;
     struct {
         float c, half, len, lean, tint;
     } blade[BLADES];
@@ -1169,10 +1241,11 @@ static int fringe_mesh(RemasterMesh *m, int n) {
     int i, k, x, row, image, nb = 0, other = n < 0;
 
     n = n < 0 ? -n : n;
-    if (src == NULL || src->rgba == NULL || m->nvert == 0 || n < 1) {
+    if (src == NULL || src->rgba == NULL || m->nvert == 0 || n < 1 || n > MOST || wander < 0 || wander > 0.9f || bend < 0 || bend > 1) {
         return 0;
     }
-    px = malloc(sizeof(uint32_t) * W * H);
+    quads = n * parts;
+    px = malloc(sizeof(uint32_t) * W * (size_t)H);
     if (px == NULL) {
         return 0;
     }
@@ -1222,7 +1295,8 @@ static int fringe_mesh(RemasterMesh *m, int n) {
         blade[nb].tint = 0.88f + 0.24f * fringe_rand(&seed);
     }
     for (row = 0; row < H; row++) {
-        float v = ((float)row + 0.5f) / H;
+        /* (a wandering strip's picture: its first half all whole, the picture as it was in its second) */
+        float v = tall ? ((float)row + 0.5f) / (float)H * 2 - 1 : ((float)row + 0.5f) / (float)H;
 
         for (x = 0; x < W; x++) {
             uint32_t from = src->rgba[(size_t)(row * src->h / H) * (size_t)src->w + (size_t)(x * src->w / W)], c[3];
@@ -1235,7 +1309,7 @@ static int fringe_mesh(RemasterMesh *m, int n) {
                 if (rel < 0 || rel >= 1 || blade[i].len < best) {
                     continue;
                 }
-                d = (float)x + 0.5f - (blade[i].c + blade[i].lean * rel * rel * blade[i].len * (H * 0.6f));
+                d = (float)x + 0.5f - (blade[i].c + blade[i].lean * rel * rel * blade[i].len * (128 * 0.6f));
                 d -= W * (float)(int)(d / W + (d < 0 ? -0.5f : 0.5f)); /* the picture's two ends meet */
                 d = d < 0 ? -d : d;
                 if (d < blade[i].half * (1 - rel) * (1.6f - 0.6f * (1 - rel))) {
@@ -1255,38 +1329,86 @@ static int fringe_mesh(RemasterMesh *m, int n) {
     }
     memset(&out, 0, sizeof(out));
     out.max_side = W;
-    image = remaster_mesh_reserve(&out, n * 4, n * 2) ? remaster_mesh_add_image(&out, px, W, H) : -1;
+    image = remaster_mesh_reserve(&out, (quads + 1) * cols, quads * (cols - 1) * 2) ? remaster_mesh_add_image(&out, px, W, H) : -1;
     free(px);
     if (image < 0) {
         remaster_mesh_free(&out);
         return 0;
     }
-    for (i = 0; i < n; i++) {
-        static const float Corner[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }; /* across, along */
-        uint32_t *t = &out.tri[i * 6];
+    /* how far out the edge is at each joint along the strip, of its wander: slow turns and a little quicker ones together, from
+       none at one place to all of it at another, so the strip's as wide as the piece was */
+    {
+        float lo = 1e9f, hi = -1e9f;
 
-        for (k = 0; k < 4; k++) {
-            int v = i * 4 + k;
+        for (i = 0; i <= quads; i++) {
+            off[i] = 0.75f * ground_noise((float)i * 0.2f + where, where * 0.37f + 2.7f) +
+                     0.25f * ground_noise((float)i * 0.55f + 9.4f, where + 5.3f);
+            lo = off[i] < lo ? off[i] : lo;
+            hi = off[i] > hi ? off[i] : hi;
+        }
+        for (i = 0; i <= quads; i++) {
+            off[i] = hi > lo ? (off[i] - lo) / (hi - lo) : 1;
+        }
+    }
+    /* as thick as the piece was, from one long edge to the other: a piece is fitted to its box each way, and one with no
+       thickness at all has no way up left once it's fitted (light_point) */
+    thick = m->max[1] - m->min[1];
+    thick = thick > (x1 - x0) * 1e-3f ? thick : (x1 - x0) * 0.05f;
+    /* the way a bank faces, in the piece's own units (they're fitted to the box, and the normal with them): as one half as
+       steep does, which is about how the grass above a bowl's rim lies, so the sun's on the strip as on the grass it comes from */
+    lean[0] = (other ? -thick : thick) * 0.5f;
+    lean[1] = (x1 - x0) * bend;
+    lean[2] = 0;
+    l = sqrtf(lean[0] * lean[0] + lean[1] * lean[1]);
+    lean[0] = l > 0 ? lean[0] / l : 0;
+    lean[1] = l > 0 ? lean[1] / l : 1;
+    for (i = 0; i <= quads; i++) {
+        int pic = i / parts;
+        float along = (float)(i % parts) / (float)parts; /* of its picture: every other one the other way round */
+        float reach = all * (1 - wander * (1 - off[i]));  /* the edge, along the surface from the whole side */
 
-            out.pos[v * 3] = x0 + (x1 - x0) * Corner[k][0];
-            /* as thick as the piece was, from one long edge to the other: a piece is fitted to its box each way, and one with no
-               thickness at all has no way up left once it's fitted (light_point) */
-            out.pos[v * 3 + 1] = Corner[k][0] > 0 ? m->max[1] : m->min[1];
-            out.pos[v * 3 + 2] = z0 + (z1 - z0) * ((float)i + Corner[k][1]) / (float)n;
-            memcpy(&out.normal[v * 3], up, sizeof(float) * 3);
-            out.uv[v * 2] = (i & 1) ? 1 - Corner[k][1] : Corner[k][1];
-            out.uv[v * 2 + 1] = other ? 1 - Corner[k][0] : Corner[k][0];
+        for (k = 0; k < cols; k++) {
+            int v = i * cols + k;
+            /* (a bent strip's middle line: at the bank's foot, or at the edge where that's still on the bank) */
+            float at = k == 0 ? 0 : k == cols - 1 || reach < bank ? reach : bank, g, h, c;
+
+            if (bend > 0) {
+                g = at < bank ? bend * at / bank : bend + at - bank;
+                h = at < bank ? 1 - at / bank : 0;
+                if (at >= bank) {
+                    out.normal[v * 3] = k == 1 && reach > bank ? lean[0] * 0.5f : 0;
+                    out.normal[v * 3 + 1] = 1;
+                    out.normal[v * 3 + 2] = 0;
+                } else {
+                    memcpy(&out.normal[v * 3], lean, sizeof(lean));
+                }
+                c = other ? 1 - g : g;
+            } else {
+                g = at;
+                c = other ? 1 - g : g;
+                h = c;
+                memcpy(&out.normal[v * 3], up, sizeof(float) * 3);
+            }
+            out.pos[v * 3] = x0 + (x1 - x0) * c;
+            out.pos[v * 3 + 1] = m->min[1] + thick * h;
+            out.pos[v * 3 + 2] = z0 + (z1 - z0) * (float)i / (float)quads;
+            out.uv[v * 2] = (pic & 1) ? 1 - along : along;
+            out.uv[v * 2 + 1] = tall ? 1 - (reach - at) / all : (float)k;
             out.rgba[v] = m->rgba[0];
         }
-        t[0] = (uint32_t)(i * 4);
-        t[1] = (uint32_t)(i * 4 + 1);
-        t[2] = (uint32_t)(i * 4 + 2);
-        t[3] = (uint32_t)(i * 4);
-        t[4] = (uint32_t)(i * 4 + 2);
-        t[5] = (uint32_t)(i * 4 + 3);
+        for (j = 0; i < quads && j < cols - 1; j++) {
+            uint32_t *t = &out.tri[(i * (cols - 1) + j) * 6], a = (uint32_t)(i * cols + j);
+
+            t[0] = a;
+            t[1] = a + 1;
+            t[2] = a + (uint32_t)cols + 1;
+            t[3] = a;
+            t[4] = a + (uint32_t)cols + 1;
+            t[5] = a + (uint32_t)cols;
+        }
     }
-    out.nvert = n * 4;
-    out.ntri = n * 2;
+    out.nvert = (quads + 1) * cols;
+    out.ntri = quads * (cols - 1) * 2;
     if (!remaster_mesh_add_part(&out, 0, out.ntri, image)) {
         remaster_mesh_free(&out);
         return 0;
@@ -1294,6 +1416,203 @@ static int fringe_mesh(RemasterMesh *m, int n) {
     bounds(&out);
     remaster_mesh_free(m);
     *m = out;
+    return 1;
+}
+
+/* A fringe's box: how high it is for how wide across the strip (which is along the box's z if the strip's turned a quarter) */
+static float fringe_rise(const RemasterFit *f) {
+    int turned = (int)(f->turn < 0 ? -f->turn : f->turn) % 180 == 90;
+    float across = turned ? f->box[5] - f->box[4] : f->box[1] - f->box[0];
+
+    return across > 0 ? (f->box[3] - f->box[2]) / across : 0;
+}
+
+/* "ground=N": the line's file is a picture, not a model (a ground's: dirt, sand; Nitro-Fueled's levels lay theirs over a track's
+   own shape, which is no use here), and the piece is a floor of it with a rim, made here: flat over the line's box but for "rim=W"
+   at its left, right and far sides, where it rises to the box's top, so the floor and its rim are one sheet with no join. The
+   picture lies N times across the flat part and as often along as fits, at one size both ways, with its relief (its normal
+   map, the file's name with NormalMap for ColorMap and _N for _C). A picture that's a ground's own is grey, for its level to
+   colour: "tint=R,G,B" is that colour (255 as it is), and the sheet's points vary it, patch by patch, darker and damper
+   towards the rim and up it, so no two parts of the floor are alike though the picture's the same.
+   The sheet's in the box's own units, x across and its far side at the least z (a model's front is towards the eye). */
+static float ground_hash(int x, int z) {
+    uint32_t h = (uint32_t)x * 0x9E3779B1u ^ (uint32_t)z * 0x85EBCA77u;
+
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12;
+    return (float)(h & 0xFFFF) / 65535.0f;
+}
+
+/* Between 0 and 1, changing slowly: a lattice's numbers, eased between */
+static float ground_noise(float x, float z) {
+    int xi = (int)floorf(x), zi = (int)floorf(z);
+    float fx = x - (float)xi, fz = z - (float)zi, a, b;
+
+    fx = fx * fx * (3 - 2 * fx);
+    fz = fz * fz * (3 - 2 * fz);
+    a = ground_hash(xi, zi) + (ground_hash(xi + 1, zi) - ground_hash(xi, zi)) * fx;
+    b = ground_hash(xi, zi + 1) + (ground_hash(xi + 1, zi + 1) - ground_hash(xi, zi + 1)) * fx;
+    return a + (b - a) * fz;
+}
+
+static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, int n, float rim, const float box[6], const float tint[3]) {
+    enum { EACH = 2, MOST = 96 };
+    static const float WANDER = 0.25f; /* how much of the rim's width its foot wanders */
+    float xs[MOST], zs[MOST], us[MOST], vs[MOST];
+    float wide = box[1] - box[0], deep = box[5] - box[4], tall = box[3] - box[2], tile, slope, step;
+    char other[192];
+    uint32_t *rgba, *normal = NULL;
+    const char *at;
+    int w = 0, h = 0, nw = 0, nh = 0, nx = 0, nz = 0, i, j, k, image;
+
+    memset(m, 0, sizeof(*m));
+    if (n < 1 || rim <= 0 || tall <= 0 || wide <= rim * 2 || deep <= rim) {
+        return 0;
+    }
+    tile = (wide - rim * 2) / (float)n;
+    slope = sqrtf(rim * rim + tall * tall); /* how far it is up the rim */
+    step = tile / EACH;
+    if (slope >= tile / 2 || rim >= step * 1.5f) {
+        return 0;
+    }
+    /* the lines across: the rim's top, its foot, then every part of a picture to the other foot, and that rim's top; along, from
+       the far rim's top to its foot and on to the near edge. No face crosses from one copy of the picture to the next. */
+    /* (the picture starts half a copy out from the rim's foot, so the rim and the foot's wander are within one copy) */
+    xs[nx] = 0;
+    us[nx++] = 0.5f - slope / tile;
+    for (i = 0; i <= n * EACH; i++) {
+        xs[nx] = rim + step * (float)i;
+        us[nx++] = 0.5f + (float)i / EACH;
+    }
+    xs[nx] = wide;
+    us[nx++] = 0.5f + (float)n + slope / tile;
+    zs[nz] = 0;
+    vs[nz++] = 0.5f - slope / tile;
+    for (i = 0; nz < MOST - 1; i++) {
+        float z = rim + step * (float)i;
+
+        zs[nz] = z < deep ? z : deep;
+        /* (a line's share of a picture is its number's, exactly: worked out from its place it can fall a hair short of a
+           whole one, and its faces would then take the copy before) */
+        vs[nz] = z < deep ? 0.5f + (float)i / EACH : 0.5f + (deep - rim) / tile;
+        nz++;
+        if (z >= deep) {
+            break;
+        }
+    }
+    if (nx > MOST || zs[nz - 1] < deep) {
+        return 0;
+    }
+    rgba = nitro_read_picture(archive, file, nitro_folder(), &w, &h, 0);
+    if (rgba == NULL) {
+        return 0;
+    }
+    /* its relief, by its name */
+    SDL_strlcpy(other, file, sizeof(other));
+    at = strstr(file, "_C`");
+    if (SDL_strncasecmp(file, "ColorMap,", 9) == 0 && at != NULL) {
+        SDL_snprintf(other, sizeof(other), "NormalMap,%.*s_N`%s", (int)(at - file - 9), file + 9, at + 3);
+        normal = nitro_read_picture(archive, other, nitro_folder(), &nw, &nh, 1);
+    }
+    for (i = 0; i < w * h; i++) {
+        rgba[i] |= 0xFF000000u; /* (its alpha is how high it stands, for that game to mix it with another) */
+    }
+    m->max_side = 256;
+    image = remaster_mesh_reserve(m, nx * nz, (nx - 1) * (nz - 1) * 2) ? remaster_mesh_add_image(m, rgba, w, h) : -1;
+    free(rgba);
+    if (image < 0) {
+        free(normal);
+        remaster_mesh_free(m);
+        return 0;
+    }
+    remaster_mesh_image_surface(m, image, normal, nw, nh, NULL, 0, 0);
+    free(normal);
+    for (j = 0; j < nz; j++) {
+        for (i = 0; i < nx; i++) {
+            int v = j * nx + i, left = i == 0, right = i == nx - 1, far = j == 0;
+            float x = xs[i], z = zs[j], nrm[3] = { 0, 1, 0 }, l, in, patch, warm, wear, c[3];
+
+            /* the rim's foot wanders, out from the floor only (what stands at the floor's edge stays on the flat): no ruled line */
+            if (!left && !right && !far) {
+                float out = WANDER * rim * ground_noise((float)(i + j) * 0.83f + 1.7f, (float)(i - j) * 0.61f + 4.2f);
+
+                if (i == 1) {
+                    x -= out;
+                } else if (i == nx - 2) {
+                    x += out;
+                }
+                if (j == 1) {
+                    z -= out;
+                }
+            }
+            m->pos[v * 3] = x;
+            m->pos[v * 3 + 1] = left || right || far ? tall : 0;
+            m->pos[v * 3 + 2] = z;
+            /* the rim leans in over the floor: its points' way up leans in with it (its foot's is the floor's, so it curves) */
+            if (left || right || far) {
+                nrm[0] = left ? tall : right ? -tall : 0;
+                nrm[1] = rim;
+                nrm[2] = far ? tall : 0;
+            }
+            l = sqrtf(nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]);
+            for (k = 0; k < 3; k++) {
+                m->normal[v * 3 + k] = nrm[k] / l;
+            }
+            m->uv[v * 2] = us[i] + (x - xs[i]) / tile;
+            m->uv[v * 2 + 1] = vs[j] + (z - zs[j]) / tile;
+            /* how far in from the rim's foot it is, at the nearest side that has one */
+            in = x - rim;
+            in = wide - rim - x < in ? wide - rim - x : in;
+            in = z - rim < in ? z - rim : in;
+            /* patches: some a little darker, some warmer; worn dark and damp by the rim, and up it under the grass */
+            patch = ground_noise(x / (tile * 1.7f) + 3.1f, z / (tile * 1.7f) + 7.3f) * 0.7f + ground_noise(x / (tile * 0.6f), z / (tile * 0.6f)) * 0.3f;
+            warm = ground_noise(x / (tile * 2.3f) + 11.7f, z / (tile * 2.3f) + 5.9f);
+            wear = in <= 0 ? 1 : in < tile * 0.75f ? 1 - in / (tile * 0.75f) : 0;
+            wear *= wear;
+            c[0] = tint[0] * (0.84f + 0.26f * patch) * (0.97f + 0.08f * warm) * (1 - 0.30f * wear);
+            c[1] = tint[1] * (0.84f + 0.26f * patch) * (1.03f - 0.08f * warm) * (1 - 0.24f * wear);
+            c[2] = tint[2] * (0.84f + 0.26f * patch) * (1.05f - 0.12f * warm) * (1 - 0.20f * wear);
+            if (in < 0) {
+                c[0] *= 0.78f;
+                c[1] *= 0.80f;
+                c[2] *= 0.82f;
+            }
+            m->rgba[v] = 0xFF000000u;
+            for (k = 0; k < 3; k++) {
+                m->rgba[v] |= (uint32_t)(c[k] < 0 ? 0 : c[k] > 255 ? 255 : c[k]) << (k * 8);
+            }
+        }
+    }
+    for (j = 0; j < nz - 1; j++) {
+        for (i = 0; i < nx - 1; i++) {
+            uint32_t *t = &m->tri[(j * (nx - 1) + i) * 6], a = (uint32_t)(j * nx + i);
+
+            /* (wound to face up: a solid picture's faces show from one side; at the far corners the fold runs from the corner in) */
+            if (j == 0 && i == nx - 2) {
+                t[0] = a;
+                t[1] = a + (uint32_t)nx;
+                t[2] = a + 1;
+                t[3] = a + 1;
+                t[4] = a + (uint32_t)nx;
+                t[5] = a + (uint32_t)nx + 1;
+            } else {
+                t[0] = a;
+                t[1] = a + (uint32_t)nx + 1;
+                t[2] = a + 1;
+                t[3] = a;
+                t[4] = a + (uint32_t)nx;
+                t[5] = a + (uint32_t)nx + 1;
+            }
+        }
+    }
+    m->nvert = nx * nz;
+    m->ntri = (nx - 1) * (nz - 1) * 2;
+    if (!remaster_mesh_add_part(m, 0, m->ntri, image)) {
+        remaster_mesh_free(m);
+        return 0;
+    }
+    bounds(m);
     return 1;
 }
 
@@ -1387,6 +1706,7 @@ static void add_prop(const char *line) {
     p->fit.shade = 1;
     p->fit.with = -1;
     p->fit.first = first;
+    p->tint[0] = p->tint[1] = p->tint[2] = 255;
     for (word = words; word != NULL && *word; word = next) {
         next = strchr(word, ' ');
         if (next != NULL) {
@@ -1421,7 +1741,21 @@ static void add_prop(const char *line) {
             p->crops = sscanf(word + 5, "%f,%f,%f,%f", &p->crop[0], &p->crop[1], &p->crop[2], &p->crop[3]) == 4;
         } else if (strncmp(word, "fringe=", 7) == 0) {
             p->fringe = atoi(word + 7);
+        } else if (strncmp(word, "wander=", 7) == 0) {
+            p->wander = (float)atof(word + 7);
+        } else if (strncmp(word, "bend=", 5) == 0) {
+            p->bend = (float)atof(word + 5);
+        } else if (strncmp(word, "ground=", 7) == 0) {
+            p->ground = atoi(word + 7);
+        } else if (strncmp(word, "rim=", 4) == 0) {
+            p->rim = (float)atof(word + 4);
+        } else if (strncmp(word, "tint=", 5) == 0) {
+            sscanf(word + 5, "%f,%f,%f", &p->tint[0], &p->tint[1], &p->tint[2]);
         }
+    }
+    /* (a ground's tint is in its points' colours already: ground_mesh) */
+    for (i = 0; i < 3; i++) {
+        p->fit.tint[i] = p->ground ? 1 : p->tint[i] / 255;
     }
     if (p->fit.placed) {
         /* turned as it's drawn, so every place a piece is put shares the one model */
@@ -1430,20 +1764,24 @@ static void add_prop(const char *line) {
     }
     p->built_in = AddingBuiltIn;
     p->same = NumProps;
-    for (i = 0; i < NumProps; i++) {
-        if (SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0 && Props[i].turn == p->turn &&
-            Props[i].crops == p->crops && memcmp(Props[i].crop, p->crop, sizeof(p->crop)) == 0 && Props[i].fringe == p->fringe) {
+    /* (a ground is made for its own box: no other line's is the same) */
+    for (i = 0; i < NumProps && !p->ground && p->wander == 0 && p->bend == 0; i++) {
+        if (!Props[i].ground && SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0 && Props[i].turn == p->turn &&
+            Props[i].crops == p->crops && memcmp(Props[i].crop, p->crop, sizeof(p->crop)) == 0 && Props[i].fringe == p->fringe &&
+            Props[i].wander == p->wander && Props[i].bend == p->bend) {
             p->same = Props[i].same;
             turned_extent(&Props[p->same].mesh, &p->fit);
             NumProps++;
             return;
         }
     }
-    if (p->crops) {
+    if (p->ground) {
+        i = p->fit.placed && ground_mesh(&p->mesh, archive, file, p->ground, p->rim, p->fit.box, p->tint);
+    } else if (p->crops) {
         const RemasterMesh *whole = whole_model(archive, file);
 
         i = whole != NULL && crop_mesh(whole, &p->mesh, p->crop);
-        if (i && p->fringe != 0 && !fringe_mesh(&p->mesh, p->fringe)) {
+        if (i && p->fringe != 0 && !fringe_mesh(&p->mesh, p->fringe, p->wander, p->fit.box[0] * 0.013f + p->fit.box[4] * 0.007f, p->bend, fringe_rise(&p->fit))) {
             remaster_note("remaster: model %d entity %s: no fringe made of %s's %s", bank, entity, archive, file);
         }
     } else {

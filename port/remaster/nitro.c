@@ -1599,6 +1599,10 @@ const char *nitro_folder(void) {
 }
 
 uint32_t *nitro_read_image(const char *archive, const char *file, const char *dir, int *w, int *h) {
+    return nitro_read_picture(archive, file, dir, w, h, 0);
+}
+
+uint32_t *nitro_read_picture(const char *archive, const char *file, const char *dir, int *w, int *h, int normal) {
     Sources *list = dir != NULL ? sources_in(dir) : NULL;
     Pak k;
     const PakFile *f;
@@ -1618,7 +1622,7 @@ uint32_t *nitro_read_image(const char *archive, const char *file, const char *di
     if (at >= 0 && open_source(&k, list, at)) {
         f = pak_find(&k, file);
         b = f != NULL ? pak_read(&k, f) : NULL;
-        rgba = b != NULL ? read_picture(b, f->size, w, h, 0) : NULL;
+        rgba = b != NULL ? read_picture(b, f->size, w, h, normal) : NULL;
         free(b);
         pak_close(&k);
     }
