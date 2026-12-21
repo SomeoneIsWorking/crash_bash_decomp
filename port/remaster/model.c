@@ -866,8 +866,8 @@ static const char *const BuiltIn[] = {
     "whole leaves roll=-46 turn=135 box=-3130,-2610,645,952,-643,-123",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
     "whole leaves roll=-16 turn=120 box=-2913,-2497,376,698,462,878",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
-    "whole leaves roll=-16 turn=60 box=-2922,-2519,396,708,-1503,-1100",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=-16 turn=60 box=-2922,-2519,396,708,-1503,-1100",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/T133_HighResGrass_01.igz "
     "whole leaves shade=0.75 roll=-28 turn=165 box=-2600,-2100,164,275,-713,-213",
     "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
@@ -877,7 +877,7 @@ static const char *const BuiltIn[] = {
     "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
     "whole leaves shade=0.85 roll=-16 turn=285 box=-3038,-2575,480,782,-1194,-732",
     "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-46 turn=165 box=-3178,-2752,750,1004,-917,-491",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
     "whole leaves roll=-16 turn=345 box=-2780,-2412,265,550,-1785,-1417",
     "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
     "whole leaves roll=-13 turn=75 box=-3137,-2777,662,992,-2778,-2418",
@@ -940,7 +940,7 @@ static const char *const BuiltIn[] = {
     "whole leaves roll=16 turn=0 box=2834,3133,649,880,861,1160",
     "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
     "whole leaves roll=23 turn=345 box=2733,3071,563,867,628,966",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
     "whole leaves roll=16 turn=330 box=2491,2874,297,593,-1951,-1569",
     "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpPurple01.igz "
     "whole leaves roll=14 turn=105 box=2282,2568,142,399,-2158,-1872",
@@ -948,14 +948,14 @@ static const char *const BuiltIn[] = {
     "whole leaves roll=14 turn=285 box=2236,2602,136,397,-1210,-844",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
     "whole leaves roll=23 turn=165 box=2723,3248,624,999,-3500,-2975",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
-    "whole leaves roll=16 turn=225 box=2679,3096,517,840,1,419",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=16 turn=225 box=2679,3096,517,840,1,419",
     "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=46 turn=30 box=2773,3190,708,954,-1557,-1140",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
     "whole leaves roll=16 turn=120 box=2419,2719,188,420,-243,57",
     "36 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=46 turn=330 box=2392,2788,273,509,-2380,-1984",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
-    "whole leaves roll=16 turn=120 box=2728,3130,566,877,313,715",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=16 turn=120 box=2728,3130,566,877,313,715",
     "36 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
     "whole leaves roll=23 turn=105 box=2505,2795,291,552,-528,-239",
     "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=28 turn=270 box=2263,2589,164,373,-1878,-1551",
@@ -968,9 +968,9 @@ static const char *const BuiltIn[] = {
     "whole leaves tilt=23 turn=0 box=1648,1921,471,708,1660,1933",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
     "whole leaves tilt=23 turn=210 box=1903,2462,277,676,1385,1944",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
     "whole leaves tilt=16 turn=300 box=-2035,-1740,330,559,1535,1831",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
     "whole leaves tilt=13 turn=75 box=-1821,-1463,313,641,1505,1863",
     "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=240 box=-1172,-708,164,457,1177,1641",
     "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=0 box=1667,2094,164,433,1191,1617",
@@ -989,17 +989,17 @@ static const char *const BuiltIn[] = {
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
     "whole leaves tilt=14 turn=15 box=996,1425,131,437,1185,1614",
     "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=180 box=-361,8,164,397,1231,1600",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
     "whole leaves tilt=16 turn=75 box=-2834,-2511,622,872,1790,2113",
     "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
     "whole leaves tilt=23 turn=165 box=-1780,-1415,615,875,1757,2122",
     "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
     "whole leaves shade=0.85 tilt=16 turn=195 box=1805,2122,604,812,1775,2093",
     "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves tilt=28 turn=45 box=457,906,164,451,1201,1650",
-    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
-    "whole leaves tilt=13 turn=180 box=1357,1780,538,925,1688,2111",
-    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
-    "whole leaves tilt=16 turn=135 box=-2268,-1983,286,506,1499,1784",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 tilt=13 turn=180 box=1357,1780,538,925,1688,2111",
+    "36 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 tilt=16 turn=135 box=-2268,-1983,286,506,1499,1784",
     "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_FlowerClumpYellow01.igz "
     "whole leaves tilt=14 turn=165 box=-101,219,139,416,1250,1570",
     "36 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=75 box=-1402,-1048,164,388,1235,1590",
