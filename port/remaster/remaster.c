@@ -40,8 +40,7 @@ static int NumSnooped, Snooping = -1, SnoopAt = -1, SnoopIn = -2;
    picture which is which */
 #define HIDE_MAX 32
 static int HideBank[HIDE_MAX], HideEntity[HIDE_MAX], NumHidden = -1, Hiding;
-static float Projection[3];    /* the game's projection as it drew its last model this frame, for the light on its own faces */
-static int Projected;
+static float Projection[3];    /* the game's projection for the world, as of its last frame (note_projection), for the light on it */
 static uint8_t Drawn[DB_COUNT]; /* the bank's models the game drew this frame or the last (a prop's with=) */
 
 #define TITLES_ENTRY 722 /* the menus' overlay (platform/overlay_list.h) */
@@ -232,7 +231,8 @@ const RemasterObject *remaster_objects(int *count) {
 /* A model's picture in the renderer's atlas */
 /* hero 1 to 8, or a prop's 16 on */
 static const GfxTex *picture_of(int hero, int image, const RemasterImage *img) {
-    return gfx_texture_art(0x52454D0000000000ULL | (uint64_t)hero << 16 | (uint64_t)image, img->rgba, img->w, img->h, img->w, img->h);
+    return gfx_texture_art_lit(0x52454D0000000000ULL | (uint64_t)hero << 16 | (uint64_t)image, img->rgba, img->w, img->h, img->w, img->h,
+                               img->surface, img->sw, img->sh);
 }
 
 static const RemasterMesh *mesh_of(const RemasterObject *o) {
@@ -261,16 +261,109 @@ static void warm_pictures(void) {
     }
 }
 
-static double DrawTime;
+static double DrawTime, StageTime[4];
+static int StageCount[4];
+static unsigned FrameNo = 1; /* the game's frames counted, for the models' trails */
+/* How much narrower and shorter than it is the game's camera draws the world: the PlayStation's dots weren't square, and the
+   game's matrix has it in its rows (an arena's: x 0.8, y 0.5, z 1). The light's worked out in the world's own shape, so the
+   view's put back to it (gfx_relight, light_point, faces_sun). From the first of a frame's models whose matrix is only that and
+   a turn: one squashed its own way (a crate landing) would give another. */
+static float Squash[2] = { 0.8f, 0.5f };
+static int Squashed;
+
+static void note_squash(void);
+
+/* The projections the game's drawn its models by this frame, and how many points by each. A model in the HUD has one of its own
+   (its centre is where the model is on the screen): it isn't of the world, so the world's light isn't put on it (gfx_unlit), and
+   the world's projection, which takes a point of the picture back into the world for its light, isn't its. */
+static struct {
+    float p[3];
+    int verts;
+} Seen[8];
+static int NumSeen;
+
+static void note_projection(int verts) {
+    float p[3];
+    int i;
+
+    view_get_projection(&p[0], &p[1], &p[2]);
+    for (i = 0; i < NumSeen; i++) {
+        if (p[0] == Seen[i].p[0] && p[1] == Seen[i].p[1] && p[2] == Seen[i].p[2]) {
+            break;
+        }
+    }
+    if (i == NumSeen && NumSeen < (int)SDL_arraysize(Seen)) {
+        memcpy(Seen[NumSeen].p, p, sizeof(p));
+        Seen[NumSeen++].verts = 0;
+    }
+    if (i < NumSeen) {
+        Seen[i].verts += verts;
+    }
+    /* (by the last frame's: the world's) */
+    i = p[0] == Projection[0] && p[1] == Projection[1] && p[2] == Projection[2];
+    gfx_unlit(!i);
+    if (i && !Squashed) {
+        note_squash();
+    }
+}
+
+static void note_squash(void) {
+    MATRIX m;
+    float mm[3][3], x, y;
+    int i, j, k;
+
+    view_get(&m);
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 3; j++) {
+            mm[i][j] = 0;
+            for (k = 0; k < 3; k++) {
+                mm[i][j] += (float)m.m[i][k] * (float)m.m[j][k];
+            }
+        }
+    }
+    /* its rows square to each other, if it's a turn and the camera's squash alone */
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < i; j++) {
+            if (mm[i][j] * mm[i][j] > 0.0004f * mm[i][i] * mm[j][j]) {
+                return;
+            }
+        }
+    }
+    if (mm[2][2] <= 0) {
+        return;
+    }
+    x = __builtin_sqrtf(mm[0][0] / mm[2][2]);
+    y = __builtin_sqrtf(mm[1][1] / mm[2][2]);
+    if (x > 0.2f && x < 5 && y > 0.2f && y < 5) {
+        Squash[0] = x;
+        Squash[1] = y;
+        Squashed = 1;
+    }
+}
 
 void remaster_frame_end(void) {
     /* the light on the game's own faces (gfx_relight; phase 2 of the plan), by the projection its models were drawn with: not under
        the launcher, whose examples are the game's own */
-    if (!Projected) {
-        view_get_projection(&Projection[0], &Projection[1], &Projection[2]);
+    {
+        int i, most = -1;
+
+        /* the world's is the one most of the frame's points were drawn by */
+        for (i = 0; i < NumSeen; i++) {
+            if (most < 0 || Seen[i].verts > Seen[most].verts) {
+                most = i;
+            }
+        }
+        if (most >= 0) {
+            memcpy(Projection, Seen[most].p, sizeof(Projection));
+        } else {
+            view_get_projection(&Projection[0], &Projection[1], &Projection[2]);
+        }
+        NumSeen = 0;
     }
-    gfx_relight(settings()->remaster && !launcher_open(), Projection[0], Projection[1], Projection[2]);
-    Projected = 0;
+    gfx_relight(settings()->remaster && !launcher_open(), Projection[0], Projection[1], Projection[2], Squash[0], Squash[1]);
+    gfx_unlit(0);
+    Squashed = 0;
+    FrameNo++;
     Count = 0;
     Taking = NULL;
     /* CRASHBASH_GFX_TIME: what drawing the new models takes of a frame, with the renderer's own times (gfx.c) */
@@ -281,7 +374,13 @@ void remaster_frame_end(void) {
             on = getenv("CRASHBASH_GFX_TIME") != NULL;
         }
         if (on && ++frames % 150 == 0) {
-            fprintf(stderr, "remaster time: %.2f ms a frame drawing its models\n", DrawTime / 150);
+            /* (of that: placing its models' points on the screen, and then their triangles, with how many of each) */
+            fprintf(stderr, "remaster time: points %.2f ms (%d), triangles %.2f ms (%d) a frame\n", StageTime[0] / 150, StageCount[0] / 150,
+                    StageTime[1] / 150, StageCount[1] / 150);
+            memset(StageTime, 0, sizeof(StageTime));
+            memset(StageCount, 0, sizeof(StageCount));
+            fprintf(stderr, "remaster time: %.2f ms a frame drawing its models, the world's projection %.1f %.1f %.1f, squashed %.2f %.2f\n",
+                    DrawTime / 150, Projection[0], Projection[1], Projection[2], Squash[0], Squash[1]);
             DrawTime = 0;
         }
     }
@@ -414,12 +513,11 @@ int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *
     const uint8_t *r;
     int n = 0, i, k;
 
-    view_get_projection(&Projection[0], &Projection[1], &Projection[2]);
-    Projected = 1;
+    for (r = runs; r[1] != 0xFF; r += 2) {
+        n += r[1] + 2;
+    }
+    note_projection(n);
     if (SnoopAt >= 0) {
-        for (r = runs; r[1] != 0xFF; r += 2) {
-            n += r[1] + 2;
-        }
         Snooped[SnoopAt].verts += n;
         for (i = 0; i < n; i++) {
             const s16 *p = &v[i].vx;
@@ -430,16 +528,12 @@ int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *
             }
         }
         dump_verts(faces, v, runs, n);
-        n = 0;
     }
     if (Hiding) {
         return 1;
     }
     if (o == NULL) {
         return 0;
-    }
-    for (r = runs; r[1] != 0xFF; r += 2) {
-        n += r[1] + 2;
     }
     if (o->verts == 0) {
         view_get(&o->view);
@@ -461,13 +555,15 @@ int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *
     return settings()->remaster && mesh_of(o) != NULL;
 }
 
-/* The light, in the view's axes (x right, y down, z away): from above, a little left and in front */
-static const float Light[3] = { -0.36f, -0.78f, -0.51f };
-/* halfway between it and the eye, for the sun's spot on a glossy surface; and the world's up as the eye sees it in an arena (the
-   game's camera looks down at about 35 degrees in them all) */
-static const float Half[3] = { -0.207f, -0.449f, -0.869f }, Up[3] = { 0, -0.58f, -0.82f };
-/* the light's two colours, and what a metal shows of the sky, the jungle round it and the ground */
-static const float Key[3] = { 1.10f, 1.02f, 0.90f }, Fill[3] = { 0.90f, 0.98f, 1.08f };
+/* The light on a model, in two parts. What the sky and the ground give a point is worked out here, for each of its points
+   (light_point): the sky's cool light from above and the ground's warm light from below, by which way the point faces. The sun's is
+   the renderer's, at each pixel (gfx.c, FS_SRC: its direction is there), by the points' normals given with each triangle, and only
+   where the sun reaches: it's what casts the shadows.
+   The world's up as the eye sees it in an arena, in the view's axes (x right, y down, z away): the game's camera looks down at about
+   35 degrees in them all */
+static const float Up[3] = { 0, -0.816f, -0.578f };
+static const float SkyLight[3] = { 0.74f, 0.80f, 0.90f }, GroundLight[3] = { 0.52f, 0.47f, 0.38f };
+/* and what a metal shows of the sky, the jungle round it and the ground */
 static const float Sky[3] = { 1.55f, 1.5f, 1.35f }, Horizon[3] = { 0.75f, 0.85f, 0.6f }, Ground[3] = { 0.32f, 0.26f, 0.18f };
 
 static u32 lit(u32 rgba, const float shade[3], int textured) {
@@ -543,15 +639,17 @@ static void place_point(const RemasterMesh *m, const Fit *f, int v, SVECTOR *at)
     at->pad = 0;
 }
 
-/* The light on one of a model's points (draw_mesh), as the three colours' share of its picture's. No maths library calls here or
-   in draw_mesh's loops: this file is built without the compiler's own versions, and a call a point was most of a frame's time. */
-static void light_point(const RemasterObject *o, const RemasterMesh *m, const Fit *f, int v, float *out) {
+/* The light on one of a model's points but the sun's (draw_mesh), as the three colours' share of its picture's, and the point's
+   normal in the view, for the sun's. No maths library calls here or in draw_mesh's loops: this file is built without the compiler's
+   own versions, and a call a point was most of a frame's time. */
+static void light_point(const RemasterObject *o, const RemasterMesh *m, const Fit *f, const float unsquash[3], int v, float *out,
+                        signed char *normal) {
     const float *q = &m->pos[v * 3], *n = &m->normal[v * 3];
     float ix = f->kx > 1e-6f || f->kx < -1e-6f ? 1 / f->kx : 1, iy = f->ky > 1e-6f || f->ky < -1e-6f ? 1 / f->ky : 1;
     float iz = f->kz > 1e-6f || f->kz < -1e-6f ? 1 / f->kz : 1;
     float up = (q[1] - f->my) * f->ky;
     float nx = (n[0] * f->cs + n[2] * f->sn) * ix, nu = n[1] * iy, nz = -(-n[0] * f->sn + n[2] * f->cs) * iz;
-    float g[3], view[3], d = 0, rim, s, l, w, tone, col[3], foot = up < 0 ? 0 : up > 400 ? 1 : up / 400;
+    float g[3], view[3], rim, s, l, w, high, col[3], foot = up < 0 ? 0 : up > 400 ? 1 : up / 400;
     int i;
 
     w = nu * f->tc + nz * f->ts;
@@ -564,46 +662,42 @@ static void light_point(const RemasterObject *o, const RemasterMesh *m, const Fi
     g[1] = -nu;
     g[2] = nz;
     for (i = 0; i < 3; i++) {
-        view[i] = ((float)o->view.m[i][0] * g[0] + (float)o->view.m[i][1] * g[1] + (float)o->view.m[i][2] * g[2]) / 4096.0f;
-        d += view[i] * Light[i];
+        view[i] = ((float)o->view.m[i][0] * g[0] + (float)o->view.m[i][1] * g[1] + (float)o->view.m[i][2] * g[2]) * unsquash[i];
     }
-    /* the game's matrix has the model's scale in it: the normal is made a unit again */
+    /* the game's matrix has the model's scale in it, and the camera's squash (taken out: unsquash): the normal is made a unit again */
     l = __builtin_sqrtf(view[0] * view[0] + view[1] * view[1] + view[2] * view[2]);
     if (l > 0) {
-        d /= l;
-        rim = f->each ? 0 : 1 - (view[2] < 0 ? -view[2] : view[2]) / l;
+        for (i = 0; i < 3; i++) {
+            view[i] /= l;
+        }
+        rim = f->each ? 0 : 1 - (view[2] < 0 ? -view[2] : view[2]);
     } else {
-        d = 0;
         rim = 0;
     }
-    /* wrapped, as the game's own heroes are lit (and hero packs, main/packheroes.c): bright and soft, the side away from the light
-       still shaded, and a rim where it turns away from the eye. Brighter than the game's: Nitro-Fueled's pictures are made for a
-       brighter light than its own */
-    s = 1.05f + 0.45f * d + 0.25f * rim * rim * rim;
-    s = s < 0.55f ? 0.55f : s > 1.7f ? 1.7f : s;
-    /* the sun's side warm and the other the sky's cool, as a jungle clearing is lit: one grey light made everything flat */
-    tone = d * 0.5f + 0.5f;
     for (i = 0; i < 3; i++) {
-        col[i] = s * (Fill[i] + (Key[i] - Fill[i]) * tone);
+        normal[i] = (signed char)(int)(view[i] * 127.0f + (view[i] < 0 ? -0.5f : 0.5f));
+    }
+    /* more of the sky's the more a point faces up, and a hero has a rim where it turns away from the eye, as the game's own are lit
+       (and hero packs, main/packheroes.c) */
+    high = l > 0 ? 0.5f + 0.5f * (view[0] * Up[0] + view[1] * Up[1] + view[2] * Up[2]) : 1;
+    s = 1 + 0.3f * rim * rim * rim;
+    for (i = 0; i < 3; i++) {
+        col[i] = s * (GroundLight[i] + (SkyLight[i] - GroundLight[i]) * high);
     }
     if (m->surface != NULL && m->surface[v] != 0 && l > 0) {
         /* what the other game's materials say of the surface here: how glossy it is and how much a metal. A metal shows what's
-           round it in its own colour (a sky above, the jungle about, the ground below) and the sun as a bright spot; the rest
-           has the spot, fainter, and a sheen where it turns from the eye */
+           round it in its own colour (a sky above, the jungle about, the ground below); the rest a sheen of it where it turns from
+           the eye. (The sun's bright spot on both is the renderer's.) */
         float gloss = (float)(m->surface[v] >> 8 & 0xFF) / 255.0f, metal = (float)(m->surface[v] >> 16 & 0xFF) / 255.0f;
-        float n[3] = { view[0] / l, view[1] / l, view[2] / l };
-        float ndv = -n[2] < 0 ? 0 : -n[2], ndh = n[0] * Half[0] + n[1] * Half[1] + n[2] * Half[2];
-        float r[3] = { 2 * ndv * n[0], 2 * ndv * n[1], 2 * ndv * n[2] + 1 };
-        float e = r[0] * Up[0] + r[1] * Up[1] + r[2] * Up[2], spot, sheen, shine, env[3];
+        float ndv = -view[2] < 0 ? 0 : -view[2];
+        float r[3] = { 2 * ndv * view[0], 2 * ndv * view[1], 2 * ndv * view[2] + 1 };
+        float e = r[0] * Up[0] + r[1] * Up[1] + r[2] * Up[2], sheen, env[3];
 
-        /* (ndh to a power, near enough and with no call: x / (n - n x + x)) */
-        shine = 6.0f + gloss * gloss * 90.0f;
-        spot = ndh > 0 ? ndh / (shine - shine * ndh + ndh) * (0.25f + 1.6f * gloss) : 0;
         sheen = (1 - ndv) * (1 - ndv) * (1 - ndv) * gloss * 0.45f;
         for (i = 0; i < 3; i++) {
             env[i] = e > 0 ? Horizon[i] + (Sky[i] - Horizon[i]) * __builtin_sqrtf(e) : Horizon[i] + (Ground[i] - Horizon[i]) * -e;
-            col[i] += spot * 0.3f * gloss + sheen * env[i];
-            col[i] += ((env[i] * (0.7f + 0.3f * tone) + spot * 2.2f) - col[i]) * metal;
+            col[i] += sheen * env[i];
+            col[i] += (env[i] * 0.6f - col[i]) * metal;
         }
     }
     for (i = 0; i < 3; i++) {
@@ -622,10 +716,67 @@ typedef struct {
     s16 rot[3][3];
     SVECTOR *at;
     u32 *colour;
+    signed char *normal; /* 3 a point, in the view */
     uint8_t *lit_yet;
+    uint8_t *sunward;    /* a triangle: 1 if it faces the sun, 2 if not, 0 not worked out yet */
+    int ntri;
 } Baked;
 
 static Baked BakedPieces[REMASTER_MAX_PROPS];
+
+/* Where a model's points were on the screen in the game's last frame (x, y and w of each), kept from one frame to the next: the
+   renderer draws pictures between the two, and is told where each triangle was (gfx_was) rather than left to find it among the
+   last frame's, which for these models was a third of a frame's time. A piece of an arena by its place in the list, the rest by
+   the game's object */
+typedef struct {
+    uint64_t name;
+    float *was, *now;
+    int nvert;
+    unsigned frame; /* the frame was is of, once the model's drawn */
+} Trail;
+
+static Trail PieceTrails[REMASTER_MAX_PROPS], Trails[128];
+
+/* The trail to write this frame's into (now), with had set if its was is the last frame's */
+static Trail *trail_for(int slot, uint64_t name, int nvert, int *had) {
+    Trail *t = NULL;
+    int i;
+
+    *had = 0;
+    if (slot >= 0 && slot < REMASTER_MAX_PROPS) {
+        t = &PieceTrails[slot];
+    } else {
+        for (i = 0; i < (int)SDL_arraysize(Trails); i++) {
+            if (Trails[i].name == name && Trails[i].was != NULL) {
+                t = &Trails[i];
+                break;
+            }
+            /* or the one longest unused */
+            if (t == NULL || Trails[i].frame < t->frame) {
+                t = &Trails[i];
+            }
+        }
+        if (t->name != name) {
+            t->name = name;
+            t->frame = 0;
+        }
+    }
+    if (t->nvert != nvert || t->was == NULL) {
+        float *was = realloc(t->was, sizeof(float) * 3 * (size_t)nvert);
+        float *now = was != NULL ? realloc(t->now, sizeof(float) * 3 * (size_t)nvert) : NULL;
+
+        t->was = was != NULL ? was : t->was;
+        if (now == NULL) {
+            t->nvert = 0;
+            return NULL;
+        }
+        t->now = now;
+        t->nvert = nvert;
+        t->frame = 0;
+    }
+    *had = t->frame != 0 && t->frame == FrameNo - 1;
+    return t;
+}
 
 /* The baked piece in that slot, for this mesh fitted so: NULL if there's no room for it */
 static Baked *baked_piece(int slot, const RemasterObject *o, const RemasterMesh *m, const Fit *f) {
@@ -636,14 +787,19 @@ static Baked *baked_piece(int slot, const RemasterObject *o, const RemasterMesh 
         SVECTOR *at = realloc(b->at, sizeof(*at) * (size_t)m->nvert);
         u32 *colour = at != NULL ? realloc(b->colour, sizeof(*colour) * (size_t)m->nvert) : NULL;
         uint8_t *yet = colour != NULL ? realloc(b->lit_yet, (size_t)m->nvert) : NULL;
+        signed char *normal = yet != NULL ? realloc(b->normal, (size_t)m->nvert * 3) : NULL;
+        uint8_t *sunward = normal != NULL ? realloc(b->sunward, (size_t)(m->ntri > 0 ? m->ntri : 1)) : NULL;
 
         b->at = at != NULL ? at : b->at;
         b->colour = colour != NULL ? colour : b->colour;
+        b->lit_yet = yet != NULL ? yet : b->lit_yet;
+        b->normal = normal != NULL ? normal : b->normal;
         b->m = NULL;
-        if (yet == NULL) {
+        if (sunward == NULL) {
             return NULL;
         }
-        b->lit_yet = yet;
+        b->sunward = sunward;
+        b->ntri = m->ntri;
         for (v = 0; v < m->nvert; v++) {
             place_point(m, f, v, &b->at[v]);
         }
@@ -662,6 +818,7 @@ static Baked *baked_piece(int slot, const RemasterObject *o, const RemasterMesh 
     }
     if (turned) {
         memset(b->lit_yet, 0, (size_t)m->nvert);
+        memset(b->sunward, 0, (size_t)b->ntri);
         for (i = 0; i < 3; i++) {
             for (j = 0; j < 3; j++) {
                 b->rot[i][j] = o->view.m[i][j];
@@ -671,15 +828,34 @@ static Baked *baked_piece(int slot, const RemasterObject *o, const RemasterMesh 
     return b;
 }
 
+/* Whether a triangle that's turned from the eye faces the sun, by its corners on the screen (cx, cy and d the game's projection):
+   it's not seen, but the sun's light stops at it, so it's given to the renderer for its shadow alone. Without them a crate's
+   shadow was only its top's, lying apart from it. */
+static int faces_sun(const ViewPoint *a, const ViewPoint *b, const ViewPoint *c, const float sun[3], float cx, float cy, float d) {
+    float kx = 1 / Squash[0], ky = 1 / Squash[1];
+    float ax = (a->x - cx) * a->w * kx, ay = (a->y - cy) * a->w * ky, az = a->w * d;
+    float ux = (b->x - cx) * b->w * kx - ax, uy = (b->y - cy) * b->w * ky - ay, uz = b->w * d - az;
+    float vx = (c->x - cx) * c->w * kx - ax, vy = (c->y - cy) * c->w * ky - ay, vz = c->w * d - az;
+    float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    float out = nx * ax + ny * ay + nz * az, to = nx * sun[0] + ny * sun[1] + nz * sun[2];
+
+    /* (its own way out is the one away from the eye) */
+    return out > 0 ? to > 0 : to < 0;
+}
+
 static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit *f, int key, uint64_t name, int slot) {
     static ViewPoint *proj;
     static u32 *colour_room;
     static uint8_t *yet_room;
+    static signed char *normal_room;
     static int room;
     Baked *baked = slot >= 0 && slot < REMASTER_MAX_PROPS ? baked_piece(slot, o, m, f) : NULL;
     u32 *colour;
     uint8_t *lit_yet;
-    float edge[4];
+    signed char *normal;
+    float edge[4], sun[3], pcx, pcy, pd, unsquash[3];
+    Trail *trail;
+    int had = 0;
     MATRIX before;
     SVECTOR centre;
     ViewPoint c;
@@ -705,13 +881,25 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
             }
             yet_room = ny;
         }
+        {
+            signed char *nn = realloc(normal_room, (size_t)m->nvert * 3);
+
+            if (nn == NULL) {
+                return;
+            }
+            normal_room = nn;
+        }
         room = m->nvert;
     }
     colour = baked != NULL ? baked->colour : colour_room;
     lit_yet = baked != NULL ? baked->lit_yet : yet_room;
+    normal = baked != NULL ? baked->normal : normal_room;
     view_get(&before);
     view_set_rotation(&o->view);
     view_set_translation(&o->view);
+    StageTime[0] -= gfx_now_ms();
+    StageCount[0] += m->nvert;
+    StageCount[1] += m->ntri;
     for (v = 0; v < m->nvert; v++) {
         if (baked != NULL) {
             project_point_plain(&baked->at[v], &proj[v]);
@@ -722,6 +910,14 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
             project_point_plain(&at, &proj[v]);
         }
     }
+    trail = trail_for(slot, name, m->nvert, &had);
+    for (v = 0; trail != NULL && v < m->nvert; v++) {
+        trail->now[v * 3] = proj[v].x;
+        trail->now[v * 3 + 1] = proj[v].y;
+        trail->now[v * 3 + 2] = proj[v].w;
+    }
+    StageTime[0] += gfx_now_ms();
+    StageTime[1] -= gfx_now_ms();
     /* a point is lit when the first face that's drawn has it: half a model's faces are turned away or off the picture, and their
        points' light was most of the time a frame took */
     if (baked == NULL) {
@@ -739,7 +935,16 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
     }
     layer = o->layer + (otz < 1 ? 1 : otz);
 
+    /* the game's matrix's rows, each as long as the camera squashes that way (and the model's own size): taken out of a normal */
+    for (v = 0; v < 3; v++) {
+        float l = __builtin_sqrtf((float)o->view.m[v][0] * (float)o->view.m[v][0] + (float)o->view.m[v][1] * (float)o->view.m[v][1] +
+                                  (float)o->view.m[v][2] * (float)o->view.m[v][2]);
+
+        unsquash[v] = l > 0 ? 1 / l : 0;
+    }
     gfx_screen_edges(edge);
+    gfx_sun(sun);
+    view_get_projection(&pcx, &pcy, &pd);
     gfx_mark_owner(name);
     gfx_own_light(1);
     draw_depth(1);
@@ -763,8 +968,9 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
             const ViewPoint *a = &proj[i[0]], *b = &proj[i[1]], *c = &proj[i[2]];
             ViewPoint q[3];
             u32 rgba[3];
-            float uv[6], du, dw;
-            int j;
+            signed char normals[3][3];
+            float uv[6], du, dw, was[9];
+            int j, shadow_only = 0;
 
             /* what can't be seen is left here, before any more is worked out for it: behind the eye, off the picture, or a
                solid part's face turned away (draw_remaster_tri has the same tests) */
@@ -774,9 +980,48 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                     continue;
                 }
                 if (solid && (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y) > 0) {
-                    continue;
+                    /* turned away: only its shadow, if the sun's on it (a piece of an arena's worked out once: the sun's in the
+                       view, so it changes only as the view turns) */
+                    if (baked != NULL) {
+                        if (baked->sunward[t] == 0) {
+                            baked->sunward[t] = faces_sun(a, b, c, sun, pcx, pcy, pd) ? 1 : 2;
+                        }
+                        if (baked->sunward[t] == 2) {
+                            continue;
+                        }
+                    } else if (!faces_sun(a, b, c, sun, pcx, pcy, pd)) {
+                        continue;
+                    }
+                    shadow_only = 1;
                 }
             } else if (a->w <= 1 && b->w <= 1 && c->w <= 1) {
+                continue;
+            }
+            /* where it was, a frame ago (a decal lifted off its face as it is now) */
+            for (j = 0; had && j < 3; j++) {
+                was[j * 3] = trail->was[i[j] * 3];
+                was[j * 3 + 1] = trail->was[i[j] * 3 + 1];
+                was[j * 3 + 2] = trail->was[i[j] * 3 + 2] * (1 - lift);
+            }
+            if (shadow_only) {
+                static const signed char None[3][3];
+                u32 none[3] = { 0, 0, 0 };
+                float nowhere[6] = { 0, 0, 0, 0, 0, 0 };
+
+                if (f->each) {
+                    const ViewPoint *last = a->sz > b->sz ? (a->sz > c->sz ? a : c) : (b->sz > c->sz ? b : c);
+                    s32 far = (s32)points_order(last, last, last);
+
+                    otz = (far + o->otz_add) >> 1;
+                    if (otz >= o->ot_len) {
+                        otz = o->ot_len - 1;
+                    }
+                    layer = o->layer + (otz < 1 ? 1 : otz);
+                }
+                q[0] = *a;
+                q[1] = *b;
+                q[2] = *c;
+                draw_remaster_tri(layer, q, none, None, tex, nowhere, name, t, solid, 1, had ? was : NULL);
                 continue;
             }
             for (j = 0; j < 3; j++) {
@@ -784,7 +1029,7 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                     float light[3];
 
                     lit_yet[i[j]] = 1;
-                    light_point(o, m, f, (int)i[j], light);
+                    light_point(o, m, f, unsquash, (int)i[j], light, &normal[i[j] * 3]);
                     colour[i[j]] = lit(m->rgba[i[j]], light, tex != NULL);
                 }
             }
@@ -813,13 +1058,25 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                 q[j] = proj[i[j]];
                 q[j].w -= lift * q[j].w;
                 rgba[j] = colour[i[j]];
+                normals[j][0] = normal[i[j] * 3];
+                normals[j][1] = normal[i[j] * 3 + 1];
+                normals[j][2] = normal[i[j] * 3 + 2];
                 u = u < 0 ? 0 : u > 1 ? 1 : u;
                 w = w < 0 ? 0 : w > 1 ? 1 : w;
                 uv[j * 2] = tex != NULL ? u * (float)img->w : 0;
                 uv[j * 2 + 1] = tex != NULL ? w * (float)img->h : 0;
             }
-            draw_remaster_tri(layer, q, rgba, tex, uv, name, t, solid);
+            draw_remaster_tri(layer, q, rgba, normals, tex, uv, name, t, solid, 0, had ? was : NULL);
         }
+    }
+    StageTime[1] += gfx_now_ms();
+    /* this frame's places are the next's last */
+    if (trail != NULL) {
+        float *swap = trail->was;
+
+        trail->was = trail->now;
+        trail->now = swap;
+        trail->frame = FrameNo;
     }
     draw_depth(0);
     gfx_own_light(0);

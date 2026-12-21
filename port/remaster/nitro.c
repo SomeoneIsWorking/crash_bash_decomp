@@ -525,8 +525,27 @@ static void bc1_block(const uint8_t *s, uint32_t px[16], int punch) {
     }
 }
 
-/* An igImage2's top level, as RGBA: BC1 or BC3 (told apart by its size), in 8 by 8 tiles of blocks, each in Morton order */
-static uint32_t *read_picture(const uint8_t *file, size_t size, int *w_out, int *h_out) {
+/* A block of 4 by 4 texels of one value each, as BC3's alpha: two ends and six between, or four and the two limits */
+static void value_block(const uint8_t *blk, uint32_t out[16]) {
+    uint32_t a[8];
+    uint64_t bits = 0;
+    int i;
+
+    a[0] = blk[0];
+    a[1] = blk[1];
+    for (i = 0; i < 6; i++) {
+        bits |= (uint64_t)blk[2 + i] << (8 * i);
+        a[2 + i] = a[0] > a[1] ? ((6 - i) * a[0] + (i + 1) * a[1]) / 7 : i < 4 ? ((4 - i) * a[0] + (i + 1) * a[1]) / 5 : i == 4 ? 0 : 255;
+    }
+    for (i = 0; i < 16; i++) {
+        out[i] = a[(bits >> (3 * i)) & 7];
+    }
+}
+
+/* An igImage2's top level, as RGBA: BC1 or BC3 (told apart by its size), in 8 by 8 tiles of blocks, each in Morton order. A normal
+   map's (normal) 16 bytes a block are two blocks of values, as BC5's: its y, up the picture, then its x, 128 for none of either; it
+   comes back with x in red and y in green */
+static uint32_t *read_picture(const uint8_t *file, size_t size, int *w_out, int *h_out, int normal) {
     Igz g;
     uint32_t o, *rgba = NULL;
     const uint8_t *data;
@@ -556,22 +575,23 @@ static uint32_t *read_picture(const uint8_t *file, size_t size, int *w_out, int 
             uint32_t px[16];
             int i;
 
-            bc1_block(blk + bpb - 8, px, bpb == 8);
-            if (bpb == 16) {
-                uint32_t a[8];
-                uint64_t bits = 0;
+            if (normal && bpb == 16) {
+                uint32_t ny[16], nx[16];
 
-                a[0] = blk[0];
-                a[1] = blk[1];
-                for (i = 0; i < 6; i++) {
-                    bits |= (uint64_t)blk[2 + i] << (8 * i);
-                    a[2 + i] = a[0] > a[1] ? ((6 - i) * a[0] + (i + 1) * a[1]) / 7
-                               : i < 4    ? ((4 - i) * a[0] + (i + 1) * a[1]) / 5
-                               : i == 4   ? 0
-                                          : 255;
-                }
+                value_block(blk, ny);
+                value_block(blk + 8, nx);
                 for (i = 0; i < 16; i++) {
-                    px[i] = (px[i] & 0xFFFFFF) | a[(bits >> (3 * i)) & 7] << 24;
+                    px[i] = nx[i] | ny[i] << 8 | 0xFFFF0000u;
+                }
+            } else {
+                bc1_block(blk + bpb - 8, px, bpb == 8);
+                if (bpb == 16) {
+                    uint32_t a[16];
+
+                    value_block(blk, a);
+                    for (i = 0; i < 16; i++) {
+                        px[i] = (px[i] & 0xFFFFFF) | a[i] << 24;
+                    }
                 }
             }
             for (i = 0; i < 16; i++) {
@@ -705,14 +725,29 @@ typedef struct {
     int solid;           /* its pictures' alpha isn't how much of them shows: it neither clips by it nor blends, and the alpha is a
                             height for its shader */
     const char *surface; /* its "Composite3" picture, or NULL: how glossy (green) and how much a metal (blue) it is at each texel */
+    const char *normals[2]; /* each of maps' normal map, or NULL: the one of its "NormalMap" pictures named most like it */
 } Material;
+
+/* How far two pictures' names are the same, from where their files' are (after the kind, to its comma): a colour map's
+   "textures@!actors!Playable!Crash!CrashFur_C`tga" and its normal map's "...CrashFur_N`tga" differ only at the end */
+static int names_alike(const char *a, const char *b) {
+    int n = 0;
+
+    a = strchr(a, ',') != NULL ? strchr(a, ',') + 1 : a;
+    b = strchr(b, ',') != NULL ? strchr(b, ',') + 1 : b;
+    while (a[n] != 0 && a[n] == b[n]) {
+        n++;
+    }
+    return n;
+}
 
 /* The file's material called name, read: 0 if it hasn't one. Its pictures are igGraphicsTexture objects, in the file in the order its
    shader takes them (a blended one's: the first colour map, the second, then their normal maps); whether it clips by alpha is its
    CAlphaClipBundle's flag, and whether it blends a bit of the material's own flags */
 static int material_read(const Igz *g, const char *name, Material *mat) {
     uint32_t obj, count, *objs, i, f;
-    int clip = -1;
+    const char *normals[16];
+    int clip = -1, nnormals = 0, k, j;
 
     memset(mat, 0, sizeof(*mat));
     if (!material_object(g, name, &obj) || (objs = reach(g, obj, &count)) == NULL) {
@@ -730,6 +765,10 @@ static int material_read(const Igz *g, const char *name, Material *mat) {
                 if (in_sorted(g->rhnd, g->nrhnd, f) && handle_name(g, s1_32(g, f), &file) != NULL && mat->surface == NULL &&
                     SDL_strncmp(file, "Composite3", 10) == 0) {
                     mat->surface = file;
+                }
+                if (in_sorted(g->rhnd, g->nrhnd, f) && handle_name(g, s1_32(g, f), &file) != NULL &&
+                    SDL_strncmp(file, "NormalMap,", 10) == 0 && nnormals < (int)SDL_arraysize(normals)) {
+                    normals[nnormals++] = file;
                 }
                 if (in_sorted(g->rhnd, g->nrhnd, f) && handle_name(g, s1_32(g, f), &file) != NULL &&
                     SDL_strncmp(file, "ColorMap,", 9) == 0 && SDL_strstr(file, "FiberMap") == NULL && mat->nmaps < 2 &&
@@ -757,6 +796,16 @@ static int material_read(const Igz *g, const char *name, Material *mat) {
         mat->nmaps = mat->maps[0] != NULL;
     }
     mat->solid = mat->blended || (clip == 0 && !(s1_32(g, obj + 32) & 0x20));
+    for (k = 0; k < mat->nmaps; k++) {
+        int best = -1;
+
+        for (j = 0; j < nnormals; j++) {
+            if (best < 0 || names_alike(mat->maps[k], normals[j]) > names_alike(mat->maps[k], normals[best])) {
+                best = j;
+            }
+        }
+        mat->normals[k] = best >= 0 ? normals[best] : NULL;
+    }
     return 1;
 }
 
@@ -1246,10 +1295,29 @@ static int sharp_edged(const uint32_t *rgba, int w, int h) {
     return n > 0 && whole > n / 50 && clear > n / 50 && n - clear - whole < n / 4;
 }
 
+/* A picture's file from mats (or also), read: to be freed, or NULL */
+static uint32_t *find_picture(Pak *mats, Pak *also, const char *name, int *w, int *h, int normal) {
+    char file[1024];
+    const PakFile *f;
+    uint8_t *b;
+    uint32_t *rgba;
+
+    SDL_snprintf(file, sizeof(file), "%s.igz", name);
+    f = pak_find(mats, file);
+    b = f != NULL ? pak_read(mats, f) : NULL;
+    if (b == NULL && also != NULL && (f = pak_find(also, file)) != NULL) {
+        b = pak_read(also, f);
+    }
+    rgba = b != NULL ? read_picture(b, f->size, w, h, normal) : NULL;
+    free(b);
+    return rgba;
+}
+
 /* The picture's place in m's, read from mats (or also) the first time it's asked for; -1 if it isn't read. solid: its alpha isn't how
-   much of it shows (Material), so it's whole. sharp: only if its edges are sharp (a decal's), or it's -2 */
-static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, int solid, int sharp, char **seen_names, int *seen_index,
-                       int *nseen) {
+   much of it shows (Material), so it's whole. sharp: only if its edges are sharp (a decal's), or it's -2. normal, gloss: its
+   material's normal map and composite (or NULL), for what its surface is like */
+static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, int solid, int sharp, const char *normal,
+                       const char *gloss, char **seen_names, int *seen_index, int *nseen) {
     char file[1024], key[1024];
     const PakFile *f;
     uint8_t *b;
@@ -1268,7 +1336,7 @@ static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, 
     if (b == NULL && also != NULL && (f = pak_find(also, file)) != NULL) {
         b = pak_read(also, f);
     }
-    rgba = b != NULL ? read_picture(b, f->size, &w, &h) : NULL;
+    rgba = b != NULL ? read_picture(b, f->size, &w, &h, 0) : NULL;
     if (rgba != NULL && sharp && !sharp_edged(rgba, w, h)) {
         index = -2;
     } else if (rgba != NULL) {
@@ -1276,6 +1344,15 @@ static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, 
             rgba[i] |= 0xFF000000u;
         }
         index = remaster_mesh_add_image(m, rgba, w, h);
+    }
+    if (index >= 0 && (normal != NULL || gloss != NULL)) {
+        int nw = 0, nh = 0, gw = 0, gh = 0;
+        uint32_t *n = normal != NULL ? find_picture(mats, also, normal, &nw, &nh, 1) : NULL;
+        uint32_t *g = gloss != NULL ? find_picture(mats, also, gloss, &gw, &gh, 0) : NULL;
+
+        remaster_mesh_image_surface(m, index, n, nw, nh, g, gw, gh);
+        free(n);
+        free(g);
     }
     free(rgba);
     free(b);
@@ -1333,14 +1410,15 @@ static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *
             material_read(&mg, mat, &is);
         }
         if (is.nmaps > 0) {
-            image = add_picture(m, mats, also, is.maps[0], is.solid && !is.decal, is.decal, seen_names, seen_index, &nseen);
+            image = add_picture(m, mats, also, is.maps[0], is.solid && !is.decal, is.decal, is.normals[0], is.surface, seen_names,
+                                seen_index, &nseen);
         }
         if (is.decal && image < 0) {
             /* a decal that fades, or with no picture: left out */
             continue;
         }
         if (is.nmaps > 1) {
-            image2 = add_picture(m, mats, also, is.maps[1], is.solid, 0, seen_names, seen_index, &nseen);
+            image2 = add_picture(m, mats, also, is.maps[1], is.solid, 0, is.normals[1], NULL, seen_names, seen_index, &nseen);
         }
         from = m->nvert;
         if (!read_call(g, call, m, image, image2, is.flip, is.sways)) {
@@ -1361,7 +1439,7 @@ static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *
                 if (b == NULL && also != NULL && (f = pak_find(also, file)) != NULL) {
                     b = pak_read(also, f);
                 }
-                surface = b != NULL ? read_picture(b, f->size, &sw, &sh) : NULL;
+                surface = b != NULL ? read_picture(b, f->size, &sw, &sh, 0) : NULL;
                 free(b);
             }
             if (surface != NULL) {

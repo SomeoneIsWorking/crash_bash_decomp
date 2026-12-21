@@ -91,9 +91,13 @@ double gfx_now_ms(void);
 enum { GFX_SHOWS_NOTHING, GFX_SHOWS_HERO, GFX_SHOWS_PORTRAIT = GFX_SHOWS_HERO + 4 };
 int gfx_mark_shows(int what);
 /* The remaster's light on the game's own faces in the world, from this frame on (port/remaster/): the game's projection, its centre and
-   distance, takes a point on the screen back into the view for its face's slope. What's drawn while gfx_own_light is on is lit already. */
-void gfx_relight(int on, float cx, float cy, float distance);
-void gfx_own_light(int own);
+   distance, takes a point on the screen back into the view for its face's slope; squash_x and squash_y are how much narrower and
+   shorter than it is the game's camera draws the world (its screen's dots aren't square: 0.8 and 0.5), so the light's worked out in
+   the world's own shape. What's drawn while gfx_own_light is on is lit already. */
+void gfx_relight(int on, float cx, float cy, float distance, float squash_x, float squash_y);
+void gfx_own_light(int own); /* (2: and it's turned from the eye, so isn't drawn: it only casts its shadow) */
+/* What's drawn while it's on isn't of the world the light is on: a model the game draws by another projection (one in the HUD) */
+void gfx_unlit(int on);
 
 /* A triangle, with key the sort order: higher draws first. tex NULL is untextured. */
 void gfx_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend);
@@ -119,6 +123,20 @@ const GfxTex *gfx_texture_sharp(uint64_t id, const void *pixels, int width_texel
 /* A picture made on the player's machine, art_w x art_h colours (red in the low byte, alpha in the top), standing for a texture
  * width_texels x height, as a mod's picture does: the extra heroes' faces (game/main/extraheroes.c). */
 const GfxTex *gfx_texture_art(uint64_t id, const uint32_t *art, int art_w, int art_h, int width_texels, int height);
+/* As gfx_texture_art, for a picture of the remaster's, lit at each pixel (gfx_relight): with what its surface is like there, sw by sh
+   texels (any size: it's kept at half the picture's), red in the low byte: red and green the surface's slope across and up the
+   picture (128 none), blue how glossy it is, alpha how much a metal. NULL: flat and dull. */
+const GfxTex *gfx_texture_art_lit(uint64_t id, const uint32_t *art, int art_w, int art_h, int width_texels, int height, const uint32_t *surface,
+                                  int sw, int sh);
+/* The next triangle's corners' normals in the game's view (x right, y down, z away), each -127 to 127: one of the remaster's
+   (gfx_own_light), whose light from the sun is worked out at each pixel by them. Without, by the triangle's own slope. */
+void gfx_normals(const signed char n[3][3]);
+/* Where the next triangle's corners were in the game's last frame (x, y and w of each), for the pictures between the two: one of
+   the remaster's, which knows, so the renderer needn't look for it among the last frame's (it has ten times the game's
+   triangles). NULL: it wasn't there. */
+void gfx_was(const float *was);
+/* The way to the remaster's sun, in the game's view: a unit */
+void gfx_sun(float to[3]);
 
 /* An icon, made sharp at 4x if icons is on (GfxConfig), or else as gfx_texture. Its id has to be another than the same pixels' as gfx_texture. */
 const GfxTex *gfx_texture_icon(uint64_t id, const void *pixels, int width_texels, int height, int bpp, const void *palette);

@@ -322,6 +322,66 @@ int remaster_mesh_add_image(RemasterMesh *m, const uint32_t *rgba, int w, int h)
     return m->nimages++;
 }
 
+/* The mean of a picture's texels under one of a smaller picture's (x, y of tw by th), each channel */
+static void mean_under(const uint32_t *px, int w, int h, int x, int y, int tw, int th, uint32_t out[4]) {
+    int x0 = x * w / tw, x1 = (x + 1) * w / tw, y0 = y * h / th, y1 = (y + 1) * h / th, i, j, c;
+    uint32_t n;
+
+    x1 = x1 > x0 ? x1 : x0 + 1;
+    y1 = y1 > y0 ? y1 : y0 + 1;
+    x1 = x1 > w ? w : x1;
+    y1 = y1 > h ? h : y1;
+    out[0] = out[1] = out[2] = out[3] = 0;
+    for (j = y0; j < y1; j++) {
+        for (i = x0; i < x1; i++) {
+            uint32_t p = px[(size_t)j * (size_t)w + (size_t)i];
+
+            for (c = 0; c < 4; c++) {
+                out[c] += (p >> (c * 8)) & 0xFF;
+            }
+        }
+    }
+    n = (uint32_t)((x1 - x0) * (y1 - y0));
+    for (c = 0; c < 4 && n > 0; c++) {
+        out[c] = (out[c] + n / 2) / n;
+    }
+}
+
+void remaster_mesh_image_surface(RemasterMesh *m, int image, const uint32_t *normal, int nw, int nh, const uint32_t *gloss, int gw,
+                                 int gh) {
+    RemasterImage *im;
+    int tw, th, x, y;
+    uint32_t *s;
+
+    if (image < 0 || image >= m->nimages || (normal == NULL && gloss == NULL)) {
+        return;
+    }
+    im = &m->images[image];
+    tw = im->w / 2 > 0 ? im->w / 2 : 1;
+    th = im->h / 2 > 0 ? im->h / 2 : 1;
+    s = malloc(sizeof(uint32_t) * (size_t)tw * (size_t)th);
+    if (s == NULL) {
+        return;
+    }
+    for (y = 0; y < th; y++) {
+        for (x = 0; x < tw; x++) {
+            uint32_t n[4] = { 128, 128, 0, 0 }, g[4] = { 0, 0, 0, 0 };
+
+            if (normal != NULL && nw > 0 && nh > 0) {
+                mean_under(normal, nw, nh, x, y, tw, th, n);
+            }
+            if (gloss != NULL && gw > 0 && gh > 0) {
+                mean_under(gloss, gw, gh, x, y, tw, th, g);
+            }
+            s[(size_t)y * (size_t)tw + (size_t)x] = n[0] | n[1] << 8 | g[1] << 16 | g[2] << 24;
+        }
+    }
+    free(im->surface);
+    im->surface = s;
+    im->sw = tw;
+    im->sh = th;
+}
+
 int remaster_mesh_finish(RemasterMesh *m) {
     bounds(m);
     return m->ntri > 0 && m->max[1] > m->min[1];
@@ -332,6 +392,7 @@ void remaster_mesh_free(RemasterMesh *m) {
 
     for (i = 0; i < m->nimages; i++) {
         free(m->images[i].rgba);
+        free(m->images[i].surface);
     }
     free(m->images);
     free(m->pos);
@@ -941,6 +1002,19 @@ static int crop_mesh(const RemasterMesh *m, RemasterMesh *to, const float r[4]) 
             }
             if (image >= 0 && mine < 0) {
                 mine = remaster_mesh_add_image(&out, m->images[image].rgba, m->images[image].w, m->images[image].h);
+                /* and of what its surface is like */
+                if (mine >= 0 && m->images[image].surface != NULL) {
+                    const RemasterImage *from = &m->images[image];
+                    size_t n = sizeof(uint32_t) * (size_t)from->sw * (size_t)from->sh;
+                    uint32_t *s = malloc(n);
+
+                    if (s != NULL) {
+                        memcpy(s, from->surface, n);
+                        out.images[mine].surface = s;
+                        out.images[mine].sw = from->sw;
+                        out.images[mine].sh = from->sh;
+                    }
+                }
             }
             if (out.nparts < (int)SDL_arraysize(kept)) {
                 kept[out.nparts] = image;

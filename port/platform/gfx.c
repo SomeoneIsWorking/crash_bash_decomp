@@ -64,6 +64,7 @@ typedef struct {
     float x, y, z, w;
     float u, v;
     uint32_t rgba;
+    signed char n[4]; /* its normal in the view, for the remaster's light (gfx_normals); all 0 for none */
 } GpuVert;
 
 typedef struct {
@@ -86,7 +87,11 @@ typedef struct {
     char hidden;
     char mesh;
     char shows; /* a hero or a hero's picture, for the launcher's examples (gfx_mark_shows) */
-    char lit;   /* for the remaster's light (gfx_relight): 2 the game's own face in the world, 1 one lit already, 0 flat (the HUD) */
+    char lit;   /* for the remaster's light (gfx_relight): 2 the game's own face in the world, 1 one lit already, 0 flat (the HUD),
+                   3 one that's turned from the eye and only casts its shadow, 4 one of the remaster's that isn't in the world (a
+                   model in the HUD, gfx_unlit): the sun's on it, but it's in no shadow and casts none */
+    signed char n[3][3]; /* its corners' normals in the view (gfx_normals), or all 0 */
+    char given;          /* where it was last frame came with it (gfx_was): it isn't looked for */
 } Tri;
 
 typedef struct {
@@ -107,6 +112,23 @@ static SDL_GPUTexture *Multisampled; /* with anti-aliasing: what's drawn to, and
 static SDL_GPUSampleCount Samples = SDL_GPU_SAMPLECOUNT_1;
 static SDL_GPUShader *ShaderV, *ShaderF;
 static SDL_GPUSampler *Sampler, *SamplerSmooth;
+/* The remaster's sun (gfx_relight): what it reaches is drawn first into ShadowMap, as the sun sees it, and a point of the picture
+   is in its light if nothing there is nearer the sun. SurfTex is a second atlas, half the size of the first: what the surface is
+   like at each texel of a picture of the remaster's (gfx_texture_art_lit). The small ones stand in until they're wanted. */
+#define SHADOW_SIZE 4096
+static SDL_GPUShader *ShadowV, *ShadowF;
+static SDL_GPUGraphicsPipeline *PipeShadow;
+static SDL_GPUSampler *SamplerShadow;
+static SDL_GPUTexture *ShadowMap, *ShadowNone, *SurfTex, *SurfNone;
+static SDL_GPUTransferBuffer *SurfXfer;
+#define SURF_UPLOAD_BYTES (4 * 1024 * 1024)
+#define SURF_FLAT 0x00008080u /* no slope, not glossy, no metal */
+static uint8_t *SurfPixels;
+static SDL_Rect *SurfDirty;
+static int NumSurfDirty, SurfDirtyRoom, SurfNoneUp;
+static int ShadowOn;         /* the shown frame has something for the sun to reach */
+static float ShadowBox[5];   /* what the map covers, in the sun's own axes: x and y from, how far across both, depth from and to */
+static unsigned ShadowSerial = ~0u; /* the frame that's of */
 static int Smooth;
 static SDL_GPUBuffer *VertexBuf;
 static SDL_GPUTransferBuffer *VertexXfer, *AtlasXfer, *ShotXfer;
@@ -125,16 +147,48 @@ static int ClearPending = 1;
 /* The game's frame being added to, and the one being shown. */
 static Tri *Tris, *Shown;
 static int *Order;
+/* The triangles of each that have to be looked for in the other (find_movement): not the ones that came with where they were
+   (gfx_was), which with the remaster's models are nearly all of a frame */
+static int *Loose, *ShownLoose;
+static int NumLoose, NumShownLoose;
 static int NumTris, NumShown;
 static SDL_Rect Clips[MAX_CLIPS], ShownClips[MAX_CLIPS];
 static int NumClips, CurClip;
 static int ShownClear; /* the shown frame starts from a cleared picture */
 
 static int DepthOn;
+
+/* The sun's own axes in the view (x right, y down, z away): across, down, and the way its light goes. It's 60 degrees up the sky,
+   to the left and behind the eye, as the eye looks down into an arena at 35 degrees: what faces the eye or the left is in its
+   light, and shadows fall short, to the right and away. (In the view, not the world: an arena's camera moves but hardly turns.)
+   A test can put it elsewhere: CRASHBASH_GFX_SUN=UP,ROUND in degrees, round from behind the eye towards its left. */
+static float SunAxes[3][3];
+
+static void sun_set(float up, float round) {
+    const float pitch = 35.3f * SDL_PI_F / 180;
+    float top[3] = { 0, -SDL_cosf(pitch), -SDL_sinf(pitch) }, on[3] = { 0, -SDL_sinf(pitch), SDL_cosf(pitch) };
+    float su = SDL_sinf(up * SDL_PI_F / 180), cu = SDL_cosf(up * SDL_PI_F / 180);
+    float sr = SDL_sinf(round * SDL_PI_F / 180), cr = SDL_cosf(round * SDL_PI_F / 180);
+    float *x = SunAxes[0], *y = SunAxes[1], *z = SunAxes[2], l;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        z[i] = -(su * top[i] + cu * (-cr * on[i] - (i == 0 ? sr : 0)));
+    }
+    l = SDL_sqrtf(z[2] * z[2] + z[0] * z[0]);
+    x[0] = z[2] / l;
+    x[1] = 0;
+    x[2] = -z[0] / l;
+    y[0] = z[1] * x[2] - z[2] * x[1];
+    y[1] = z[2] * x[0] - z[0] * x[2];
+    y[2] = z[0] * x[1] - z[1] * x[0];
+}
+
+static unsigned FrameSerial; /* the shown frame's number */
 /* The remaster's light (gfx_relight): this frame's and the shown one's, with the game's projection then; and whether what's drawn now
    is lit already (gfx_own_light) */
 static int Relight, ShownRelight, OwnLight;
-static float RelightView[3], ShownView[3];
+static float RelightView[5] = { 0, 0, 0, 1, 1 }, ShownView[5] = { 0, 0, 0, 1, 1 };
 static uint64_t MarkObject, MarkOwner;
 static int MarkShows;
 static int MarkFace;
@@ -177,25 +231,45 @@ static SDL_Rect Dirty[MAX_DIRTY];
 static int NumDirty;
 static const char *ShotPath;
 
+/* (a vertex alpha of 0.19 is a face that only casts a shadow: gfx_own_light. It's put where nothing's drawn.) */
 static const char *const VS_SRC =
-    "struct In { float4 pos : TEXCOORD0; float2 uv : TEXCOORD1; float4 col : TEXCOORD2; };\n"
-    "struct Out { float2 uv : TEXCOORD0; float4 col : TEXCOORD1; float3 at : TEXCOORD2; float4 pos : SV_Position; };\n"
-    "Out main(In i) { Out o; o.pos = i.pos; o.uv = i.uv; o.col = i.col; o.at = i.pos.xyw; return o; }\n";
+    "struct In { float4 pos : TEXCOORD0; float2 uv : TEXCOORD1; float4 col : TEXCOORD2; float4 nrm : TEXCOORD3; };\n"
+    "struct Out { float2 uv : TEXCOORD0; float4 col : TEXCOORD1; float3 at : TEXCOORD2; float3 nrm : TEXCOORD3; float4 pos : SV_Position; };\n"
+    "Out main(In i) {\n"
+    "  Out o;\n"
+    "  o.pos = i.col.a > 0.1 && i.col.a < 0.25 ? float4(4.0, 4.0, 4.0, 1.0) : i.pos;\n"
+    "  o.uv = i.uv;\n"
+    "  o.col = i.col;\n"
+    "  o.at = i.pos.xyw;\n"
+    "  o.nrm = i.nrm.xyz;\n"
+    "  return o;\n"
+    "}\n";
 
 /* mode.x: the alpha written, for the blend. mode.y: 0 solid, 1 textured keeping all but clear texels, 2 textured keeping only
  * opaque ones, 3 textured keeping only the semi-transparent ones (a texel's alpha: 0 clear, 0.5 semi, 1 opaque), 4 the last picture,
- * put back as it was. mode.z: 1 for the remaster's look on solid faces (gfx_relight): a vertex alpha of 1 lit and graded, 0.5 graded.
+ * put back as it was. mode.z: 1 for the remaster's look on solid faces (gfx_relight): a vertex alpha of 1 is the game's own face, lit
+ * by its slope; 0.5 one of the remaster's (0.38: one in the HUD, in no shadow), whose colour is what the sky and the ground give it,
+ * and the sun's added here, at each
+ * pixel: by the corners' normals (nrm), turned by the picture's normal map (surf: red and green its x and y, y up the picture; blue
+ * how glossy, alpha how much a metal), and only where the sun reaches (shade: the depths the sun sees, sunlit).
  * view: how a point's place in clip space is its place in the game's view (x right, y down, z away), for its face's slope: x is
- * (clip x - view.x w) view.y, y (view.z w - clip y) view.w, and z is w. */
+ * (clip x - view.x w) view.y, y (view.z w - clip y) view.w, and z is w.
+ * l0, l1, l2: a point of the view's place in the sun's map, across, down and its depth there (each a row: x, y, z and what's added).
+ * lp: x a texel of the map, y how far across the world a texel is, z 1 if there's a map, w how much nearer the sun a point is
+ * taken to be, so a face doesn't shade itself. sn: the way to the sun, in the view (SunAxes). */
 /* centroid: with anti-aliasing, a triangle that only just touches a pixel would otherwise be read at the pixel's middle, outside itself, and
  * pick up the next texture on the atlas or a clear texel. */
 static const char *const FS_SRC =
     "Texture2D<float4> tex : register(t0, space2);\n"
+    "Texture2D<float4> surf : register(t1, space2);\n"
+    "Texture2D<float> shade : register(t2, space2);\n"
     "SamplerState smp : register(s0, space2);\n"
-    "cbuffer U : register(b0, space3) { float4 mode; float4 view; };\n"
-    "struct In { centroid float2 uv : TEXCOORD0; centroid float4 col : TEXCOORD1; float3 at : TEXCOORD2; };\n"
+    "SamplerState smp1 : register(s1, space2);\n"
+    "SamplerComparisonState smp2 : register(s2, space2);\n"
+    "cbuffer U : register(b0, space3) { float4 mode; float4 view; float4 l0; float4 l1; float4 l2; float4 lp; float4 sn; };\n"
+    "struct In { centroid float2 uv : TEXCOORD0; centroid float4 col : TEXCOORD1; float3 at : TEXCOORD2; float3 nrm : TEXCOORD3; };\n"
+    "#define sun (sn.xyz)\n"
     "float3 relit(float3 c, float3 n) {\n"
-    "  const float3 sun = float3(-0.36, -0.78, -0.51);\n"
     "  float wrap = saturate(dot(n, sun) * 0.5 + 0.5);\n"
     "  return c * lerp(0.8, 1.15, wrap) * lerp(float3(0.9, 0.95, 1.06), float3(1.05, 1.01, 0.94), wrap);\n"
     "}\n"
@@ -203,9 +277,22 @@ static const char *const FS_SRC =
     "  float l = dot(c, float3(0.2126, 0.7152, 0.0722));\n"
     "  return saturate(lerp(float3(l, l, l), c, k));\n"
     "}\n"
+    "float sunlit(float3 p, float3 n, float ndl) {\n"
+    "  if (lp.z < 0.5) return 1.0;\n"
+    "  float3 q = p + n * (lp.y * (1.0 + 3.0 * (1.0 - saturate(ndl))));\n"
+    "  float3 s = float3(dot(l0.xyz, q) + l0.w, dot(l1.xyz, q) + l1.w, dot(l2.xyz, q) + l2.w - lp.w);\n"
+    "  if (s.x < 0.002 || s.x > 0.998 || s.y < 0.002 || s.y > 0.998) return 1.0;\n"
+    "  float sum = 0.0;\n"
+    "  for (int y = -1; y <= 1; y++)\n"
+    "    for (int x = -1; x <= 1; x++)\n"
+    "      sum += shade.SampleCmpLevelZero(smp2, s.xy + float2(x, y) * (lp.x * 1.25), s.z);\n"
+    "  return sum / 9.0;\n"
+    "}\n"
     "float4 main(In i) : SV_Target0 {\n"
     "  float3 p = float3((i.at.x - view.x * i.at.z) * view.y, (view.z * i.at.z - i.at.y) * view.w, i.at.z);\n"
-    "  float3 n = cross(ddx(p), ddy(p));\n"
+    "  float3 px = ddx(p), py = ddy(p);\n"
+    "  float2 ux = ddx(i.uv), uy = ddy(i.uv);\n"
+    "  float3 fn = cross(px, py);\n"
     "  if (mode.y > 3.5) return float4(tex.Sample(smp, i.uv).rgb, 1.0);\n"
     "  float3 c = i.col.rgb;\n"
     "  if (mode.y > 0.5) {\n"
@@ -213,17 +300,73 @@ static const char *const FS_SRC =
     "    if (t.a < 0.25) discard;\n"
     "    if (mode.y > 1.5 && mode.y < 2.5 && t.a < 0.75) discard;\n"
     "    if (mode.y > 2.5 && t.a > 0.75) discard;\n"
-    "    c = saturate(c * t.rgb * 2.0);\n"
+    "    c = c * t.rgb * 2.0;\n"
     "  }\n"
-    "  if (mode.z > 0.5 && i.col.a > 0.25) {\n"
+    "  if (mode.z > 0.5 && i.col.a > 0.25 && dot(fn, fn) > 0.0) {\n"
+    "    fn = normalize(fn);\n"
+    "    if (dot(fn, p) > 0.0) fn = -fn;\n"
+    "    float lit = i.col.a < 0.45 ? 1.0 : sunlit(p, fn, dot(fn, sun));\n"
+    "    if (lp.z > 1.5 && lp.z < 2.5) return float4(lit, lit, lit, 1.0);\n"
     "    if (i.col.a < 0.75) {\n"
+    "      float3 n = fn;\n"
+    "      float gloss = 0.0, metal = 0.0;\n"
+    "      if (dot(i.nrm, i.nrm) > 0.05) {\n"
+    "        n = normalize(i.nrm);\n"
+    "        if (dot(n, fn) < 0.0) n = -n;\n"
+    "      }\n"
+    "      if (mode.y > 0.5) {\n"
+    "        float4 s = surf.Sample(smp1, i.uv);\n"
+    "        float2 xy = (s.xy * 255.0 - 128.0) / 127.0;\n"
+    "        float3 a = cross(py, n), b = cross(n, px);\n"
+    "        float3 T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y;\n"
+    "        float m = max(dot(T, T), dot(B, B));\n"
+    "        float side = dot(n, cross(px, py)) < 0.0 ? -1.0 : 1.0;\n"
+    "        if (m > 0.0) n = normalize((T * xy.x - B * xy.y) * (side * rsqrt(m)) + n * sqrt(saturate(1.0 - dot(xy, xy))));\n"
+    "        gloss = s.z;\n"
+    "        metal = s.w;\n"
+    "        if (lp.z > 3.5) return float4(s.xyz, 1.0);\n"
+    "      }\n"
+    "      if (lp.z > 2.5) return float4(n.x * 0.5 + 0.5, 0.5 - n.y * 0.5, 0.5 - n.z * 0.5, 1.0);\n"
+    "      float ndl = dot(n, sun);\n"
+    "      float3 base = c;\n"
+    "      float3 h = normalize(sun - normalize(p));\n"
+    "      float spot = pow(saturate(dot(n, h)), 8.0 + gloss * gloss * 120.0) * lit * step(0.0, ndl);\n"
+    "      c = base * (1.0 + float3(1.5, 1.15, 0.65) * (saturate(ndl) * lit));\n"
+    "      c += spot * lerp(float3(0.3, 0.3, 0.3) * gloss, base * 2.5, metal);\n"
     "      c = graded(c * 1.15, 1.3);\n"
-    "    } else if (dot(n, n) > 0.0) {\n"
-    "      n = normalize(n);\n"
-    "      c = graded(relit(c, dot(n, p) > 0.0 ? -n : n), 1.1);\n"
+    "    } else {\n"
+    "      float sh = min(lit, smoothstep(-0.1, 0.25, dot(fn, sun)));\n"
+    "      c = graded(relit(saturate(c), fn) * lerp(0.62, 1.0, sh), 1.1);\n"
     "    }\n"
     "  }\n"
-    "  return float4(c, mode.x);\n"
+    "  return float4(saturate(c), mode.x);\n"
+    "}\n";
+
+/* The sun's map: the same vertices, each put where the sun sees it (view, l0, l1, l2 as FS_SRC's); only those of the world
+ * (an alpha over 0.1, but for 0.38's, a model of the remaster's in the HUD: FS_SRC, VS_SRC), the rest put where nothing's drawn. A
+ * picture's clear texels cast nothing (mode.y: textured). */
+static const char *const SHADOW_VS_SRC =
+    "cbuffer U : register(b0, space1) { float4 view; float4 l0; float4 l1; float4 l2; };\n"
+    "struct In { float4 pos : TEXCOORD0; float2 uv : TEXCOORD1; float4 col : TEXCOORD2; float4 nrm : TEXCOORD3; };\n"
+    "struct Out { float2 uv : TEXCOORD0; float4 pos : SV_Position; };\n"
+    "Out main(In i) {\n"
+    "  Out o;\n"
+    "  float w = i.pos.w;\n"
+    "  float3 p = float3((i.pos.x - view.x * w) * view.y, (view.z * w - i.pos.y) * view.w, w);\n"
+    "  float3 s = float3(dot(l0.xyz, p) + l0.w, dot(l1.xyz, p) + l1.w, dot(l2.xyz, p) + l2.w);\n"
+    "  o.pos = i.col.a > 0.1 && (i.col.a < 0.3 || i.col.a > 0.45) ? float4(s.x * 2.0 - 1.0, 1.0 - s.y * 2.0, s.z, 1.0)\n"
+    "                                                                : float4(4.0, 4.0, 4.0, 1.0);\n"
+    "  o.uv = i.uv;\n"
+    "  return o;\n"
+    "}\n";
+
+static const char *const SHADOW_FS_SRC =
+    "Texture2D<float4> tex : register(t0, space2);\n"
+    "SamplerState smp : register(s0, space2);\n"
+    "cbuffer U : register(b0, space3) { float4 mode; };\n"
+    "struct In { float2 uv : TEXCOORD0; };\n"
+    "void main(In i) {\n"
+    "  if (mode.y > 0.5 && tex.Sample(smp, i.uv).a < 0.5) discard;\n"
     "}\n";
 
 #ifdef _WIN32
@@ -243,6 +386,10 @@ typedef long(__stdcall *D3DCompileFn)(const void *, size_t, const char *, const 
 #include "shaders/gfx_frag.h"
 #include "shaders/gfx_vert_msl.h"
 #include "shaders/gfx_frag_msl.h"
+#include "shaders/shadow_vert.h"
+#include "shaders/shadow_frag.h"
+#include "shaders/shadow_vert_msl.h"
+#include "shaders/shadow_frag_msl.h"
 #endif
 
 /* A shader from its code for the GPU API in use */
@@ -268,10 +415,12 @@ static SDL_GPUShader *create_shader(const void *code, size_t size, const char *e
 
 /* src and profile are the HLSL's, which Direct3D's are compiled from as the game starts. Vulkan's are the shaders in shaders/, compiled
  * ahead to SPIR-V, and Metal's those made into MSL by SPIRV-Cross, which calls each one's entry point main0 (make.sh). */
-static SDL_GPUShader *make_shader(const char *src, const char *profile, SDL_GPUShaderStage stage, int samplers, int uniforms) {
+static SDL_GPUShader *make_shader(const char *src, const char *profile, SDL_GPUShaderStage stage, int samplers, int uniforms, int shadow) {
 #ifdef _WIN32
     static D3DCompileFn compile;
     ID3DBlob_ *code = NULL, *err = NULL;
+
+    (void)shadow;
 
     if (compile == NULL) {
         HMODULE dll = LoadLibraryA("d3dcompiler_47.dll");
@@ -293,8 +442,17 @@ static SDL_GPUShader *make_shader(const char *src, const char *profile, SDL_GPUS
     (void)src;
     (void)profile;
     if (SDL_GetGPUShaderFormats(Device) & SDL_GPU_SHADERFORMAT_MSL) {
+        if (shadow) {
+            return create_shader(vertex ? shadow_vert_msl : shadow_frag_msl, vertex ? sizeof(shadow_vert_msl) - 1 : sizeof(shadow_frag_msl) - 1,
+                                 "main0", SDL_GPU_SHADERFORMAT_MSL, stage, samplers, uniforms);
+        }
         return create_shader(vertex ? gfx_vert_msl : gfx_frag_msl, vertex ? sizeof(gfx_vert_msl) - 1 : sizeof(gfx_frag_msl) - 1, "main0",
                              SDL_GPU_SHADERFORMAT_MSL, stage, samplers, uniforms);
+    }
+    if (shadow) {
+        return create_shader(vertex ? (const void *)shadow_vert_spv : (const void *)shadow_frag_spv,
+                             vertex ? sizeof(shadow_vert_spv) : sizeof(shadow_frag_spv), "main", SDL_GPU_SHADERFORMAT_SPIRV, stage, samplers,
+                             uniforms);
     }
     return create_shader(vertex ? gfx_vert_spv : gfx_frag_spv, vertex ? sizeof(gfx_vert_spv) : sizeof(gfx_frag_spv), "main",
                          SDL_GPU_SHADERFORMAT_SPIRV, stage, samplers, uniforms);
@@ -307,7 +465,7 @@ static SDL_GPUGraphicsPipeline *make_pipeline_for(SDL_GPUShader *vs, SDL_GPUShad
                                                   SDL_GPUSampleCount samples, int has_depth) {
     SDL_GPUGraphicsPipelineCreateInfo p;
     SDL_GPUVertexBufferDescription vb;
-    SDL_GPUVertexAttribute a[3];
+    SDL_GPUVertexAttribute a[4];
     SDL_GPUColorTargetDescription c;
 
     SDL_zero(p);
@@ -326,6 +484,9 @@ static SDL_GPUGraphicsPipeline *make_pipeline_for(SDL_GPUShader *vs, SDL_GPUShad
     a[2].location = 2;
     a[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
     a[2].offset = 24;
+    a[3].location = 3;
+    a[3].format = SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM;
+    a[3].offset = 28;
     c.format = format;
     if (blend) {
         c.blend_state.enable_blend = true;
@@ -341,20 +502,68 @@ static SDL_GPUGraphicsPipeline *make_pipeline_for(SDL_GPUShader *vs, SDL_GPUShad
     p.vertex_input_state.vertex_buffer_descriptions = &vb;
     p.vertex_input_state.num_vertex_buffers = 1;
     p.vertex_input_state.vertex_attributes = a;
-    p.vertex_input_state.num_vertex_attributes = 3;
+    p.vertex_input_state.num_vertex_attributes = 4;
     p.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     p.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     p.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     p.rasterizer_state.enable_depth_clip = DepthClip != 0;
     p.multisample_state.sample_count = samples;
+    /* (no format: the sun's map, which is depths alone) */
     p.target_info.color_target_descriptions = &c;
-    p.target_info.num_color_targets = 1;
+    p.target_info.num_color_targets = format != SDL_GPU_TEXTUREFORMAT_INVALID;
     p.target_info.has_depth_stencil_target = has_depth != 0;
     p.target_info.depth_stencil_format = has_depth ? SDL_GPU_TEXTUREFORMAT_D32_FLOAT : SDL_GPU_TEXTUREFORMAT_INVALID;
     p.depth_stencil_state.enable_depth_test = depth != 0;
     p.depth_stencil_state.enable_depth_write = depth != 0;
     p.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     return SDL_CreateGPUGraphicsPipeline(Device, &p);
+}
+
+/* What the sun's map and the second atlas need, made as the renderer starts: the small textures that stand in for them, and the
+   map's own shaders and pipeline if the card can read a texture of depths (else there are no shadows) */
+static void make_sun(void) {
+    SDL_GPUTextureCreateInfo t;
+    SDL_GPUSamplerCreateInfo sc;
+    SDL_GPUTransferBufferCreateInfo tc;
+    int depths = SDL_GPUTextureSupportsFormat(Device, SDL_GPU_TEXTUREFORMAT_D32_FLOAT, SDL_GPU_TEXTURETYPE_2D,
+                                              SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+
+    SDL_zero(t);
+    t.type = SDL_GPU_TEXTURETYPE_2D;
+    t.layer_count_or_depth = 1;
+    t.num_levels = 1;
+    t.width = t.height = 1;
+    t.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    t.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    SurfNone = SDL_CreateGPUTexture(Device, &t);
+    if (depths) {
+        t.format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+        t.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    }
+    ShadowNone = SDL_CreateGPUTexture(Device, &t);
+    SDL_zero(sc);
+    sc.min_filter = SDL_GPU_FILTER_LINEAR;
+    sc.mag_filter = SDL_GPU_FILTER_LINEAR;
+    sc.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sc.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sc.enable_compare = true;
+    sc.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+    SamplerShadow = SDL_CreateGPUSampler(Device, &sc);
+    SDL_zero(tc);
+    tc.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    tc.size = SURF_UPLOAD_BYTES;
+    SurfXfer = SDL_CreateGPUTransferBuffer(Device, &tc);
+    if (!depths) {
+        return;
+    }
+    ShadowV = make_shader(SHADOW_VS_SRC, "vs_5_1", SDL_GPU_SHADERSTAGE_VERTEX, 0, 1, 1);
+    ShadowF = make_shader(SHADOW_FS_SRC, "ps_5_1", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1, 1);
+    if (ShadowV != NULL && ShadowF != NULL) {
+        PipeShadow = make_pipeline_for(ShadowV, ShadowF, 0, 0, 0, 0, 1, SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_SAMPLECOUNT_1, 1);
+    }
+    if (PipeShadow == NULL) {
+        fprintf(stderr, "No shadows: %s\n", SDL_GetError());
+    }
 }
 
 /* For the picture the game's drawn into */
@@ -580,6 +789,14 @@ static void set_upscale(int factor) {
         free(AtlasPixels);
         AtlasSize = size;
         make_atlas();
+        /* the second atlas is half its size: made again when next written */
+        if (SurfTex != NULL) {
+            SDL_ReleaseGPUTexture(Device, SurfTex);
+            SurfTex = NULL;
+        }
+        free(SurfPixels);
+        SurfPixels = NULL;
+        NumSurfDirty = 0;
     }
     atlas_reset();
 }
@@ -817,11 +1034,21 @@ int gfx_init(void *window, const GfxConfig *config) {
     if (!config->vsync) {
         set_vsync(0);
     }
-    ShaderV = make_shader(VS_SRC, "vs_5_1", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
-    ShaderF = make_shader(FS_SRC, "ps_5_1", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+    ShaderV = make_shader(VS_SRC, "vs_5_1", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 0);
+    ShaderF = make_shader(FS_SRC, "ps_5_1", SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1, 0);
     if (ShaderV == NULL || ShaderF == NULL) {
         return init_failed();
     }
+    {
+        const char *sun = getenv("CRASHBASH_GFX_SUN");
+        float up = 60, round = 45;
+
+        if (sun != NULL) {
+            SDL_sscanf(sun, "%f,%f", &up, &round);
+        }
+        sun_set(up, round);
+    }
+    make_sun();
     Samples = sample_count(config->antialias);
     Smooth = config->smooth;
     if (!make_pipelines()) {
@@ -864,7 +1091,8 @@ int gfx_init(void *window, const GfxConfig *config) {
     VertexXfer = SDL_CreateGPUTransferBuffer(Device, &tc);
     tc.size = ATLAS_UPLOAD_BYTES;
     AtlasXfer = SDL_CreateGPUTransferBuffer(Device, &tc);
-    if (!Target || !Base || !Depth || !Atlas || !Sampler || !SamplerSmooth || !VertexBuf || !VertexXfer || !AtlasXfer || !ShotXfer) {
+    if (!Target || !Base || !Depth || !Atlas || !Sampler || !SamplerSmooth || !VertexBuf || !VertexXfer || !AtlasXfer || !ShotXfer ||
+        !SurfNone || !ShadowNone || !SamplerShadow || !SurfXfer) {
         fprintf(stderr, "GPU resources: %s\n", SDL_GetError());
         return 0;
     }
@@ -875,6 +1103,8 @@ int gfx_init(void *window, const GfxConfig *config) {
     Tris = malloc(sizeof(Tri) * MAX_TRIS);
     Shown = malloc(sizeof(Tri) * MAX_TRIS);
     Order = malloc(sizeof(int) * MAX_TRIS);
+    Loose = malloc(sizeof(int) * MAX_TRIS);
+    ShownLoose = malloc(sizeof(int) * MAX_TRIS);
     Textures = malloc(sizeof(Cached) * MAX_TEXTURES);
     launcher_gpu(Device, Window, (int)SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
     gfx_begin_frame();
@@ -954,15 +1184,50 @@ void gfx_mark_owner(uint64_t owner) {
     MarkOwner = owner;
 }
 
-void gfx_relight(int on, float cx, float cy, float distance) {
-    Relight = on && distance > 0;
+void gfx_relight(int on, float cx, float cy, float distance, float squash_x, float squash_y) {
+    Relight = on && distance > 0 && squash_x > 0 && squash_y > 0;
     RelightView[0] = cx;
     RelightView[1] = cy;
     RelightView[2] = distance;
+    RelightView[3] = squash_x;
+    RelightView[4] = squash_y;
 }
 
 void gfx_own_light(int own) {
     OwnLight = own;
+}
+
+static int Unlit;
+
+void gfx_unlit(int on) {
+    Unlit = on;
+}
+
+static signed char NextNormals[3][3];
+static int HaveNormals;
+
+static float NextWas[9];
+static int HaveWas;
+
+void gfx_was(const float *was) {
+    HaveWas = 1;
+    if (was != NULL) {
+        memcpy(NextWas, was, sizeof(NextWas));
+        HaveWas = 2;
+    }
+}
+
+static int moved_far(const Tri *t);
+
+void gfx_sun(float to[3]) {
+    to[0] = -SunAxes[2][0];
+    to[1] = -SunAxes[2][1];
+    to[2] = -SunAxes[2][2];
+}
+
+void gfx_normals(const signed char n[3][3]) {
+    memcpy(NextNormals, n, sizeof(NextNormals));
+    HaveNormals = 1;
 }
 
 int gfx_mark_shows(int what) {
@@ -974,6 +1239,7 @@ int gfx_mark_shows(int what) {
 
 void gfx_begin_frame(void) {
     NumTris = 0;
+    NumLoose = 0;
     NumClips = 0;
     CurClip = 0;
     gfx_set_clip(0, 0, ScreenW, ScreenH);
@@ -993,6 +1259,12 @@ void gfx_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend) {
     if (NumTris >= MostTris) {
         MostTris = NumTris + 1;
     }
+    /* (a face that only casts a shadow, of a model that isn't in the world: nothing) */
+    if (Unlit && OwnLight == 2) {
+        HaveNormals = 0;
+        HaveWas = 0;
+        return;
+    }
     t = &Tris[NumTris++];
     memcpy(t->v, v, sizeof(t->v));
     t->tex = tex;
@@ -1007,8 +1279,29 @@ void gfx_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend) {
     t->object = MarkObject;
     t->owner = MarkOwner;
     t->shows = (char)MarkShows;
-    t->lit = (char)(v[0].w == 1 && v[1].w == 1 && v[2].w == 1 ? 0 : OwnLight ? 1 : 2);
+    t->lit = (char)((v[0].w == 1 && v[1].w == 1 && v[2].w == 1) || (Unlit && !OwnLight) ? 0 : OwnLight == 2 ? 3 : !OwnLight ? 2 : Unlit ? 4 : 1);
     t->face = MarkFace++;
+    if (HaveNormals) {
+        memcpy(t->n, NextNormals, sizeof(t->n));
+        HaveNormals = 0;
+    } else {
+        memset(t->n, 0, sizeof(t->n));
+    }
+    t->given = (char)(HaveWas != 0);
+    if (!t->given) {
+        Loose[NumLoose++] = NumTris - 1;
+    }
+    if (HaveWas == 2) {
+        int j;
+
+        for (j = 0; j < 3; j++) {
+            t->from[j].x = NextWas[j * 3];
+            t->from[j].y = NextWas[j * 3 + 1];
+            t->from[j].w = NextWas[j * 3 + 2];
+        }
+        t->moving = (char)!moved_far(t);
+    }
+    HaveWas = 0;
 }
 
 void gfx_face_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend, int wind, int hidden) {
@@ -1458,7 +1751,64 @@ const GfxTex *gfx_texture_sharp(uint64_t id, const void *pixels, int w, int h, i
 
 #define FACTOR_ART (-2) /* gfx_texture_art's */
 
-const GfxTex *gfx_texture_art(uint64_t id, const uint32_t *art, int art_w, int art_h, int w, int h) {
+/* What the surface is like over the picture just put on the shelf, into the second atlas (half the first's size, so a texel of it is
+   two of the picture's): surface, sw by sh, or NULL for flat and dull. The second atlas is made the first time */
+static void surface_write(int art_w, int art_h, const uint32_t *surface, int sw, int sh) {
+    int size = AtlasSize / 2, x0 = ShelfX / 2, y0 = ShelfY / 2, x1 = (ShelfX + art_w + 3) / 2, y1 = (ShelfY + art_h + 3) / 2, x, y;
+    uint32_t *px;
+
+    if (SurfPixels == NULL) {
+        size_t n = (size_t)size * (size_t)size, i;
+
+        SurfPixels = malloc(n * 4);
+        if (SurfPixels == NULL) {
+            return;
+        }
+        for (i = 0, px = (uint32_t *)SurfPixels; i < n; i++) {
+            px[i] = SURF_FLAT;
+        }
+    }
+    px = (uint32_t *)SurfPixels;
+    x1 = x1 > size ? size : x1;
+    y1 = y1 > size ? size : y1;
+    for (y = y0; y < y1; y++) {
+        for (x = x0; x < x1; x++) {
+            uint32_t c = SURF_FLAT;
+
+            if (surface != NULL && sw > 0 && sh > 0) {
+                int sx = (int)(((float)(x * 2 + 1) - (float)(ShelfX + 1)) / (float)art_w * (float)sw);
+                int sy = (int)(((float)(y * 2 + 1) - (float)(ShelfY + 1)) / (float)art_h * (float)sh);
+
+                c = surface[(size_t)(sy < 0 ? 0 : sy >= sh ? sh - 1 : sy) * (size_t)sw + (size_t)(sx < 0 ? 0 : sx >= sw ? sw - 1 : sx)];
+            }
+            px[(size_t)y * size + x] = c;
+        }
+    }
+    /* to go up to the card, in strips that fit a frame's upload */
+    while (y0 < y1) {
+        int rows = SURF_UPLOAD_BYTES / ((x1 - x0) * 4);
+
+        rows = rows > y1 - y0 ? y1 - y0 : rows;
+        if (NumSurfDirty >= SurfDirtyRoom) {
+            SDL_Rect *more = realloc(SurfDirty, sizeof(*more) * (size_t)(SurfDirtyRoom + 256));
+
+            if (more == NULL) {
+                return;
+            }
+            SurfDirty = more;
+            SurfDirtyRoom += 256;
+        }
+        SurfDirty[NumSurfDirty].x = x0;
+        SurfDirty[NumSurfDirty].y = y0;
+        SurfDirty[NumSurfDirty].w = x1 - x0;
+        SurfDirty[NumSurfDirty].h = rows;
+        NumSurfDirty++;
+        y0 += rows;
+    }
+}
+
+static const GfxTex *texture_art(uint64_t id, const uint32_t *art, int art_w, int art_h, int w, int h, int lit, const uint32_t *surface, int sw,
+                                 int sh) {
     IdSlot *slot = &IdCache[(id * 0x9E3779B97F4A7C15ULL) >> 48];
     uint64_t hash;
     Cached *c;
@@ -1512,11 +1862,22 @@ const GfxTex *gfx_texture_art(uint64_t id, const uint32_t *art, int art_w, int a
     }
     atlas_finish(art_w, art_h);
     mark_dirty(ShelfX, ShelfY, art_w + 2, art_h + 2);
+    if (lit) {
+        surface_write(art_w, art_h, surface, sw, sh);
+    }
     ShelfX += art_w + 2;
     if (art_h + 2 > ShelfH) {
         ShelfH = art_h + 2;
     }
     return &c->t;
+}
+
+const GfxTex *gfx_texture_art(uint64_t id, const uint32_t *art, int art_w, int art_h, int w, int h) {
+    return texture_art(id, art, art_w, art_h, w, h, 0, NULL, 0, 0);
+}
+
+const GfxTex *gfx_texture_art_lit(uint64_t id, const uint32_t *art, int art_w, int art_h, int w, int h, const uint32_t *surface, int sw, int sh) {
+    return texture_art(id, art, art_w, art_h, w, h, 1, surface, sw, sh);
 }
 
 const GfxTex *gfx_texture_icon(uint64_t id, const void *pixels, int w, int h, int bpp, const void *palette) {
@@ -1619,7 +1980,8 @@ static float filtered_texel(float t, int size, int low_joined, int high_joined) 
     return at < 0 ? 0 : at > size ? (float)size : at;
 }
 
-static void put_vert(GpuVert *o, const GfxVert *v, const GfxPos *from, float step, const GfxTex *tex, int depth, int smooth, int lit) {
+static void put_vert(GpuVert *o, const GfxVert *v, const GfxPos *from, float step, const GfxTex *tex, int depth, int smooth, int lit,
+                     const signed char *n) {
     float x = v->x, y = v->y, w = v->w;
     float closest;
 
@@ -1654,7 +2016,101 @@ static void put_vert(GpuVert *o, const GfxVert *v, const GfxPos *from, float ste
         o->v = 0;
     }
     /* its alpha isn't the game's: it says whether the remaster's light is on it */
-    o->rgba = (v->rgba & 0x00FFFFFFu) | (lit == 2 ? 0xFF000000u : lit == 1 ? 0x80000000u : 0);
+    o->rgba = (v->rgba & 0x00FFFFFFu) | (lit == 2 ? 0xFF000000u : lit == 1 ? 0x80000000u : lit == 3 ? 0x30000000u : lit == 4 ? 0x60000000u : 0);
+    o->n[0] = n[0];
+    o->n[1] = n[1];
+    o->n[2] = n[2];
+    o->n[3] = 0;
+}
+
+/* The game's projection, from its screen back into its view (FS_SRC's view) */
+static void view_back(float view[4]) {
+    float across = (float)ScreenW + ViewExtra * 2;
+
+    view[0] = (ShownView[0] + ViewExtra) * 2 / across - 1;
+    view[1] = across / (2 * ShownView[2] * ShownView[3]);
+    view[2] = 1 - 2 * ShownView[1] / (float)ScreenH;
+    view[3] = (float)ScreenH / (2 * ShownView[2] * ShownView[4]);
+}
+
+/* How far a frame's world reaches in those axes, for what the sun's map has to cover: a written triangle's corners added */
+typedef struct {
+    float lo[3], hi[3];
+    float view[4];
+} Reach;
+
+static void reach_start(Reach *r) {
+    r->lo[0] = r->lo[1] = r->lo[2] = 1e30f;
+    r->hi[0] = r->hi[1] = r->hi[2] = -1e30f;
+    view_back(r->view);
+}
+
+static void reach_add(Reach *r, const GpuVert *o) {
+    int i, k;
+
+    for (i = 0; i < 3; i++) {
+        float w = o[i].w, x = (o[i].x - r->view[0] * w) * r->view[1], y = (r->view[2] * w - o[i].y) * r->view[3];
+
+        for (k = 0; k < 3; k++) {
+            float at = x * SunAxes[k][0] + y * SunAxes[k][1] + w * SunAxes[k][2];
+
+            r->lo[k] = at < r->lo[k] ? at : r->lo[k];
+            r->hi[k] = at > r->hi[k] ? at : r->hi[k];
+        }
+    }
+}
+
+/* What the map covers for the shown frame, from how far its world reaches: in whole steps, so it stays where it is while what's
+   in the frame does, and a shadow's edge doesn't crawl */
+static void reach_done(const Reach *r) {
+    float across = r->hi[0] - r->lo[0] > r->hi[1] - r->lo[1] ? r->hi[0] - r->lo[0] : r->hi[1] - r->lo[1];
+
+    ShadowSerial = FrameSerial;
+    ShadowOn = r->hi[0] >= r->lo[0];
+    if (!ShadowOn) {
+        return;
+    }
+    ShadowBox[0] = SDL_floorf((r->lo[0] - 128) / 256) * 256;
+    ShadowBox[1] = SDL_floorf((r->lo[1] - 128) / 256) * 256;
+    ShadowBox[2] = SDL_ceilf((across + 512) / 1024) * 1024;
+    ShadowBox[3] = r->lo[2] - 256;
+    ShadowBox[4] = r->hi[2] + 256;
+}
+
+/* And the rows that take a point of the view into the map (FS_SRC's l0, l1, l2 and lp) */
+static void shadow_rows(float rows[16]) {
+    float deep = ShadowBox[4] - ShadowBox[3];
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        rows[k] = SunAxes[0][k] / ShadowBox[2];
+        rows[4 + k] = SunAxes[1][k] / ShadowBox[2];
+        rows[8 + k] = SunAxes[2][k] / deep;
+    }
+    rows[3] = -ShadowBox[0] / ShadowBox[2];
+    rows[7] = -ShadowBox[1] / ShadowBox[2];
+    rows[11] = -ShadowBox[3] / deep;
+    rows[12] = 1.0f / SHADOW_SIZE;
+    rows[13] = ShadowBox[2] / SHADOW_SIZE;
+    {
+        /* a test's (CRASHBASH_GFX_SHADE): the picture is 1 where the sun reaches, white, and where not; 2 each pixel's normal as a
+           colour; 3 what its surface is like (red and green its normal map's, blue how glossy) */
+        static int test = -1;
+
+        if (test < 0) {
+            const char *v = SDL_getenv("CRASHBASH_GFX_SHADE");
+
+            test = v != NULL ? SDL_atoi(v) : 0;
+            test = test < 0 || test > 3 ? 0 : test;
+        }
+        rows[14] = 1 + (float)test;
+    }
+    rows[15] = 6.0f / deep;
+}
+
+/* Whether the shown frame has the sun's shadows */
+static int shadows_shown(void) {
+    return ShownRelight && PipeShadow != NULL && ShadowOn && ShadowSerial == FrameSerial;
 }
 
 /* A blend for a depth-tested opaque triangle, past the others in Run.blend. */
@@ -1784,6 +2240,7 @@ typedef struct {
     int nruns, runs_room;
     Uint32 used, base;
     int failed;
+    Reach reach;
 } Part;
 
 #define PARTS_FROM 20000 /* triangles in a frame */
@@ -1793,6 +2250,7 @@ static struct {
     GpuVert *gv;
     float step;
     int smooth, copying;
+    int reach; /* how far the world reaches is wanted too (Reach) */
 } PartJob;
 static SDL_Semaphore *PartGo[PART_THREADS], *PartDone;
 static int PartsUp;
@@ -1803,6 +2261,7 @@ static void part_build(Part *p) {
     p->used = 0;
     p->nruns = 0;
     p->failed = 0;
+    reach_start(&p->reach);
     if (p->room < n * 6) {
         GpuVert *v = realloc(p->verts, sizeof(GpuVert) * (size_t)n * 6);
 
@@ -1851,9 +2310,12 @@ static void part_build(Part *p) {
                 r->sharp = (short)(textured && tex->sharp);
                 r->clip = t->clip;
             }
-            put_vert(&o[0], &t->v[0], t->moving ? &t->from[0] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit);
-            put_vert(&o[1], &t->v[1], t->moving ? &t->from[1] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit);
-            put_vert(&o[2], &t->v[2], t->moving ? &t->from[2] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit);
+            put_vert(&o[0], &t->v[0], t->moving ? &t->from[0] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[0]);
+            put_vert(&o[1], &t->v[1], t->moving ? &t->from[1] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[1]);
+            put_vert(&o[2], &t->v[2], t->moving ? &t->from[2] : NULL, PartJob.step, tex, depth, PartJob.smooth, t->lit, t->n[2]);
+            if (PartJob.reach && depth && t->lit && t->lit != 4) {
+                reach_add(&p->reach, o);
+            }
             p->used += 3;
             r->count += 3;
         }
@@ -1926,6 +2388,7 @@ static int put_tris_parts(GpuVert *gv, Uint32 *at, Run *runs, int *num_runs, flo
     PartJob.step = step;
     PartJob.smooth = smooth;
     PartJob.copying = 0;
+    PartJob.reach = ShownRelight && PipeShadow != NULL && ShadowSerial != FrameSerial;
     for (i = 0; i <= PART_THREADS; i++) {
         Parts[i].from = (int)((Sint64)NumShown * i / (PART_THREADS + 1));
         Parts[i].to = (int)((Sint64)NumShown * (i + 1) / (PART_THREADS + 1));
@@ -1960,6 +2423,17 @@ static int put_tris_parts(GpuVert *gv, Uint32 *at, Run *runs, int *num_runs, flo
             used += (Uint32)from->count;
         }
     }
+    if (PartJob.reach) {
+        Reach all = Parts[0].reach;
+
+        for (i = 1; i <= PART_THREADS; i++) {
+            for (k = 0; k < 3; k++) {
+                all.lo[k] = Parts[i].reach.lo[k] < all.lo[k] ? Parts[i].reach.lo[k] : all.lo[k];
+                all.hi[k] = Parts[i].reach.hi[k] > all.hi[k] ? Parts[i].reach.hi[k] : all.hi[k];
+            }
+        }
+        reach_done(&all);
+    }
     PartJob.copying = 1;
     parts_run();
     *at = used;
@@ -1975,9 +2449,13 @@ static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step,
     int smooth = Smooth && like != GFX_PSX_TEXELS;
     float heroes[4][4], pictures[PSX_PICTURES][4];
     int heroFaces[4] = { 0, 0, 0, 0 }, numPictures = 0;
+    Reach reach;
+    int reaching = like == GFX_PSX_NONE && ShownRelight && PipeShadow != NULL && ShadowSerial != FrameSerial;
+
     if (like == GFX_PSX_NONE && NumShown >= PARTS_FROM && parts_ready() && put_tris_parts(gv, at, runs, &numRuns, step, smooth)) {
         return numRuns;
     }
+    reach_start(&reach);
     for (i = 0; i < NumShown; i++) {
         const Tri *t = &Shown[Order[i]];
         const GfxTex *tex = t->tex;
@@ -2012,9 +2490,12 @@ static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step,
                 r->sharp = (short)(textured && tex->sharp);
                 r->clip = t->clip;
             }
-            put_vert(&gv[used++], &t->v[0], t->moving ? &t->from[0] : NULL, step, tex, depth, smooth, t->lit);
-            put_vert(&gv[used++], &t->v[1], t->moving ? &t->from[1] : NULL, step, tex, depth, smooth, t->lit);
-            put_vert(&gv[used++], &t->v[2], t->moving ? &t->from[2] : NULL, step, tex, depth, smooth, t->lit);
+            put_vert(&gv[used++], &t->v[0], t->moving ? &t->from[0] : NULL, step, tex, depth, smooth, t->lit, t->n[0]);
+            put_vert(&gv[used++], &t->v[1], t->moving ? &t->from[1] : NULL, step, tex, depth, smooth, t->lit, t->n[1]);
+            put_vert(&gv[used++], &t->v[2], t->moving ? &t->from[2] : NULL, step, tex, depth, smooth, t->lit, t->n[2]);
+            if (reaching && depth && t->lit && t->lit != 4) {
+                reach_add(&reach, &gv[used - 3]);
+            }
             r->count += 3;
             /* for the example to be shown at: what the game said is a player's hero, and the heroes' pictures (gfx_mark_shows; a
                picture's two triangles touch) */
@@ -2100,32 +2581,109 @@ static int put_tris(GpuVert *gv, Uint32 *at, Run *runs, int numRuns, float step,
             SDL_memcpy(PsxIcon, pictures[best], sizeof(PsxIcon));
         }
     }
+    if (reaching) {
+        reach_done(&reach);
+    }
     *at = used;
     return numRuns;
+}
+
+/* The sun's map drawn: the frame's solid faces of the world, as the sun sees them */
+static void draw_shadows(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) {
+    SDL_GPUDepthStencilTargetInfo dt;
+    SDL_GPURenderPass *pass;
+    SDL_GPUBufferBinding vb;
+    SDL_GPUTextureSamplerBinding tb;
+    SDL_GPUViewport port;
+    float rows[16], vu[16];
+    int i;
+
+    if (ShadowMap == NULL) {
+        SDL_GPUTextureCreateInfo t;
+
+        SDL_zero(t);
+        t.type = SDL_GPU_TEXTURETYPE_2D;
+        t.layer_count_or_depth = 1;
+        t.num_levels = 1;
+        t.width = t.height = SHADOW_SIZE;
+        t.format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+        t.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        ShadowMap = SDL_CreateGPUTexture(Device, &t);
+        if (ShadowMap == NULL) {
+            ShadowOn = 0;
+            return;
+        }
+    }
+    SDL_zero(dt);
+    dt.texture = ShadowMap;
+    dt.clear_depth = 1;
+    dt.load_op = SDL_GPU_LOADOP_CLEAR;
+    dt.store_op = SDL_GPU_STOREOP_STORE;
+    dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    dt.cycle = true;
+    pass = SDL_BeginGPURenderPass(cmd, NULL, 0, &dt);
+    if (pass == NULL) {
+        ShadowOn = 0;
+        return;
+    }
+    SDL_zero(port);
+    port.w = port.h = SHADOW_SIZE;
+    port.max_depth = 1;
+    SDL_SetGPUViewport(pass, &port);
+    view_back(vu);
+    shadow_rows(rows);
+    SDL_memcpy(&vu[4], rows, sizeof(float) * 12);
+    vb.buffer = VertexBuf;
+    vb.offset = 0;
+    SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
+    SDL_BindGPUGraphicsPipeline(pass, PipeShadow);
+    SDL_PushGPUVertexUniformData(cmd, 0, vu, sizeof(vu));
+    tb.texture = Atlas;
+    tb.sampler = Sampler;
+    SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+    for (i = 0; i < count; i++) {
+        const Run *r = &runs[i];
+        float mode[4] = { 0, r->textured ? 1.0f : 0.0f, 0, 0 };
+
+        if (r->blend != BLEND_DEPTH) {
+            continue;
+        }
+        SDL_PushGPUFragmentUniformData(cmd, 0, mode, sizeof(mode));
+        SDL_DrawGPUPrimitives(pass, r->count, 1, r->first, 0);
+    }
+    SDL_EndGPURenderPass(pass);
 }
 
 /* Runs from first to last drawn, into the game's picture or the examples' (psx: its pipelines, its sampler, its clips) */
 static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const Run *runs, int first, int last, int psx) {
     SDL_GPUBufferBinding vb;
-    SDL_GPUTextureSamplerBinding tb;
-    float view[4] = { 0, 1, 0, 1 };
+    SDL_GPUTextureSamplerBinding tb[3];
+    float view[4] = { 0, 1, 0, 1 }, rows[20];
     int i;
 
     /* the game's projection, from its screen back into its view (FS_SRC); the launcher's examples are as the game draws them */
+    SDL_zero(rows);
     if (ShownRelight && !psx) {
-        float across = (float)ScreenW + ViewExtra * 2;
-
-        view[0] = (ShownView[0] + ViewExtra) * 2 / across - 1;
-        view[1] = across / (2 * ShownView[2]);
-        view[2] = 1 - 2 * ShownView[1] / (float)ScreenH;
-        view[3] = (float)ScreenH / (2 * ShownView[2]);
+        view_back(view);
+        if (shadows_shown() && ShadowMap != NULL) {
+            shadow_rows(rows);
+        }
     }
+    rows[16] = -SunAxes[2][0];
+    rows[17] = -SunAxes[2][1];
+    rows[18] = -SunAxes[2][2];
+    /* the second atlas and the sun's map, or what stands in for them */
+    tb[1].texture = SurfTex != NULL ? SurfTex : SurfNone;
+    tb[1].sampler = SamplerSmooth;
+    tb[2].texture = rows[14] != 0 ? ShadowMap : ShadowNone;
+    tb[2].sampler = SamplerShadow;
     vb.buffer = VertexBuf;
     vb.offset = 0;
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
     for (i = first; i < last; i++) {
         const Run *r = &runs[i];
-        float mode[8];
+        float mode[28];
         int pipe;
 
         mode[1] = 1;
@@ -2178,6 +2736,7 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
         /* the remaster's light on solid faces only: not what's blended, nor the game's own picture */
         mode[2] = ShownRelight && !psx && (r->blend == GFX_OPAQUE || r->blend == -2 || r->blend == BLEND_DEPTH) ? 1.0f : 0.0f;
         SDL_memcpy(&mode[4], view, sizeof(view));
+        SDL_memcpy(&mode[8], rows, sizeof(rows)); /* l0, l1, l2, lp and sn */
         SDL_BindGPUGraphicsPipeline(pass, psx ? PsxPipes[pipe] : *Pipes[pipe]);
         if (psx) {
             SDL_Rect c = ShownClips[r->clip];
@@ -2190,9 +2749,9 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
         } else {
             SDL_SetGPUScissor(pass, &ShownClips[r->clip]);
         }
-        tb.texture = r->blend == BLEND_PICTURE ? Base : Atlas;
-        tb.sampler = Smooth && !r->sharp && !(psx && PsxLike == GFX_PSX_TEXELS) ? SamplerSmooth : Sampler;
-        SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+        tb[0].texture = r->blend == BLEND_PICTURE ? Base : Atlas;
+        tb[0].sampler = Smooth && !r->sharp && !(psx && PsxLike == GFX_PSX_TEXELS) ? SamplerSmooth : Sampler;
+        SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);
         SDL_PushGPUFragmentUniformData(cmd, 0, mode, sizeof(mode));
         SDL_DrawGPUPrimitives(pass, r->count, 1, r->first, 0);
     }
@@ -2267,6 +2826,7 @@ static int put_overlay(GpuVert *gv, Uint32 used, int *bodies, float alpha[2]) {
         g->w = 1;
         g->u = g->v = 0;
         g->rgba = tv[i].rgb | 0xFF000000u;
+        SDL_zero(g->n);
     }
     return n;
 }
@@ -2276,8 +2836,8 @@ static void draw_overlay(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Uint32
     SDL_GPUColorTargetInfo ct;
     SDL_GPURenderPass *pass;
     SDL_GPUBufferBinding vb;
-    SDL_GPUTextureSamplerBinding tb;
-    float mode[8] = { alpha[0], 0, 0, 0, 0, 1, 0, 1 };
+    SDL_GPUTextureSamplerBinding tb[3];
+    float mode[28] = { alpha[0], 0, 0, 0, 0, 1, 0, 1 };
 
     SDL_zero(ct);
     ct.texture = swap;
@@ -2292,9 +2852,13 @@ static void draw_overlay(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Uint32
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
     SDL_BindGPUGraphicsPipeline(pass, PipeOverlay);
     /* the shader has a texture, though nothing here is textured */
-    tb.texture = Atlas;
-    tb.sampler = Sampler;
-    SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+    tb[0].texture = Atlas;
+    tb[0].sampler = Sampler;
+    tb[1].texture = SurfNone;
+    tb[1].sampler = SamplerSmooth;
+    tb[2].texture = ShadowNone;
+    tb[2].sampler = SamplerShadow;
+    SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);
     SDL_PushGPUFragmentUniformData(cmd, 0, mode, sizeof(mode));
     SDL_DrawGPUPrimitives(pass, bodies, 1, first, 0);
     mode[0] = alpha[1];
@@ -2383,6 +2947,7 @@ static void draw_shown(float step) {
             gv[i].u = Corners[i][0];
             gv[i].v = Corners[i][1];
             gv[i].rgba = 0xFFFFFFFF;
+            SDL_zero(gv[i].n);
         }
         used = 6;
         r->first = 0;
@@ -2464,6 +3029,72 @@ static void draw_shown(float step) {
         NumDirty -= done;
         memmove(Dirty, Dirty + done, sizeof(Dirty[0]) * NumDirty);
     }
+    /* the second atlas: made when it's first written, and what's new of it sent up, as much as fits a frame */
+    if (SurfPixels != NULL && SurfTex == NULL) {
+        SDL_GPUTextureCreateInfo t;
+
+        SDL_zero(t);
+        t.type = SDL_GPU_TEXTURETYPE_2D;
+        t.layer_count_or_depth = 1;
+        t.num_levels = 1;
+        t.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        t.width = t.height = AtlasSize / 2;
+        t.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        SurfTex = SDL_CreateGPUTexture(Device, &t);
+    }
+    if (!SurfNoneUp || (NumSurfDirty != 0 && SurfTex != NULL)) {
+        uint8_t *a = SDL_MapGPUTransferBuffer(Device, SurfXfer, true);
+        Uint32 offset = 0;
+        int done = 0, size = AtlasSize / 2;
+        SDL_GPUTextureTransferInfo src;
+        SDL_GPUTextureRegion dst;
+
+        if (!SurfNoneUp) {
+            const uint32_t flat = SURF_FLAT;
+
+            memcpy(a, &flat, 4);
+            SDL_zero(src);
+            SDL_zero(dst);
+            src.transfer_buffer = SurfXfer;
+            src.pixels_per_row = 1;
+            src.rows_per_layer = 1;
+            dst.texture = SurfNone;
+            dst.w = dst.h = dst.d = 1;
+            SDL_UploadToGPUTexture(copy, &src, &dst, false);
+            offset = 4;
+            SurfNoneUp = 1;
+        }
+        while (SurfTex != NULL && done < NumSurfDirty) {
+            const SDL_Rect *r = &SurfDirty[done];
+            Uint32 bytes = (Uint32)r->w * r->h * 4;
+            int y;
+
+            if (offset + bytes > SURF_UPLOAD_BYTES) {
+                break;
+            }
+            for (y = 0; y < r->h; y++) {
+                memcpy(a + offset + (size_t)y * r->w * 4, SurfPixels + ((size_t)(r->y + y) * size + r->x) * 4, (size_t)r->w * 4);
+            }
+            SDL_zero(src);
+            SDL_zero(dst);
+            src.transfer_buffer = SurfXfer;
+            src.offset = offset;
+            src.pixels_per_row = r->w;
+            src.rows_per_layer = r->h;
+            dst.texture = SurfTex;
+            dst.x = r->x;
+            dst.y = r->y;
+            dst.w = r->w;
+            dst.h = r->h;
+            dst.d = 1;
+            SDL_UploadToGPUTexture(copy, &src, &dst, false);
+            offset += bytes;
+            done++;
+        }
+        SDL_UnmapGPUTransferBuffer(Device, SurfXfer);
+        NumSurfDirty -= done;
+        memmove(SurfDirty, SurfDirty + done, sizeof(SurfDirty[0]) * (size_t)NumSurfDirty);
+    }
     if ((Stepping || Multisampled != NULL) && !ShownClear) {
         /* each step starts from the same picture, so what blends over it doesn't build up */
         SDL_GPUTextureLocation a, b;
@@ -2482,6 +3113,9 @@ static void draw_shown(float step) {
     }
     SDL_EndGPUCopyPass(copy);
 
+    if (shadows_shown() && mainRuns != 0) {
+        draw_shadows(cmd, runs, mainRuns);
+    }
     SDL_zero(ct);
     ct.texture = Target;
     ct.clear_color.r = ClearRGB[0] / 255.0f;
@@ -2630,7 +3264,6 @@ static void draw_shown(float step) {
    262,144, finding them all took 14 ms a frame) */
 #define FIND_BITS (MAX_TRIS > 100000 ? 20 : 18)
 #define FIND_SLOTS (1 << FIND_BITS)
-#define FIND_START (-0x7FFFFFFF) /* in place of a face: where one of the remaster's models starts */
 #define MOVE_LIMIT 0.25f /* of the screen: further than this is a jump, not movement */
 
 typedef struct {
@@ -2711,8 +3344,8 @@ static void follow_owners(float limit_x, float limit_y) {
     int i, j;
 
     gen++;
-    for (i = 0; i < NumShown; i++) {
-        const Tri *t = &Shown[i];
+    for (i = 0; i < NumShownLoose; i++) {
+        const Tri *t = &Shown[ShownLoose[i]];
 
         if (t->owner != 0 && (o = owner_slot(slots, t->owner, gen, 1)) != NULL) {
             for (j = 0; j < 3; j++) {
@@ -2722,8 +3355,8 @@ static void follow_owners(float limit_x, float limit_y) {
             o->was += 3;
         }
     }
-    for (i = 0; i < NumTris; i++) {
-        const Tri *t = &Tris[i];
+    for (i = 0; i < NumLoose; i++) {
+        const Tri *t = &Tris[Loose[i]];
 
         if (t->owner != 0 && (o = owner_slot(slots, t->owner, gen, 0)) != NULL) {
             for (j = 0; j < 3; j++) {
@@ -2734,11 +3367,12 @@ static void follow_owners(float limit_x, float limit_y) {
             o->found += t->moving;
         }
     }
-    for (i = 0; i < NumTris; i++) {
-        Tri *t = &Tris[i];
+    for (i = 0; i < NumLoose; i++) {
+        Tri *t = &Tris[Loose[i]];
         float dx, dy;
 
-        if (t->owner == 0 || t->moving || (o = owner_slot(slots, t->owner, gen, 0)) == NULL || o->found != 0 || o->was == 0 || o->now == 0) {
+        if (t->owner == 0 || t->moving || (o = owner_slot(slots, t->owner, gen, 0)) == NULL || o->found != 0 || o->was == 0 ||
+            o->now == 0) {
             continue;
         }
         dx = o->nx / o->now - o->wx / o->was;
@@ -2773,6 +3407,10 @@ static void time_add(int what, Uint64 from) {
         fprintf(stderr, "gfx time: match %.2f ms, sort %.2f ms a frame; build %.2f ms a picture, %d triangles, %d draw calls\n",
                 TimeSpent[0] / (TimeCount[0] ? TimeCount[0] : 1), TimeSpent[1] / (TimeCount[1] ? TimeCount[1] : 1), TimeSpent[2] / TimeCount[2],
                 NumShown, TimeRuns);
+        if (ShadowOn) {
+            fprintf(stderr, "gfx time: the sun's map is %.0f across (%.1f a texel) from %.0f, %.0f, and %.0f deep\n", ShadowBox[2],
+                    ShadowBox[2] / SHADOW_SIZE, ShadowBox[0], ShadowBox[1], ShadowBox[4] - ShadowBox[3]);
+        }
         memset(TimeSpent, 0, sizeof(TimeSpent));
         memset(TimeCount, 0, sizeof(TimeCount));
     }
@@ -2782,27 +3420,35 @@ double gfx_now_ms(void) {
     return (double)SDL_GetPerformanceCounter() * 1000 / (double)SDL_GetPerformanceFrequency();
 }
 
+/* Whether a triangle's corners are further from where they were than anything moves in a frame: a jump (a cut to another view) */
+static int moved_far(const Tri *t) {
+    float limit_x = ScreenW * MOVE_LIMIT, limit_y = ScreenH * MOVE_LIMIT;
+    int j;
+
+    for (j = 0; j < 3; j++) {
+        float dx = t->from[j].x - t->v[j].x, dy = t->from[j].y - t->v[j].y;
+
+        if ((dx > limit_x || dx < -limit_x || dy > limit_y || dy < -limit_y)
+            && (on_screen(t->from[j].x, t->from[j].y) || on_screen(t->v[j].x, t->v[j].y))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void find_movement(void) {
     static FindSlot slots[FIND_SLOTS];
     static int gen;
     float limit_x = ScreenW * MOVE_LIMIT, limit_y = ScreenH * MOVE_LIMIT;
-    int i, j, next = 0;
+    int i, j, k;
 
     gen++;
-    for (i = 0; i < NumShown; i++) {
-        const Tri *t = &Shown[i];
+    for (k = 0; k < NumShownLoose; k++) {
+        const Tri *t = &Shown[i = ShownLoose[k]];
         int face = t->face;
 
         if (t->object == 0) {
             continue;
-        }
-        /* the remaster's models, of thousands of faces each, in the same order every frame: only where each starts goes in the
-           table, and its faces are found by walking on from there (a slot for each was most of a frame's time) */
-        if (t->lit == 1) {
-            if (i > 0 && Shown[i - 1].lit == 1 && Shown[i - 1].object == t->object) {
-                continue;
-            }
-            face = FIND_START;
         }
         {
             uint32_t h = find_hash(t->object, face);
@@ -2816,33 +3462,14 @@ static void find_movement(void) {
             slots[h].index = i;
         }
     }
-    for (i = 0; i < NumTris; i++) {
-        Tri *t = &Tris[i];
+    for (k = 0; k < NumLoose; k++) {
+        Tri *t = &Tris[Loose[k]];
         const Tri *old = NULL;
 
         if (t->object == 0) {
             continue;
         }
-        if (t->lit == 1) {
-            /* on from the last found; or, at a model's first face, from where it started */
-            if (!(next < NumShown && Shown[next].lit == 1 && Shown[next].object == t->object)) {
-                uint32_t h = find_hash(t->object, FIND_START);
-
-                while (slots[h].gen == gen && !(slots[h].object == t->object && slots[h].face == FIND_START)) {
-                    h = (h + 1) & (FIND_SLOTS - 1);
-                }
-                if (slots[h].gen != gen) {
-                    continue; /* it wasn't drawn last frame */
-                }
-                next = slots[h].index;
-            }
-            while (next < NumShown && Shown[next].lit == 1 && Shown[next].object == t->object && Shown[next].face < t->face) {
-                next++;
-            }
-            if (next < NumShown && Shown[next].lit == 1 && Shown[next].object == t->object && Shown[next].face == t->face) {
-                old = &Shown[next];
-            }
-        } else {
+        {
             uint32_t h = find_hash(t->object, t->face);
 
             while (slots[h].gen == gen) {
@@ -2855,9 +3482,6 @@ static void find_movement(void) {
         }
         if (old == NULL) {
             continue;
-        }
-        if (t->lit != 1) {
-            next = (int)(old - Shown) + 1;
         }
         /* another texture is another thing here, however close, unless it's a model's: its face has only moved on a frame */
         if (old->tex != t->tex && !t->mesh) {
@@ -2920,6 +3544,13 @@ void gfx_end_frame(void) {
     }
     Tris = Shown;
     Shown = swap;
+    {
+        int *loose = Loose;
+
+        Loose = ShownLoose;
+        ShownLoose = loose;
+        NumShownLoose = NumLoose;
+    }
     FrameSerial++;
     NumShown = NumTris;
     memcpy(ShownClips, Clips, sizeof(ShownClips));

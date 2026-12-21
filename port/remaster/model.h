@@ -19,6 +19,9 @@ typedef struct {
     int w, h;
     uint32_t *rgba; /* w * h, red in the low byte, alpha in the top */
     int cutout;     /* it has see-through texels: a decal, drawn over the parts under it */
+    uint32_t *surface; /* sw * sh, or NULL: what the surface is like at each texel, for the sun's light on it (gfx_texture_art_lit):
+                          red and green its slope across and up the picture (128 none), blue how glossy, alpha how much a metal */
+    int sw, sh;
 } RemasterImage;
 
 typedef struct {
@@ -93,6 +96,11 @@ int remaster_mesh_reserve(RemasterMesh *m, int nvert, int ntri);
 int remaster_mesh_add_part(RemasterMesh *m, int first, int count, int image);
 /* A picture, w by h RGBA, made small enough to share the atlas: its index, or -1 */
 int remaster_mesh_add_image(RemasterMesh *m, const uint32_t *rgba, int w, int h);
+/* What that picture's surface is like (RemasterImage.surface), kept at half the picture's size: from its normal map (nw by nh, red
+   and green its x and y, 128 for none and y up the picture; NULL: flat) and its material's composite (gw by gh, green how glossy and
+   blue how much a metal; NULL: dull) */
+void remaster_mesh_image_surface(RemasterMesh *m, int image, const uint32_t *normal, int nw, int nh, const uint32_t *gloss, int gw,
+                                 int gh);
 /* Normals from the faces, for the points from from_vert on */
 void remaster_mesh_face_normals(RemasterMesh *m, int from_vert);
 /* Done: its extent worked out; 0 if it has nothing to draw */

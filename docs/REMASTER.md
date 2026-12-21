@@ -96,17 +96,52 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   **Materials** (the user's report: Tiny's spikes didn't look metal): a Nitro-Fueled material's "Composite3" picture says how
   glossy (green) and how much a metal (blue) the surface is; it's read at each point (`RemasterMesh.surface`), and a metal shows
   a sky above, the jungle about and the ground below in its own colour, with the sun as a spot. The light is warm on the sun's
-  side and cool on the other, and an arena's standing pieces are darker towards their feet. Still per point, not per pixel, and
-  nothing casts a shadow: a real light (normal maps, shadows, bloom) is renderer work not started.
+  side and cool on the other, and an arena's standing pieces are darker towards their feet. That's worked out at each point,
+  and is what the sky and the ground give it; the sun is the renderer's, at each pixel:
+  **The sun and its shadows** (the user's word, 2026-12-21: "shadows and lighting"). A sun fixed in the view (60 degrees up,
+  45 round to the right and behind; `sun_set` in gfx.c) lights each pixel of the remaster's models by the points' normals, which
+  go to the renderer with each triangle (`gfx_normals`), turned by the picture's normal map and with a spot by how glossy and
+  how much a metal the texel is. A picture's normal map and Composite3 are read with it (`nitro.c`: a "NormalMap" picture is two
+  blocks of values a 4 by 4, its y, up the picture, then its x, 128 for none; the one named most like the colour map is its
+  own) into `RemasterImage.surface`, at half the picture's size, and go into a second atlas half the size of the first, laid
+  out as it is, so the same place of both is the same texel (`gfx_texture_art_lit`, `surface_write`). The frame's solid faces
+  of the world are drawn first as the sun sees them, depths only, into a 4096 map over the box they reach (`draw_shadows`,
+  `Reach`, snapped so it doesn't swim), and a pixel is in the sun if nothing there is nearer it, by nine reads round it. A
+  face turned from the eye that faces the sun is given to the renderer too, drawn only into that map (`gfx_own_light(2)`,
+  `faces_sun`): without them a crate's shadow was its top's alone, lying apart from it. The game's own faces are darkened in
+  shade the same way. Three things had to be right for a shadow to lie under what casts it:
+  - the game's view **squashes**: an arena's matrix has rows 0.8, 0.5 and 1 long (the PS1's picture is wider than it's tall
+    by more than its pixels are), so the place the renderer works back from a pixel was squashed too, and the eye, which looks
+    35 degrees down, seemed to look 55. `note_squash` takes it from a frame's first model, `gfx_relight` passes it on, and
+    normals have it taken out (`unsquash`);
+  - the **projection** is the world's, the one most of a frame's points were drawn by (`note_projection`): the last model
+    drawn is one in the HUD, whose centre is where it sits on the screen, and by its projection every shadow lay a way off;
+  - a model in the HUD (the fruit by a player's bar) isn't in the world: the sun's on it, but it's in no shadow and casts none
+    (`gfx_unlit`, a light class of its own).
+  `CRASHBASH_GFX_SUN=UP,ROUND` moves the sun for a test (89.9,0 is overhead: every shadow under its caster), and
+  `CRASHBASH_GFX_SHADE=1` shows where it reaches, white, `2` each pixel's normal as a colour, `3` the second atlas (red and
+  green the normal map, blue the gloss). Not done: the game's own blob shadows are still drawn under the heroes and the fruit,
+  beside the real ones; no bloom; the sun's the same in every arena.
+  **Windows only for now** (the user's word, 2026-12-21: this proof of concept is Windows only). The same shaders are in GLSL
+  (`shaders/gfx.vert`, `gfx.frag`, `shadow.vert`, `shadow.frag`) and compile, and the Linux build's menu draws with them, but
+  under the container's software Vulkan (lavapipe, Mesa 22.3) the Linux build stalls as an arena starts, **with the remaster
+  off too**: each picture's 400 draw calls take over a second in the driver and its memory grows until it's killed (the last
+  commit before the shadows runs the same 330 frames in a second). Not the shadow read (a fragment shader without it stalls the
+  same). To be found and fixed before this goes into `main`: the first things to try are binding the two new samplers once a
+  pass, not once a draw call, and the game's own shader kept apart from the remaster's.
   **Depth**: with the remaster on, depths start 128 out, not 1 (gfx.c, `DEPTH_NEAR_REMASTER`): from 1, two faces at an arena's back
   had to be 140 apart to be told apart, and a wall's decals flickered through it (the user's report).
   **Speed** (the user's report: it lagged badly at 120 pictures a second): an arena piece's points are placed once and lit again
   only when the view turns (`Baked` in remaster.c); faces that can't be seen are left before anything is worked out for them, and
   a point is lit when the first drawn face has it; no maths library call in those loops (the file is built with no built-ins,
   and they were most of the time); each picture's vertices are made by four threads (`put_tris_parts`). Drawing the models went
-  from 24 ms a frame to 9 at 140,000 triangles, and a run keeps the game's speed at 120 with vsync. What's left is the
-  renderer's matching (6 ms a frame) and building (3.5 ms a picture, four a frame): moving the steps between frames into the
-  vertex shader would make that once a frame, and is the next thing if more is put in an arena.
+  from 24 ms a frame to 9 at 140,000 triangles, and a run keeps the game's speed at 120 with vsync. With the shadows
+  (160,000 triangles, a sixth of them cast only) the layer tells the renderer where each triangle was a frame ago (`Trail`,
+  `gfx_was`), so the renderer looks for none of them: matching went from 11 ms a frame to nothing, which paid for the
+  shadows, and a 3000-frame run at 120 with vsync, 8 times anti-aliasing and 4 times upscale takes 55.5 s, as before them.
+  A frame is now 13 ms drawing the models (2.4 placing points, 10.6 on triangles), 2.6 sorting and 3.8 a picture building,
+  four a frame: there's little room left. Next, if more goes in: an arena's pieces kept from one frame to the next while the
+  view is still, and the steps between frames in the vertex shader.
   The layer's triangles that are off the picture, or (a solid part's) turned away from the eye, aren't given to the renderer:
   about 105,000 of the 190,000 are left. `CRASHBASH_GFX_TIME=1` logs what the renderer's own work takes (matching a frame's
   triangles to the last's for the steps between frames, sorting, building a picture): at 190,000 that was 14 ms a frame and

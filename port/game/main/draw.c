@@ -889,8 +889,8 @@ uint32_t draw_face_average(const DrawFace *f) {
     return n == 0 ? 0 : (sum[0] / n) | (sum[1] / n) << 8 | (sum[2] / n) << 16;
 }
 
-void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const void *tex, const float uv[6], uint64_t object,
-                       int32_t face, int32_t solid) {
+void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const signed char normals[3][3], const void *tex,
+                       const float uv[6], uint64_t object, int32_t face, int32_t solid, int32_t shadow_only, const float *was) {
     s32 key = key_of(layer);
     GfxVert v[3];
     s32 i;
@@ -910,11 +910,20 @@ void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[
     if (gfx_off_screen(v)) {
         return;
     }
-    if (solid && q[0].w > 1 && q[1].w > 1 && q[2].w > 1 &&
+    /* (one turned from the eye that the sun reaches is given all the same, for its shadow only) */
+    if (solid && !shadow_only && q[0].w > 1 && q[1].w > 1 && q[2].w > 1 &&
         (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[2].x - v[0].x) * (v[1].y - v[0].y) > 0) {
         return;
     }
     gfx_mark(object, face);
+    gfx_normals(normals);
+    gfx_was(was);
+    if (shadow_only) {
+        gfx_own_light(2);
+        gfx_face_tri(key, v, tex, GFX_OPAQUE, 0, 0);
+        gfx_own_light(1);
+        return;
+    }
     gfx_face_tri(key, v, tex, GFX_OPAQUE, 0, 0);
 }
 #endif

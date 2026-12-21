@@ -67,8 +67,10 @@ The remaster layer (docs/REMASTER.md, REMASTER_PLAN.md; draft PR 34, branch `cla
 has Nitro-Fueled's heroes (in a T), crates, stone blocks, fruit and plants, and its whole arena of placed Nitro-Fueled pieces (a
 first layout, by eye). Next there: the user's word on the layout (which pieces, where; `scratch/nf/arena.py` writes the lines, and
 `shot.sh LIST NAME [wide]` beside it shoots the game with a list), then the heroes' animation (the plan's phase 4), at the user's
-go. Not done for the arena: the shafts of light and effects are the game's; nothing casts a shadow on the new pieces; a two-layer
-material is face by face, not mixed.
+go. Not done for the arena: the shafts of light and effects are the game's; a two-layer material is face by face, not mixed;
+the game's blob shadows still show beside the real ones. **The remaster is Windows only for now (the user's word), and its
+shadow work stalls the Linux build in an arena under the container's software Vulkan, with the remaster off too
+(REMASTER.md, Windows only for now): that has to be fixed before PR 34 goes into `main`.**
 
 The launcher's VIDEO examples' to-do (2026-12-05) is done (2026-12-20, PR 27, the user's to look at): they look at a player's
 hero and at a hero's picture, by the game's own word. Seen once while testing, not followed up: four launcher windows at once,
@@ -690,6 +692,17 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 ## Session log
 
 Newest first, a few lines each. Details are in the commits.
+
+- 2026-12-21 (night, later): the user's choice of what next: "shadows and lighting". Done, on Windows (REMASTER.md, The sun
+  and its shadows): a sun's shadow map over the world, the sun worked out at each pixel with Nitro-Fueled's normal maps and
+  gloss (a second atlas), faces turned from the eye cast too. Shadows lay apart from their casters until three things were
+  found: the PS1's view is squashed (matrix rows 0.8 and 0.5 long), the projection the renderer was given was the last
+  model's (a HUD one's), and HUD models were lit as the world. Speed: the layer now tells the renderer where each triangle
+  was (`gfx_was`), so matching costs nothing, and a 3000-frame run at the user's settings takes 55.5 s, as before. Checked
+  in shots (sun overhead, then where it's meant to be; the normals and the second atlas in test views). **Not right: the
+  Linux build stalls in an arena under lavapipe, remaster on or off; the user's word: note it, the proof of concept is
+  Windows only.** Android not built. `identical` not run (the user's word: another time). Gotcha: `Projection` in
+  remaster.c is the world's only since `note_projection`: before, it was whatever the frame's last model was drawn by.
 
 - 2026-12-21 (late): the user's word on the Jungle Bash slice: flickering at the back, the temple didn't fit, the scene flat and
   not Crash Bash, materials not working (Tiny's spikes), grass in the other game isn't flat; and it lagged again. Done: gloss and
