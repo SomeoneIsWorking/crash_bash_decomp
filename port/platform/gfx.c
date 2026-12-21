@@ -1219,6 +1219,10 @@ void gfx_was(const float *was) {
 
 static int moved_far(const Tri *t);
 
+int gfx_sun_casts(void) {
+    return PipeShadow != NULL;
+}
+
 void gfx_sun(float to[3]) {
     to[0] = -SunAxes[2][0];
     to[1] = -SunAxes[2][1];

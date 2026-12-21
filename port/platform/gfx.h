@@ -137,6 +137,8 @@ void gfx_normals(const signed char n[3][3]);
 void gfx_was(const float *was);
 /* The way to the remaster's sun, in the game's view: a unit */
 void gfx_sun(float to[3]);
+/* Whether that sun casts shadows: the renderer can draw its map (gfx.c, draw_shadows) */
+int gfx_sun_casts(void);
 
 /* An icon, made sharp at 4x if icons is on (GfxConfig), or else as gfx_texture. Its id has to be another than the same pixels' as gfx_texture. */
 const GfxTex *gfx_texture_icon(uint64_t id, const void *pixels, int width_texels, int height, int bpp, const void *palette);

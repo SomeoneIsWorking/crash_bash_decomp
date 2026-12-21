@@ -67,8 +67,8 @@ The remaster layer (docs/REMASTER.md, REMASTER_PLAN.md; draft PR 34, branch `cla
 has Nitro-Fueled's heroes (in a T), crates, stone blocks, fruit and plants, and its whole arena of placed Nitro-Fueled pieces (a
 first layout, by eye). Next there: the user's word on the layout (which pieces, where; `scratch/nf/arena.py` writes the lines, and
 `shot.sh LIST NAME [wide]` beside it shoots the game with a list), then the heroes' animation (the plan's phase 4), at the user's
-go. Not done for the arena: the shafts of light and effects are the game's; a two-layer material is face by face, not mixed;
-the game's blob shadows still show beside the real ones. **The remaster is Windows only for now (the user's word), and its
+go. Not done for the arena: the shafts of light and effects are the game's; a two-layer material is face by face, not mixed.
+**The remaster is Windows only for now (the user's word), and its
 shadow work stalls the Linux build in an arena under the container's software Vulkan, with the remaster off too
 (REMASTER.md, Windows only for now): that has to be fixed before PR 34 goes into `main`.**
 
@@ -692,6 +692,11 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 ## Session log
 
 Newest first, a few lines each. Details are in the commits.
+
+- 2026-12-21 (night, last): the user's word: hide the blob shadows. The game's one blob model (the powerups' 8193, under
+  heroes, crates and fruit) is left out with the remaster on in Jungle Bash, where the sun casts real shadows (`blob_left_out`
+  in remaster.c: add an arena's bank there when its pieces are the remaster's). Seen in a shot; with the remaster off the
+  picture is the same as before, to the pixel.
 
 - 2026-12-21 (night, later): the user's choice of what next: "shadows and lighting". Done, on Windows (REMASTER.md, The sun
   and its shadows): a sun's shadow map over the world, the sun worked out at each pixel with Nitro-Fueled's normal maps and

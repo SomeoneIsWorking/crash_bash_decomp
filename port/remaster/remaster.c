@@ -1294,11 +1294,30 @@ static int hidden(const struct subengine *sub) {
     return 0;
 }
 
+/* Whether it's the game's blob shadow where the remaster's sun casts real ones: the dark round the game lays under a hero, a
+   crate and a fruit (the powerups' 8193, one model for all), left out in an arena whose pieces are the remaster's (the user's
+   word: hide them). In the game's other arenas it stays: what's not swapped there casts nothing else. */
+static int blob_left_out(const struct subengine *sub) {
+    static const int Arenas[] = { 36 }; /* Jungle Bash's (model.c, BuiltIn) */
+    int i;
+
+    if (sub == NULL || sub->u6C.dbase != &HeroModelBank[23] || sub->entity != 8193 || !settings()->remaster || launcher_open() ||
+        !remaster_models_ready() || !gfx_sun_casts()) {
+        return 0;
+    }
+    for (i = 0; i < (int)SDL_arraysize(Arenas); i++) {
+        if (Drawn[Arenas[i]]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void remaster_owner(const struct subengine *sub) {
     int player = 0, hero;
 
     snoop(sub);
-    Hiding = hidden(sub);
+    Hiding = hidden(sub) || blob_left_out(sub);
     if (sub != NULL && sub->u6C.dbase >= &HeroModelBank[0] && sub->u6C.dbase < &HeroModelBank[DB_COUNT]) {
         Drawn[sub->u6C.dbase - HeroModelBank] = 2;
     }

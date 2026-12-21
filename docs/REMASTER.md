@@ -120,8 +120,11 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
     (`gfx_unlit`, a light class of its own).
   `CRASHBASH_GFX_SUN=UP,ROUND` moves the sun for a test (89.9,0 is overhead: every shadow under its caster), and
   `CRASHBASH_GFX_SHADE=1` shows where it reaches, white, `2` each pixel's normal as a colour, `3` the second atlas (red and
-  green the normal map, blue the gloss). Not done: the game's own blob shadows are still drawn under the heroes and the fruit,
-  beside the real ones; no bloom; the sun's the same in every arena.
+  green the normal map, blue the gloss). The game's own blob shadow, the dark round it lays under a hero, a crate and a fruit
+  (the powerups' 8193, one model for all), is left out where the real ones are: with the remaster on, in an arena whose pieces
+  are the remaster's, and only if the renderer can cast (`blob_left_out` in remaster.c, with the arenas' banks; the user's
+  word: hide them). In the game's other arenas it stays, as what isn't swapped there casts nothing else. A lit TNT, which is
+  still the game's model, has neither now. Not done: no bloom; the sun's the same in every arena.
   **Windows only for now** (the user's word, 2026-12-21: this proof of concept is Windows only). The same shaders are in GLSL
   (`shaders/gfx.vert`, `gfx.frag`, `shadow.vert`, `shadow.frag`) and compile, and the Linux build's menu draws with them, but
   under the container's software Vulkan (lavapipe, Mesa 22.3) the Linux build stalls as an arena starts, **with the remaster
@@ -156,7 +159,8 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
     cube, and elsewhere the game's. A lit TNT (8210) stays the game's, as its countdown number is in the game's model; 8209 is a
     lit TNT's flash, 8214 to 8229 a broken crate's pieces (flat pictures) and 8233 to 8237 particles.
   - **Wumpa fruit**, in the powerups (`DB_Powerups`, bank 23): entities 8216 to 8229 are a flat picture's 14 frames of a fruit
-    turning, drawn on the ground and beside each player's bar; Nitro-Fueled's fruit, `whole spin`. 8193 is the blob shadow under it.
+    turning, drawn on the ground and beside each player's bar; Nitro-Fueled's fruit, `whole spin`. 8193 is the blob shadow under
+    it, and under the heroes and crates: left out in Jungle Bash, where the sun casts real ones (The sun and its shadows).
   - **Jungle Bash's plants**, in its arena (`DB_ArenaCrateJungleArena`, bank 36): 20482 (three red ones) and 20488 (one by the
     temple) are Inferno Island's red fern, darkened; 20485, the blue fern in the near corner, its blue bush; 20486 and 20484, at the
     sides, Skull Rock's ferns.
