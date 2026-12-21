@@ -249,6 +249,56 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   All but the bright faces' easing go by the picture's alpha, which says how much of a pixel is the world's, so the HUD is left
   as it is. It's on wherever the remaster's look is (the game's own arenas too, but for the haze). `CRASHBASH_GFX_LIGHT=0`
   leaves it out, for a test. Not seen by the user yet: how strong each part is was set by eye from shots.
+  **The rest of the list** (the user's word, 2026-12-21: all of what was told them when they asked what would make it look
+  better, one piece at a time, each seen in the game and committed on its own):
+  - **The HUD.** A hero's face on the panel is Nitro-Fueled's own icon of that racer from its menus (`remaster_face` in
+    remaster.c, drawn by draw.c in the face's place and filtered), for the five heroes that game has one of; N. Brio, Koala Kong
+    and Rilla Roo keep the game's. The panel's text and bars are the game's, drawn crisp (`gfx_texture_crisp`).
+  - **Wind.** A piece with `sway=N` moves in a wind (N times as far as a plant does; `leaves` pieces that aren't a fringe or
+    the ground have 1 unless told, the canopy 0.3): each point's weight is how high it is on its piece (none at its foot), kept
+    in the point's fourth normal byte, and the three vertex shaders move it by a slow gust and a quicker flutter (`swayed`,
+    `wind_now`, `WIND_REACH` in gfx.c and `shaders/*.vert`), so a still piece's points are still placed once. Its shadow moves
+    with it. `CRASHBASH_GFX_WIND=0` stills it, for a test's shots to be the same twice. Not done: leaves drifting down, and
+    dust in the light.
+  - **Sharper pictures.** The banks' grass is Crash 1's grass tile (as the dirt is its cobbles), a plain tiled sheet
+    (`ground=N` with no rim) tinted to the jungle's green, in place of Jungle Boogie's road pieces. The remaster's own
+    pictures are always filtered, whatever the smoothing setting (`GfxTex.sharp` less than 0, `gfx_texture_art_smooth`): the
+    setting is for the PS1's texels. A cut-out's edge (a leaf, a blade of the grass strips) is antialiased: the pixel shader
+    tests the picture's alpha at each of the pixel's eight samples and gives the coverage (`SV_Coverage`, `gl_SampleMask`),
+    where one test a pixel left it stepped whatever the antialiasing.
+  - **The far side.** The far grass strip hung over the floor as a dark ramp, as `turn=90` puts a strip's whole side at the
+    back there: it bends the other way now (`fringe=-5`), down the rim as the near one does.
+  - **Speed.** Of every three of the two heaviest plants (the big-leaved plant and the broad leaf), two are a lighter one in
+    the same place (`edge_plants.py`, `LIGHTER`): the busiest 900 frames at the user's settings went from 15.6 s to 15.0-15.3
+    (15.0 is full speed).
+  - **The heroes move** (pose.c). Nitro-Fueled's drivers have a skeleton (nitro.c reads it with the model: `igSkeleton2`'s
+    bones, each with its name, its parent and where its joint rests, and each point's four heaviest bones and their shares,
+    through its draw call's palette), but their moves are a kart's, and the game's heroes have no skeleton: a move is its
+    model's points, frame by frame. So the new model is posed from the game's own, every frame. Where the game's hero's hips,
+    chest, head, shoulders, elbows, hands, knees and feet are is measured on its model as it's drawn (`remaster_take_verts`
+    keeps its points): each is the middle of the corners round a marker of the hero packs' map of that hero on foot
+    (`pack_template_map`, found on the model the game draws, which needn't be the map's own: Jungle Bash's N. Brio has fewer
+    corners). The trunk is put on the hips and turned as the game's has turned since its first frame (chest over hips,
+    shoulders across); the head leans as the game's does from its chest; each arm's two bones point as the game's do; each leg
+    reaches, two bones and a knee bent the way the game's is, from its hip for where the game's foot is, the foot flat and
+    facing as the trunk does; every other bone (fingers, a face, hair, a tail) goes with the one it hangs from. Only directions
+    and the feet's places are taken, never a length, so the new model keeps its own shape; a hand that would go into the ground
+    (N. Brio's arms are long for him) is kept over it, the elbow bending. The model is sized once, by the game's hero's height
+    in its first frame, and fitted by its hips and its floor. `CRASHBASH_REMASTER_POSE=0` leaves them at rest. Only on foot:
+    a model where the hero rides or holds something has no pose yet and stands at rest, as before. A flat model in a hero's
+    file (a picture) is left to the game. Seen in shots against the game's own at the same frames, all eight heroes, walking,
+    carrying, thrown and knocked down; not yet by hand.
+  - **The game's effects** (`Effects`, `draw_effect` in remaster.c). A crate's explosion in the crate games is flat models of
+    the game's, a picture on a card each, that the game moves, sizes and fades: a flash, a ball of fire, a ring on the ground
+    and the smoke after (their entities were told apart by hiding each with `CRASHBASH_REMASTER_HIDE`). Each card is drawn
+    where the game's is, a little larger, as bright as the game has it that frame and in the colour of the game's picture taken
+    all together (so a Nitro's is green), with one of Nitro-Fueled's pictures from `permanent.pak` in place of it (a cloud of
+    fire, a puff of smoke, a soft glow: `remaster_burst_image`), added to what's behind it as the torches' fire is. A ball of
+    fire lights what's round it, if one of the six lights is left. `CRASHBASH_REMASTER_EFFECTS=0` leaves them the game's. Not
+    done: a crate's pieces (Nitro-Fueled's own, `fxm_crate_piece_0N`, tried as props, weren't seen), and smoke is added, so
+    it's pale, never dark.
+  With the heroes posed and the effects, the busiest 900 frames at the user's settings take about 16.0 s (15.0 is full speed):
+  told to the user.
   **Windows only for now** (the user's word, 2026-12-21: this proof of concept is Windows only). The same shaders are in GLSL
   (`shaders/gfx.vert`, `gfx.frag`, `shadow.vert`, `shadow.frag`, the glow's `post.vert`, `post.frag`, and the whole picture's
   light's `light.vert`, `light.frag`) and compile, and the
@@ -364,15 +414,17 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
 
 ## Not yet
 
-- **No animation.** The model stands in its rest pose (Nitro-Fueled's are in a T) and turns and moves with the hero. Next: pose its
-  skeleton from the game's moves, as hero packs do (`packfollow.c`); the drivers' skins have their weights.
-- Only on foot. Where a hero rides or holds something that's part of its model (Pogo's stick, a tank, the mallet, a keg, a cart, a fish,
-  a dino, Ballistix), the game's own model stays until the new ones move: a stiff hero there has no prop and is the wrong size.
+- The heroes move on foot only (The heroes move, above). Where a hero rides or holds something that's part of its model (Pogo's
+  stick, a tank, the mallet, a keg, a cart, a fish, a dino, Ballistix), the game's own model stays: the hero packs have maps of
+  those too (`pack_template_map`'s other kinds), with what's ridden to be left to the game. The pose takes no twist of an arm
+  or a leg about its own length, nor the hands' and feet's own turns, and nothing of the face.
 - The new models are heroes, props and an arena's placed pieces, only what `draw_verts` draws, each in the place of one of the
-  game's. Only Jungle Bash's arena is laid out; every other arena is the game's own, relit. The only new effect is a torch's
-  fire (Fire, its light and the glow); the game's own effects (an explosion, a crate's pieces) are still the game's.
-- Nitro-Fueled's skeleton is Havok's, in each driver's `behaviors/.../CharacterAssets/Driver<Name>.hkx` (Havok 2014 packfile:
-  `hkaSkeleton`, bones `Bone_Root`, `Bone_Pelvis`, `Bone_L_Thigh`...), and its moves in `anims/Drivers/Driver<Name>.hka`.
+  game's. Only Jungle Bash's arena is laid out; every other arena is the game's own, relit. The new effects are a torch's
+  fire (Fire, its light and the glow) and the crate games' explosions (The game's effects); every other effect (a crate's
+  pieces, a pickup's sparkle, the shafts of light) is still the game's.
+- Nitro-Fueled's own moves aren't read (they're a kart's): Havok's, in `anims/Drivers/Driver<Name>.hka`, with the skeleton again in
+  each driver's `behaviors/.../CharacterAssets/Driver<Name>.hkx` (Havok 2014 packfile). The model's own copy of the skeleton
+  is what's read (`igSkeleton2`: 151 to 223 bones a driver, `Bone_Root`, `Bone_Pelvis`, `Bone_L_Thigh`...).
 - Only Crash's archives have been read in the cloud. A hero's archives are found by the driver's name, exactly
   (`driver<name>_outfit_default_skins.pak`): `crash`, `coco`, `cortex`, `tinytiger`, `dingodile`, and the Grand Prix drivers' codes in
   `update2.pak`: N. Brio's model is `nbo` and his materials `nbrio`, Koala Kong is `kkg`, Rilla Roo `rra` or `rrr` (the one whose

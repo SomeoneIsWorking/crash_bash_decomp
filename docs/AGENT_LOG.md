@@ -64,19 +64,22 @@ leads**, add any new gotcha, and add one short entry at the top of the
 ## Next
 
 The remaster layer (docs/REMASTER.md, REMASTER_PLAN.md; draft PR 34, branch `claude/project-thread-rmn27e`): the Jungle Bash slice
-has Nitro-Fueled's heroes (in a T), crates, stone blocks, fruit and plants, and its whole arena of placed Nitro-Fueled pieces (a
-first layout, by eye). Next there: the user's word on the layout (which pieces, where; `scratch/nf/arena.py` writes the lines, and
-`shot.sh LIST NAME [wide]` beside it shoots the game with a list), then the heroes' animation (the plan's phase 4), at the user's
-go. Not done for the arena: the shafts of light and effects are the game's, but for the torches' fire; a two-layer material is
-face by face, not mixed. The frame's triangles are the remaster's budget: the Jungle Bash arena is at the edge of full speed
+has Nitro-Fueled's heroes, posed every frame from the game's own moves (pose.c; on foot only), crates, stone blocks, fruit and
+plants, its whole arena of placed Nitro-Fueled pieces (a first layout, by eye), Nitro-Fueled's racer icons on the HUD, plants
+that sway, and the crate's explosion drawn with Nitro-Fueled's fire and smoke. Next there: the user's word on all of it, by
+playing (none of the last day's work has been played by hand, only seen in shots); `scratch/nf/edge.py` and `tobuiltin.py`
+write the arena's lines, and `shot.sh LIST NAME [wide]` beside them shoots the game with a list. Not done: the shafts of light,
+a crate's pieces and the pickups' sparkles are the game's; leaves drifting and dust in the light; heroes that ride or hold
+something aren't posed; a two-layer material is face by face, not mixed. The frame's triangles are the remaster's budget: the Jungle Bash arena is at the edge of full speed
 at the user's settings (REMASTER.md, What paid for them), and since the banks' plants were spread it's about 5% under it
-in the busiest stretch (the user's word, 2026-12-22: not to worry about speed yet, only not to go overboard; to be dialled
+in the busiest stretch (the user's word, 2026-12-21: not to worry about speed yet, only not to go overboard; to be dialled
 down later, REMASTER.md, A border that wanders), so whatever is added there has to be paid for, and timed
 (`--frames 600` and `1500` with `--fps 120 --vsync 1 --antialias 8 --upscale 4 --widescreen`, the difference being the
 busiest 900 frames, against the build before).
-For the look (the user's word: not AAA yet), told to the user biggest first and done one at a time at their word: the HUD
-(still the PS1's), the heroes' animation (the floor's done), things that move (wind, dust), sharper pictures
-(256 texels at most, no smaller copies), the game's own effects. The lighting pass is in (REMASTER.md, Light on the whole picture).
+For the look (the user's word: not AAA yet), the list told to the user is done at their word, "do it all" (REMASTER.md, The
+rest of the list): the HUD, wind, sharper pictures, the far side, the heroes' animation, the game's explosions. With all of it
+the busiest stretch is about 6% under full speed at the user's settings (16.0 s for 900 frames against 15.0), to be dialled
+down when they say.
 **The remaster is Windows only for now (the user's word), and its
 shadow work stalls the Linux build in an arena under the container's software Vulkan, with the remaster off too
 (REMASTER.md, Windows only for now): that has to be fixed before PR 34 goes into `main`.**
@@ -702,7 +705,20 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
-- 2026-12-22 (small hours): the user's word: start the floor. Done (REMASTER.md, The floor): Crash 1's cobbled dirt with
+- 2026-12-21 (late evening): the user's word on the list of what would make the remaster look better: do it all. Done, a commit each
+  (REMASTER.md, The rest of the list): Nitro-Fueled's racer icons for the HUD's faces; plants that sway in a wind, moved in
+  the vertex shaders; Crash 1's grass on the banks, the remaster's pictures always filtered and cut-outs antialiased by
+  coverage; the far grass strip the right way round (it had hung over the floor as a dark ramp); the heaviest plants thinned;
+  the heroes posed every frame from the game's own moves (pose.c: Nitro-Fueled's skeletons read, the game's joints measured on
+  its model by the hero packs' maps); and a crate's explosion as Nitro-Fueled's fire, smoke and glow on the game's own cards.
+  Checked in shots against the plain game at the same frames (which is pixel for pixel as before with the look off), and
+  timed; not played by hand, no play-test suite, `identical` not run (the user's word: another time), Linux only compiled.
+  Gotchas: a game's hero model may not be the hero packs' map's (Jungle Bash's N. Brio is `crate`, 333 corners, the map's
+  `crate2`, 396): the markers are found on the model drawn. A hero's file can hold a flat picture too, which is no hero.
+  A test list given by `CRASHBASH_REMASTER_PROPS` with a prop of its own left the arena's pieces out of two shots: not
+  looked into.
+
+- 2026-12-21 (evening; first written as the 22nd): the user's word: start the floor. Done (REMASTER.md, The floor): Crash 1's cobbled dirt with
   its normal map as one made sheet with the rim (`ground=N rim=W tint=R,G,B`), varied point by point, fallen leaves on it.
   Then, while that was timed, three more words from them: a natural mud and grass border, not ruled lines; the foliage
   spread, not clumped at the edges, and less clipping; and not to worry about speed yet, only not to go overboard. Done
