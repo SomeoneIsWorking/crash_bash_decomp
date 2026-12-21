@@ -68,7 +68,10 @@ has Nitro-Fueled's heroes (in a T), crates, stone blocks, fruit and plants, and 
 first layout, by eye). Next there: the user's word on the layout (which pieces, where; `scratch/nf/arena.py` writes the lines, and
 `shot.sh LIST NAME [wide]` beside it shoots the game with a list), then the heroes' animation (the plan's phase 4), at the user's
 go. Not done for the arena: the shafts of light and effects are the game's, but for the torches' fire; a two-layer material is
-face by face, not mixed.
+face by face, not mixed. The frame's triangles are the remaster's budget: the Jungle Bash arena is at the edge of full speed
+at the user's settings (REMASTER.md, What paid for them), so whatever is added there has to be paid for, and timed
+(`--frames 600` and `1500` with `--fps 120 --vsync 1 --antialias 8 --upscale 4 --widescreen`, the difference being the
+busiest 900 frames, against the build before).
 **The remaster is Windows only for now (the user's word), and its
 shadow work stalls the Linux build in an arena under the container's software Vulkan, with the remaster off too
 (REMASTER.md, Windows only for now): that has to be fixed before PR 34 goes into `main`.**
@@ -693,6 +696,17 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 ## Session log
 
 Newest first, a few lines each. Details are in the commits.
+
+- 2026-12-21 (night, after that again): the user's word: the dirt meets the grass in a hard line, more foliage, Crash
+  Bandicoot's look. Done (REMASTER.md, The floor's edge): a ragged strip of grass over the rim on all four sides (a new props
+  word, `fringe=N`: Nitro-Fueled's own way of joining grass and dirt is a decal that fades, so the strip's picture is made
+  here with blades cut out of it), and 60 pieces of Crash 1's jungle along it (tufts, ferns, big leaves, stones, pebbles, two
+  mushrooms). They cost 5% of the game's speed in a round's busiest part, so three savings went in with them: an arena's
+  faces turned from the eye aren't given for shadows (`CRASHBASH_REMASTER_BACKS=1` for a test), two unseen walls became
+  sheets, and a piece wholly off the picture is left out whole. Timed at the user's settings, the busiest 900 frames take
+  15.4 s with it all and 15.4 s for the build before (15.0 is full speed, and runs differ by 0.3 s). Gotchas: a model with
+  no thickness has no normal once it's fitted to a box (the fit's size each way divides it): give a flat piece its source's
+  thickness; a timed run's first 600 frames are mostly start-up (the models take 8 s to read), so compare the stretch after.
 
 - 2026-12-21 (night, after that): the user's report and word: something under the stone head "tripping out and going on
   forever", and bloom, and the tiki torches lit. All three, on Windows (REMASTER.md, Fire, its light and the glow; No gaps).

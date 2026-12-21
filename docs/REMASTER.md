@@ -63,6 +63,7 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   | Word | What it does |
   | --- | --- |
   | `leaves` | Its faces show from both sides: grass blades, a flower |
+  | `fringe=N` | With `crop=`: the piece is made a strip of grass with one long edge ragged, its picture N times along it; N less than 0 for the other edge (The floor's edge, below) |
   | `fire`, `fire=N` | A fire burns on its top (a torch's bowl), N times as big as the piece is wide, and lights what's round it (Fire, its light and the glow, below) |
 | `whole` | Its own shape kept: one size every way, the largest that fits the box (a plant, a fruit). A flat box, a picture that faces the eye, is fitted by its other two ways |
   | `spin` | The line's run of entities is a flat picture's frames of something turning once round: the model turns about its upright with them |
@@ -145,9 +146,41 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   own arena covers the whole picture, so the game never clears it, and each picture starts as the last: where the new pieces
   left a gap, the last picture showed through, again and again as the view moved. Two things: with placed pieces drawn the
   picture starts dark (`draw_placed` calls `gfx_clear`), and the gaps under the head are closed: the back bank is cut for the
-  head, and there was nothing at the cut's sides or its back, so stone steps go up each side and a wall across the back,
-  and the dark wall inside the mouth only fills the mouth. `CRASHBASH_REMASTER_GAPS=1` starts the picture bright pink
+  head, and there was nothing at the cut's sides or its back, so stone steps go up each side and a sheet of earth across the
+  back, and the dark inside the mouth only fills the mouth (both sheets are the floor's dirt stood on end, `tilt=90`: as Lost
+  Ruins' wall each was 3588 triangles that nobody saw the stone of). `CRASHBASH_REMASTER_GAPS=1` starts the picture bright pink
   instead, to find any: what's left in Jungle Bash is a few slivers between the leaves at the top.
+  **The floor's edge** (the user's word, 2026-12-21: the dirt met the grass in a hard line; more foliage, and Crash
+  Bandicoot's look). Two things, both from how Crash 1's paths are edged in Nitro-Fueled's own levels:
+  - **A ragged strip of grass over the rim** on all four sides (`fringe=N`, `fringe_mesh` in model.c). Nitro-Fueled joins grass
+    and dirt with a strip of the grass's picture laid over the join and cut by the blades' height (its `Grass_Edge` material
+    on `T212_Jungle_Boogie_Grass_Trim`: a `GBufferDecal` that fades, which this layer leaves out, and the model follows that
+    game's track). So the strip is made here: the line's `crop=` piece of grass gives its picture, and a new picture is made
+    of it, whole along one side and then blades in tufts, each leaning its own way, cut out to the other. Each strip lies as
+    the grass beside it lies (the same roll or tilt, and no turn: N less than 0 picks the other edge), with its whole side
+    at the rim's top and its blades hung out over the dirt, so the sun's on it as on the bank and its shadow falls on the rim
+    under it. Gotcha: a piece is fitted to its box each way, and a normal is divided by the fit's size each way
+    (`light_point`), so a model with no thickness at all has no way up left: the strip is as thick as the piece it's made of,
+    one long edge to the other, with that piece's mean normal (flat, it was lit from the side and came out near black).
+  - **Crash 1's jungle along it**, 60 pieces: grass tufts and Skull Rock's ferns on the rim's lip, big leaves, bushes and a
+    trefoil plant by the corners, stones and pebbles (`C1_Rock03`, `04`, `C1_RubbleRocks01`) on the rim's dirt, low grass and
+    pebbles along the near edge (nothing tall there: it's between the eye and the floor), and two spotted mushrooms at the
+    back left corner. Only low grass in front of the head. All from archives the arena already reads.
+  `scratch/nf/edge.py` (not committed) writes these lines into the list.
+  **What paid for them** (the lag is the user's standing word: nothing goes in that slows the game). The plants took the
+  busiest part of a round from full speed to 5% under it at the user's settings: each triangle costs in the models' loop, the
+  renderer's sort and every picture built from the frame. Three savings brought it back (the timed run's busiest 900 frames:
+  15.4 s with the plants, 15.4 s for the build before them, 15.0 s being full speed; without the savings, 15.9 s):
+  - an arena's piece **turned from the eye isn't given for its shadow** any more (`draw_mesh`; a hero's, a crate's and a
+    block's still are). The sun's behind the eye, so the faces towards the eye stop nearly the same light, and these were an
+    eighth of a frame's triangles. 0.4% of a shot's pixels change, none to the eye. `CRASHBASH_REMASTER_BACKS=1` gives them
+    again, for a test;
+  - the two unseen walls are sheets (No gaps, above);
+  - a piece of an arena **wholly off the picture is left out whole**, by its box's eight corners, before any of its points
+    is worked out (`Baked.box`). It saves little in Jungle Bash, where the edges' margin keeps nearly every piece.
+  `CRASHBASH_GFX_TIME=1` now says how many of a frame's triangles were drawn and how many more were given for shadows. With
+  the plants' pictures the atlas at the default size (no upscaling) fills and is emptied once more as the arena starts (twice,
+  not once; never at 4X, whose atlas is four times the size): the next pictures added there need the atlas looked at.
   **Windows only for now** (the user's word, 2026-12-21: this proof of concept is Windows only). The same shaders are in GLSL
   (`shaders/gfx.vert`, `gfx.frag`, `shadow.vert`, `shadow.frag`, and the glow's `post.vert`, `post.frag`) and compile, and the
   Linux build's menu draws with them, glow and all, but
@@ -188,15 +221,16 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   - **Jungle Bash's plants**, in its arena (`DB_ArenaCrateJungleArena`, bank 36): 20482 (three red ones) and 20488 (one by the
     temple) are Inferno Island's red fern, darkened; 20485, the blue fern in the near corner, its blue bush; 20486 and 20484, at the
     sides, Skull Rock's ferns.
-  - **Jungle Bash's arena**, of placed pieces (the user's word: "place pieces for all"), 110 lines, its banks in steps (28, 48, 24 and 9 degrees) as the original's bowl is steep from the floor's edge and eases out (the user's word: the first, at 20 degrees, looked too flat). Its models are all in one
+  - **Jungle Bash's arena**, of placed pieces (the user's word: "place pieces for all"), 181 lines, its banks in steps (28, 48, 24 and 9 degrees) as the original's bowl is steep from the floor's edge and eases out (the user's word: the first, at 20 degrees, looked too flat). Its models are all in one
     space, x from -5075 to 5075, the floor at up 0 from z -3203 (near) to 1142, the eye at up 2431 and z -5553 looking 35 degrees
     down: 20481 the shell (banks, walls, the temple and its steps, every stone), 20492 the dirt floor, 20483 the backdrop behind
     each side (its own space is the arena's less 104 across, 1516 up and 5040 away), 20487 flat pictures of leaves overhead, 20491
     vines, 20490, 20493 and 20494 stones at the near edge, and 20489 and 20495 shafts of light, which stay the game's. As built:
-    - the floor a square cut from Temple Turmoil's dirt (`crop=`), with strips of it leant up 46 degrees as the rim on three sides;
+    - the floor a square cut from Temple Turmoil's dirt (`crop=`), with strips of it leant up 46 degrees as the rim on three sides,
+      and grass grown ragged over the rim with Crash 1's plants, stones and mushrooms along it (The floor's edge);
     - banks of Jungle Boogie's grass in steps up from the rim, with Nitro-Fueled's own grass blades and flower clumps scattered
       over them (`leaves`; the user's word: grass there isn't a flat picture), 42 of them, leant as the bank is;
-    - at the back a great mossy stone head (`Ruin_BigHead_02`), its mouth the way in, with a dark wall inside it, a mossy stack
+    - at the back a great mossy stone head (`Ruin_BigHead_02`), its mouth the way in, with a dark sheet inside it, a mossy stack
       each side, painted idols at the back corners and six tiki torches round the floor. (The first, Papu's Pyramid's ziggurat,
       flickered and didn't fit: the user's word);
     - Lost Ruins' walls (`H130_Big_Temple_Wall_Blue` behind, `H130_Big_wall_Blue` from the temple out to each side and down the

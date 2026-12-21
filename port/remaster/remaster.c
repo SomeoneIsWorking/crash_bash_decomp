@@ -375,8 +375,8 @@ void remaster_frame_end(void) {
         }
         if (on && ++frames % 150 == 0) {
             /* (of that: placing its models' points on the screen, and then their triangles, with how many of each) */
-            fprintf(stderr, "remaster time: points %.2f ms (%d), triangles %.2f ms (%d) a frame\n", StageTime[0] / 150, StageCount[0] / 150,
-                    StageTime[1] / 150, StageCount[1] / 150);
+            fprintf(stderr, "remaster time: points %.2f ms (%d), triangles %.2f ms (%d: %d drawn, %d more for their shadows) a frame\n",
+                    StageTime[0] / 150, StageCount[0] / 150, StageTime[1] / 150, StageCount[1] / 150, StageCount[2] / 150, StageCount[3] / 150);
             memset(StageTime, 0, sizeof(StageTime));
             memset(StageCount, 0, sizeof(StageCount));
             fprintf(stderr, "remaster time: %.2f ms a frame drawing its models, the world's projection %.1f %.1f %.1f, squashed %.2f %.2f\n",
@@ -720,6 +720,7 @@ typedef struct {
     uint8_t *lit_yet;
     uint8_t *sunward;    /* a triangle: 1 if it faces the sun, 2 if not, 0 not worked out yet */
     int ntri;
+    SVECTOR box[8];      /* the corners of the box its points are in: all of them off one edge of the picture, so is the piece */
 } Baked;
 
 static Baked BakedPieces[REMASTER_MAX_PROPS];
@@ -802,6 +803,24 @@ static Baked *baked_piece(int slot, const RemasterObject *o, const RemasterMesh 
         b->ntri = m->ntri;
         for (v = 0; v < m->nvert; v++) {
             place_point(m, f, v, &b->at[v]);
+        }
+        {
+            s16 lo[3] = { 0, 0, 0 }, hi[3] = { 0, 0, 0 };
+
+            for (v = 0; v < m->nvert; v++) {
+                const s16 q[3] = { b->at[v].vx, b->at[v].vy, b->at[v].vz };
+
+                for (i = 0; i < 3; i++) {
+                    lo[i] = v == 0 || q[i] < lo[i] ? q[i] : lo[i];
+                    hi[i] = v == 0 || q[i] > hi[i] ? q[i] : hi[i];
+                }
+            }
+            for (i = 0; i < 8; i++) {
+                b->box[i].vx = i & 1 ? hi[0] : lo[0];
+                b->box[i].vy = i & 2 ? hi[1] : lo[1];
+                b->box[i].vz = i & 4 ? hi[2] : lo[2];
+                b->box[i].pad = 0;
+            }
         }
         b->m = m;
         b->pos = m->pos;
@@ -897,6 +916,26 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
     view_get(&before);
     view_set_rotation(&o->view);
     view_set_translation(&o->view);
+    /* a piece of an arena that's wholly off the picture is left out whole, by its box's corners: each of its faces would be left
+       out below, one by one, once all its points were worked out (an arena reaches far past the picture every way) */
+    if (baked != NULL) {
+        int off[4] = { 1, 1, 1, 1 }, front = 1;
+
+        gfx_screen_edges(edge);
+        for (v = 0; v < 8 && front; v++) {
+            project_point_plain(&baked->box[v], &c);
+            front = c.w > 1;
+            off[0] &= c.x < edge[0];
+            off[1] &= c.x > edge[1];
+            off[2] &= c.y < edge[2];
+            off[3] &= c.y > edge[3];
+        }
+        if (front && (off[0] | off[1] | off[2] | off[3])) {
+            view_set_rotation(&before);
+            view_set_translation(&before);
+            return;
+        }
+    }
     StageTime[0] -= gfx_now_ms();
     StageCount[0] += m->nvert;
     StageCount[1] += m->ntri;
@@ -980,9 +1019,20 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                     continue;
                 }
                 if (solid && (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y) > 0) {
-                    /* turned away: only its shadow, if the sun's on it (a piece of an arena's worked out once: the sun's in the
-                       view, so it changes only as the view turns) */
+                    /* turned away: only its shadow, if the sun's on it. Not a piece of an arena's (CRASHBASH_REMASTER_BACKS=1: those
+                       too, for a test): its faces towards the eye stop the sun nearly as well, the sun being behind the eye, and
+                       an arena's were an eighth of a frame's triangles, each of which the renderer sorts and builds like any other */
                     if (baked != NULL) {
+                        static int backs = -1;
+
+                        if (backs < 0) {
+                            const char *e = getenv("CRASHBASH_REMASTER_BACKS");
+
+                            backs = e != NULL && e[0] == '1';
+                        }
+                        if (!backs) {
+                            continue;
+                        }
                         if (baked->sunward[t] == 0) {
                             baked->sunward[t] = faces_sun(a, b, c, sun, pcx, pcy, pd) ? 1 : 2;
                         }
@@ -1021,6 +1071,7 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                 q[0] = *a;
                 q[1] = *b;
                 q[2] = *c;
+                StageCount[3]++;
                 draw_remaster_tri(layer, q, none, None, tex, nowhere, name, t, solid, 1, had ? was : NULL);
                 continue;
             }
@@ -1066,6 +1117,7 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                 uv[j * 2] = tex != NULL ? u * (float)img->w : 0;
                 uv[j * 2 + 1] = tex != NULL ? w * (float)img->h : 0;
             }
+            StageCount[2]++;
             draw_remaster_tri(layer, q, rgba, normals, tex, uv, name, t, solid, 0, had ? was : NULL);
         }
     }
