@@ -47,6 +47,8 @@ const RemasterMesh *remaster_hero_mesh(int hero);
 void remaster_note(const char *format, ...) SDL_PRINTF_VARARG_FUNC(1);
 /* Whether the heroes' models are all read: the first call starts reading them, on a thread of their own */
 int remaster_models_ready(void);
+/* A test's (CRASHBASH_REMASTER_WAIT): waits until they are, a minute at most */
+void remaster_models_wait(void);
 /* Where it came from, for the log: "file", "Nitro-Fueled", "stand-in" or "none" */
 const char *remaster_hero_source(int hero);
 /* How a prop's new model is put in the game's model's place: the words after the file on its line of props.txt */
@@ -58,6 +60,14 @@ typedef struct {
     float size;      /* "size=N": times the size it's fitted to */
     float shade;     /* "shade=N": times as bright (a plant of another game's brighter level, darkened to this one's) */
     int with;        /* "with=BANK": only while a model of that bank is drawn too (an arena's: games share their objects), or -1 */
+    int placed;      /* "box=X0,X1,UP0,UP1,Z0,Z1": a piece put in a place of its own within the game's model, which every such line
+                        of that model stands in for together (an arena's walls, floor and temple, each a piece) */
+    float box[6];    /* that place, in the game's model's own units: x from and to, up from and to (up is -y), z from and to (z grows
+                        away from the eye). The piece fills it, or with "whole" stands in the middle of its floor */
+    float turn;      /* a placed piece's "turn=DEGREES" about its upright, before it's fitted */
+    float tilt, roll; /* "tilt=DEGREES": leant so its far edge rises; "roll=DEGREES": so its right does; about the middle of the
+                        box's floor, after it's fitted (a bank of grass) */
+    float min[3], max[3]; /* a placed piece's model's extent once turned */
 } RemasterFit;
 
 /* A prop's new model (model.c, remaster/props.txt): for that model of the bank and entity, and its line's index; NULL for none, and
@@ -67,6 +77,10 @@ const RemasterMesh *remaster_prop_mesh(int bank, int entity, const uint8_t *draw
 const RemasterMesh *remaster_prop_index(int index);
 /* The index its pictures are kept under: lines of the same file share them */
 int remaster_prop_pictures(int index);
+/* The next placed piece for that model after line `after`, or -1: all of them are drawn */
+int remaster_prop_next(int bank, int entity, const uint8_t *drawn, int after);
+/* The most lines there are */
+#define REMASTER_MAX_PROPS 320
 /* How it's put in place */
 const RemasterFit *remaster_prop_fit(int index);
 

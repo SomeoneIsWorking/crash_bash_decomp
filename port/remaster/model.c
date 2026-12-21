@@ -567,7 +567,7 @@ static void load_hero(int i) {
 /* All eight are read at once, on a thread of their own, the first time they're wanted: reading them takes a second or two, which in
    the game's step would stop it. Until they're all read, every hero is the game's own. */
 static SDL_AtomicInt Phase; /* 0 not started, 1 reading, 2 read */
-static char Notes[16384];
+static char Notes[65536];
 static size_t NotesUsed;
 static int NotesLogged;
 
@@ -589,11 +589,15 @@ void remaster_note(const char *format, ...) {
    of them (FIRST-LAST) or all (*), and the Nitro-Fueled archive and file of the model drawn instead. From remaster/props.txt in
    the user's folder, then the built-in ones, a line each: BANK ENTITY ARCHIVE FILE, then any of the words of RemasterFit (model.h)
    and turn=DEGREES; # for a note. The first that matches is drawn. */
-#define MAX_PROPS 64
+#define MAX_PROPS REMASTER_MAX_PROPS
 typedef struct {
     int bank, entity, last; /* entity -1: all of them */
     char archive[64], file[192];
-    float turn;        /* turned about its upright by this, in degrees, as it's read */
+    float turn;        /* turned about its upright by this, in degrees, as it's read (a placed piece's is its fit's, as it's drawn) */
+    float crop[4];     /* "crop=X0,X1,Z0,Z1": only that rectangle of its plan, in its own units, is read (crops: there is one) */
+    int crops;
+    int built_in;      /* one of the built-in lines, not the player's: a model's placed pieces are all of the one or of the other */
+    int off;           /* a placed piece of a model one of whose pieces wasn't read: none is drawn, and the model stays the game's */
     RemasterFit fit;
     int same;          /* the prop whose model it is: its own index, or an earlier one's of the same file and turn */
     RemasterMesh mesh;
@@ -619,6 +623,104 @@ static const char *const BuiltIn[] = {
     "36 20485 a214_temple_turmoil.pak models/Levels/Octane/T211_Inferno_Island/Polish/T211_Blue_Bush_01.igz whole shade=0.8",
     "36 20486 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz whole",
     "36 20484 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz whole",
+    /* Jungle Bash's arena itself, of pieces put where the game's own stand ("box=", in the arena's own units: x from and to, up
+       from and to, z from and to, z growing away from the eye). The game's shell (20481) is one model of 642 faces: the banks, the
+       walls, the temple and every stone. Nothing of Nitro-Fueled's is that arena, so it's built of its pieces, each a line. The light
+       shafts (20489, 20495) stay the game's */
+    /* its floor: a square of Temple Turmoil's dirt, and strips of it leant up as the rim round it (not the near side, which the bank hides) */
+    "36 20492 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
+    "crop=-215,-181,-17,17 shade=1.15 box=-2400,2450,-30,0,-3300,1450",
+    "36 20481 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
+    "crop=-215,-213,-17,17 shade=1.15 roll=-46 box=-2351,-2089,85,95,-3400,1500",
+    "36 20481 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
+    "crop=-215,-213,-17,17 shade=1.15 roll=46 box=2144,2406,85,95,-3400,1500",
+    "36 20481 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
+    "crop=-215,-181,-17,-15 shade=1.15 tilt=46 box=-2400,2450,85,95,1131,1393",
+    /* the banks: Jungle Boogie's grass, leant up away from the floor; where two cross at a corner the higher shows */
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 roll=-20 box=-5200,-2240,676,686,-4600,3300",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 roll=20 box=2290,5250,676,686,-4600,3300",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=8 box=-5200,5200,319,329,1371,3291",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Road_Ground.igz "
+    "crop=1.50,1.74,-2.60,-2.00 turn=90 tilt=-3 box=-5200,5200,207,217,-4629,-3229",
+    /* the temple at the back: Papu's Pyramid's ziggurat, its carved face to the floor */
+    "36 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_Ziggurat01.igz "
+    "shade=0.8 turn=90 box=-1300,1300,0,2550,1450,3390",
+    /* the wall behind, each side of it */
+    "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_Temple_Wall_Blue.igz "
+    "shade=0.7 turn=90 box=-3900,-1300,380,2420,2700,3050",
+    "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_Temple_Wall_Blue.igz "
+    "shade=0.7 turn=90 box=1300,3900,380,2420,2700,3050",
+    /* the walls from the temple out to each side */
+    "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_wall_Blue.igz "
+    "shade=0.7 turn=130 whole box=-3500,-1500,380,1380,600,2400",
+    "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_wall_Blue.igz "
+    "shade=0.7 turn=50 whole box=1500,3500,380,1380,600,2400",
+    /* the wall down the left */
+    "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_wall_Blue.igz "
+    "shade=0.7 turn=180 box=-3350,-3070,420,1345,-3150,-1050",
+    /* a statue each side, where the game's two pale stones stand */
+    "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_StoneFace.igz "
+    "shade=0.7 turn=135 whole box=-3800,-2800,450,1980,-500,500",
+    "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_StoneFace.igz "
+    "shade=0.7 turn=45 whole box=2750,3750,400,1930,-3100,-2100",
+    /* carved blocks down the right */
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof01.igz shade=0.7 turn=45 whole box=2700,3400,400,1510,-1350,-650",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof03.igz shade=0.7 turn=45 whole box=2750,3450,400,1510,-550,150",
+    "36 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof01.igz shade=0.7 turn=45 whole box=2800,3500,400,1510,250,950",
+    /* the low broken walls along the near edge */
+    "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "shade=0.7 turn=90 box=-2700,-1000,180,680,-4050,-3690",
+    "36 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "shade=0.7 turn=270 box=500,2400,180,740,-4050,-3650",
+    /* the cliff round the back and the sides, which closes the view (a wide screen sees past the walls) */
+    "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "shade=0.75 turn=90 box=-5400,-100,300,2050,3100,4200",
+    "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "shade=0.75 turn=90 box=100,5400,300,2050,3100,4200",
+    "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "shade=0.75 turn=180 box=-6200,-4900,800,2890,-3000,3300",
+    "36 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "shade=0.75 box=4900,6200,800,2890,-3000,3300",
+    /* the trees behind (the game's backdrop, whose own space is the arena's less 104 across, 1516 up and 5040 away) */
+    "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=-7104,-4704,-816,1344,-2340,300",
+    "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=-5104,-2704,-816,1344,-2340,300",
+    "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=2696,5096,-816,1344,-2340,300",
+    "36 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=4696,7096,-816,1344,-2340,300",
+    /* the leaves overhead: a clump of Jungle Boogie's canopy where each of the game's flat pictures of leaves hangs */
+    "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole box=-6900,-4100,1196,2876,665,3465",
+    "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole box=-4860,-2830,1055,2273,2208,4238",
+    "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole box=-4460,-2090,1890,3312,343,2713",
+    "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole box=2058,4470,2064,3511,1201,3613",
+    "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole box=-718,1530,2194,3542,-3720,-1472",
+    "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole box=-2745,-452,2007,3382,-1348,944",
+    "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole box=-4160,-1901,2262,3617,-1919,339",
+    "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole box=-835,1413,2679,4027,1258,3506",
+    "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole box=1915,4165,2401,3751,-611,1639",
+    "36 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole box=1199,3449,2441,3791,-1553,697",
+    /* the vines hung across */
+    "36 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz "
+    "shade=0.7 whole box=-4700,-1140,1521,3340,-1100,-900",
+    "36 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz "
+    "shade=0.7 whole box=1500,3752,926,2100,-500,-300",
+    "36 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz "
+    "shade=0.7 whole box=-1429,2546,2119,4148,1800,1900",
+    /* the three stones by the near edge */
+    "36 20490 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Rock_Stack_3.igz whole shade=0.8",
+    "36 20493 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Rock_Stack_4.igz whole shade=0.8",
+    "36 20494 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Rock_Stack_3.igz whole shade=0.8 turn=120",
 };
 
 /* Turned about its upright, as a prop's line asks: its points and normals, and its extent after */
@@ -637,13 +739,201 @@ static void turn_mesh(RemasterMesh *m, float degrees) {
     bounds(m);
 }
 
-/* One line of props.txt, or of the built-in ones */
+/* A triangle's corner as it's cut */
+typedef struct {
+    float pos[3], normal[3], uv[2], rgba[4];
+} Corner;
+
+/* The part of a polygon on one side of a line of the plan (axis 0 is x, 2 is z; keep the side from `at` up, or down): its corners
+   in and out, the new ones made where its edges cross */
+static int cut(const Corner *in, int n, Corner *out, int axis, float at, int up) {
+    int i, k, count = 0;
+
+    for (i = 0; i < n; i++) {
+        const Corner *a = &in[i], *b = &in[(i + 1) % n];
+        float da = up ? a->pos[axis] - at : at - a->pos[axis], db = up ? b->pos[axis] - at : at - b->pos[axis];
+
+        if (da >= 0) {
+            out[count++] = *a;
+        }
+        if ((da >= 0) != (db >= 0)) {
+            float t = da / (da - db);
+            Corner *c = &out[count++];
+
+            for (k = 0; k < 3; k++) {
+                c->pos[k] = a->pos[k] + (b->pos[k] - a->pos[k]) * t;
+                c->normal[k] = a->normal[k] + (b->normal[k] - a->normal[k]) * t;
+            }
+            for (k = 0; k < 2; k++) {
+                c->uv[k] = a->uv[k] + (b->uv[k] - a->uv[k]) * t;
+            }
+            for (k = 0; k < 4; k++) {
+                c->rgba[k] = a->rgba[k] + (b->rgba[k] - a->rgba[k]) * t;
+            }
+        }
+    }
+    return count;
+}
+
+/* Only a rectangle of its plan kept, x from r[0] to r[1] and z from r[2] to r[3] in its own units: a piece of another game's
+   ground, a level's of which is one model far wider than an arena. The faces across its edge are cut there, so the piece's edges
+   are straight. The piece is a model of its own, to, with only the pictures its faces use; 0 if nothing is in the rectangle, or
+   there's no memory */
+static int crop_mesh(const RemasterMesh *m, RemasterMesh *to, const float r[4]) {
+    RemasterMesh out;
+    int kept[64]; /* the whole model's picture that each of the piece's parts has */
+    int p, t, k, j, room_v = 0, room_t = 0, ok = 1;
+
+    memset(&out, 0, sizeof(out));
+    for (p = 0; ok && p < m->nparts; p++) {
+        int first = out.ntri;
+
+        for (t = m->parts[p].first; ok && t < m->parts[p].first + m->parts[p].count; t++) {
+            Corner a[10], b[10];
+            int n = 3;
+
+            for (j = 0; j < 3; j++) {
+                uint32_t v = m->tri[t * 3 + j];
+
+                memcpy(a[j].pos, &m->pos[v * 3], sizeof(float) * 3);
+                memcpy(a[j].normal, &m->normal[v * 3], sizeof(float) * 3);
+                memcpy(a[j].uv, &m->uv[v * 2], sizeof(float) * 2);
+                for (k = 0; k < 4; k++) {
+                    a[j].rgba[k] = (float)((m->rgba[v] >> (k * 8)) & 0xFF);
+                }
+            }
+            n = cut(a, n, b, 0, r[0], 1);
+            n = cut(b, n, a, 0, r[1], 0);
+            n = cut(a, n, b, 2, r[2], 1);
+            n = cut(b, n, a, 2, r[3], 0);
+            if (n < 3) {
+                continue;
+            }
+            if (out.nvert + n > room_v || out.ntri + n - 2 > room_t) {
+                room_v = (out.nvert + n) * 2 + 1024;
+                room_t = (out.ntri + n) * 2 + 1024;
+                ok = remaster_mesh_reserve(&out, room_v, room_t);
+            }
+            for (j = 0; ok && j < n; j++) {
+                int v = out.nvert + j;
+
+                memcpy(&out.pos[v * 3], a[j].pos, sizeof(float) * 3);
+                memcpy(&out.normal[v * 3], a[j].normal, sizeof(float) * 3);
+                memcpy(&out.uv[v * 2], a[j].uv, sizeof(float) * 2);
+                out.rgba[v] = 0;
+                for (k = 0; k < 4; k++) {
+                    out.rgba[v] |= (uint32_t)(a[j].rgba[k] + 0.5f) << (k * 8);
+                }
+            }
+            for (j = 1; ok && j + 1 < n; j++) {
+                uint32_t *i = &out.tri[out.ntri++ * 3];
+
+                i[0] = (uint32_t)out.nvert;
+                i[1] = (uint32_t)(out.nvert + j);
+                i[2] = (uint32_t)(out.nvert + j + 1);
+            }
+            out.nvert += ok ? n : 0;
+        }
+        if (ok && out.ntri > first) {
+            int image = m->parts[p].image, mine = -1;
+
+            /* the part's picture, the piece's own copy of it: the same one for the parts that share it */
+            for (j = 0; image >= 0 && j < out.nparts && j < (int)SDL_arraysize(kept); j++) {
+                if (kept[j] == image) {
+                    mine = out.parts[j].image;
+                }
+            }
+            if (image >= 0 && mine < 0) {
+                mine = remaster_mesh_add_image(&out, m->images[image].rgba, m->images[image].w, m->images[image].h);
+            }
+            if (out.nparts < (int)SDL_arraysize(kept)) {
+                kept[out.nparts] = image;
+            }
+            ok = remaster_mesh_add_part(&out, first, out.ntri - first, mine);
+        }
+    }
+    if (!ok || out.ntri == 0) {
+        remaster_mesh_free(&out);
+        return 0;
+    }
+    bounds(&out);
+    *to = out;
+    return 1;
+}
+
+/* The whole models that pieces are cut from, kept while the list is read: a level's ground is read once for all its pieces */
+#define MAX_WHOLE 8
+static struct {
+    char archive[64], file[192];
+    RemasterMesh mesh;
+    int read;
+} Whole[MAX_WHOLE];
+static int NumWhole;
+
+static const RemasterMesh *whole_model(const char *archive, const char *file) {
+    int i;
+
+    for (i = 0; i < NumWhole; i++) {
+        if (SDL_strcasecmp(Whole[i].archive, archive) == 0 && SDL_strcasecmp(Whole[i].file, file) == 0) {
+            return Whole[i].read ? &Whole[i].mesh : NULL;
+        }
+    }
+    if (NumWhole == MAX_WHOLE) {
+        remaster_mesh_free(&Whole[0].mesh);
+        memmove(&Whole[0], &Whole[1], sizeof(Whole[0]) * (MAX_WHOLE - 1));
+        NumWhole--;
+    }
+    i = NumWhole++;
+    SDL_strlcpy(Whole[i].archive, archive, sizeof(Whole[i].archive));
+    SDL_strlcpy(Whole[i].file, file, sizeof(Whole[i].file));
+    Whole[i].read = nitro_read_model(&Whole[i].mesh, archive, file, nitro_folder());
+    if (!Whole[i].read) {
+        remaster_mesh_free(&Whole[i].mesh);
+    }
+    return Whole[i].read ? &Whole[i].mesh : NULL;
+}
+
+static void whole_models_free(void) {
+    int i;
+
+    for (i = 0; i < NumWhole; i++) {
+        if (Whole[i].read) {
+            remaster_mesh_free(&Whole[i].mesh);
+        }
+    }
+    NumWhole = 0;
+}
+
+/* A placed piece's model's extent once it's turned about its upright */
+static void turned_extent(const RemasterMesh *m, RemasterFit *fit) {
+    float c = cosf(fit->turn * 3.14159265f / 180), sn = sinf(fit->turn * 3.14159265f / 180);
+    int v, k;
+
+    for (v = 0; v < m->nvert; v++) {
+        const float *q = &m->pos[v * 3];
+        float at[3] = { q[0] * c + q[2] * sn, q[1], -q[0] * sn + q[2] * c };
+
+        for (k = 0; k < 3; k++) {
+            fit->min[k] = v == 0 || at[k] < fit->min[k] ? at[k] : fit->min[k];
+            fit->max[k] = v == 0 || at[k] > fit->max[k] ? at[k] : fit->max[k];
+        }
+    }
+}
+
+/* One line of props.txt, or of the built-in ones (AddingBuiltIn) */
+static int AddingBuiltIn;
+/* The placed lines that weren't read */
+static struct {
+    int bank, entity, last, built_in;
+} Broken[64];
+static int NumBroken;
+
 static void add_prop(const char *line) {
-    char entity[32], archive[64], file[192], words[128] = "", *word, *next;
+    char entity[32], archive[64], file[192], words[256] = "", *word, *next;
     int bank, first, last, i;
     Prop *p;
 
-    if (NumProps >= MAX_PROPS || line[0] == '#' || sscanf(line, "%d %31s %63s %191s %127[^\r\n]", &bank, entity, archive, file, words) < 4) {
+    if (NumProps >= MAX_PROPS || line[0] == '#' || sscanf(line, "%d %31s %63s %191s %255[^\r\n]", &bank, entity, archive, file, words) < 4) {
         return;
     }
     first = last = entity[0] == '*' ? -1 : atoi(entity);
@@ -678,26 +968,83 @@ static void add_prop(const char *line) {
             p->fit.with = atoi(word + 5);
         } else if (strncmp(word, "turn=", 5) == 0) {
             p->turn = (float)atof(word + 5);
+        } else if (strncmp(word, "tilt=", 5) == 0) {
+            p->fit.tilt = (float)atof(word + 5);
+        } else if (strncmp(word, "roll=", 5) == 0) {
+            p->fit.roll = (float)atof(word + 5);
+        } else if (strncmp(word, "box=", 4) == 0) {
+            p->fit.placed = sscanf(word + 4, "%f,%f,%f,%f,%f,%f", &p->fit.box[0], &p->fit.box[1], &p->fit.box[2], &p->fit.box[3], &p->fit.box[4],
+                                   &p->fit.box[5]) == 6;
+        } else if (strncmp(word, "crop=", 5) == 0) {
+            p->crops = sscanf(word + 5, "%f,%f,%f,%f", &p->crop[0], &p->crop[1], &p->crop[2], &p->crop[3]) == 4;
         }
     }
+    if (p->fit.placed) {
+        /* turned as it's drawn, so every place a piece is put shares the one model */
+        p->fit.turn = p->turn;
+        p->turn = 0;
+    }
+    p->built_in = AddingBuiltIn;
     p->same = NumProps;
     for (i = 0; i < NumProps; i++) {
-        if (SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0 && Props[i].turn == p->turn) {
+        if (SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0 && Props[i].turn == p->turn &&
+            Props[i].crops == p->crops && memcmp(Props[i].crop, p->crop, sizeof(p->crop)) == 0) {
             p->same = Props[i].same;
+            turned_extent(&Props[p->same].mesh, &p->fit);
             NumProps++;
             return;
         }
     }
-    if (nitro_read_model(&p->mesh, archive, file, nitro_folder())) {
+    if (p->crops) {
+        const RemasterMesh *whole = whole_model(archive, file);
+
+        i = whole != NULL && crop_mesh(whole, &p->mesh, p->crop);
+    } else {
+        i = nitro_read_model(&p->mesh, archive, file, nitro_folder());
+    }
+    if (i) {
         if (p->turn != 0) {
             turn_mesh(&p->mesh, p->turn);
         }
+        turned_extent(&p->mesh, &p->fit);
         remaster_note("remaster: model %d entity %s as %s's %s (%d triangles, %d pictures)", bank, entity, archive, file, p->mesh.ntri,
                       p->mesh.nimages);
         NumProps++;
     } else {
+        remaster_note("remaster: model %d entity %s: %s's %s isn't read", bank, entity, archive, file);
         remaster_mesh_free(&p->mesh);
+        if (p->fit.placed && NumBroken < (int)SDL_arraysize(Broken)) {
+            /* an arena with a piece missing has a hole in it: none of that model's pieces is drawn (pieces_off) */
+            Broken[NumBroken].bank = bank;
+            Broken[NumBroken].entity = first;
+            Broken[NumBroken].last = last;
+            Broken[NumBroken++].built_in = AddingBuiltIn;
+        }
     }
+}
+
+/* The pieces of each model that has one that wasn't read are left out, so the model stays the game's: a player with only some
+   of Nitro-Fueled's archives has the game's arena whole, not the new one with holes */
+static void pieces_off(void) {
+    int b, i;
+
+    for (b = 0; b < NumBroken; b++) {
+        int any = 0;
+
+        for (i = 0; i < NumProps; i++) {
+            Prop *p = &Props[i];
+
+            if (p->fit.placed && p->built_in == Broken[b].built_in && p->bank == Broken[b].bank &&
+                (p->entity < 0 || Broken[b].entity < 0 || (p->entity <= Broken[b].last && p->last >= Broken[b].entity))) {
+                any += !p->off;
+                p->off = 1;
+            }
+        }
+        if (any) {
+            remaster_note("remaster: model %d entity %d stays the game's: a piece of it isn't read", Broken[b].bank, Broken[b].entity);
+        }
+    }
+    NumBroken = 0;
 }
 
 static void load_props(void) {
@@ -721,9 +1068,13 @@ static void load_props(void) {
         add_prop(line);
     }
     SDL_free(text);
+    AddingBuiltIn = 1;
     for (i = 0; i < SDL_arraysize(BuiltIn); i++) {
         add_prop(BuiltIn[i]);
     }
+    AddingBuiltIn = 0;
+    whole_models_free();
+    pieces_off();
 }
 
 const RemasterMesh *remaster_prop_mesh(int bank, int entity, const uint8_t *drawn, int *index) {
@@ -733,13 +1084,26 @@ const RemasterMesh *remaster_prop_mesh(int bank, int entity, const uint8_t *draw
         return NULL;
     }
     for (i = 0; i < NumProps; i++) {
-        if (Props[i].bank == bank && (Props[i].entity < 0 || (entity >= Props[i].entity && entity <= Props[i].last)) &&
+        if (!Props[i].off && Props[i].bank == bank && (Props[i].entity < 0 || (entity >= Props[i].entity && entity <= Props[i].last)) &&
             (Props[i].fit.with < 0 || drawn[Props[i].fit.with])) {
             *index = i;
             return &Props[Props[i].same].mesh;
         }
     }
     return NULL;
+}
+
+int remaster_prop_next(int bank, int entity, const uint8_t *drawn, int after) {
+    int i;
+
+    for (i = after + 1; i < NumProps; i++) {
+        /* the player's pieces for a model stand in for the built-in ones, not among them */
+        if (Props[i].fit.placed && !Props[i].off && Props[i].built_in == Props[after].built_in && Props[i].bank == bank &&
+            (Props[i].entity < 0 || (entity >= Props[i].entity && entity <= Props[i].last)) && (Props[i].fit.with < 0 || drawn[Props[i].fit.with])) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 const RemasterMesh *remaster_prop_index(int index) {
@@ -766,6 +1130,15 @@ static int SDLCALL load_all(void *unused) {
     remaster_note("remaster: the models read in %d ms", (int)(SDL_GetTicks() - start));
     SDL_SetAtomicInt(&Phase, 2);
     return 0;
+}
+
+/* A test's: until the models are all read, a minute at most */
+void remaster_models_wait(void) {
+    Uint64 from = SDL_GetTicks();
+
+    while (!remaster_models_ready() && SDL_GetTicks() - from < 60000) {
+        SDL_Delay(5);
+    }
 }
 
 int remaster_models_ready(void) {

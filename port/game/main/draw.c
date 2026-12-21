@@ -858,6 +858,37 @@ void draw_mesh_tri(s32 layer, const DrawFace *f, const ViewPoint q[3], s32 face,
 }
 
 #ifdef BASH_REMASTER
+/* The colour of a face's picture taken all together, 0xBBGGRR, for the remaster's dump of a model (0: it has none) */
+uint32_t draw_face_average(const DrawFace *f) {
+    const ImageReg *im = &Images[f->image & (MAX_IMAGES - 1)];
+    const obj_textureset *ts = im->set;
+    const obj_texture *t;
+    const u16 *pal;
+    const u8 *pix;
+    u32 sum[3] = { 0, 0, 0 }, n = 0;
+    s32 i, count;
+
+    if (ts == NULL || ts->tex == NULL || ts->base == NULL || f->palette == 0 || Palettes[f->palette].set == NULL ||
+        Palettes[f->palette].set->ent == NULL) {
+        return 0;
+    }
+    t = &ts->tex[im->index];
+    pix = (const u8 *)ts->base + t->pix;
+    pal = (const u16 *)((const u8 *)Palettes[f->palette].set->base + Palettes[f->palette].set->ent[Palettes[f->palette].index].off);
+    count = t->w * t->h;
+    for (i = 0; i < count; i++) {
+        u16 c = pal[t->flag ? pix[i] : (pix[i >> 1] >> ((i & 1) * 4)) & 15];
+
+        if (c != 0) {
+            sum[0] += (c & 31) << 3;
+            sum[1] += ((c >> 5) & 31) << 3;
+            sum[2] += ((c >> 10) & 31) << 3;
+            n++;
+        }
+    }
+    return n == 0 ? 0 : (sum[0] / n) | (sum[1] / n) << 8 | (sum[2] / n) << 16;
+}
+
 void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const void *tex, const float uv[6], uint64_t object,
                        int32_t face) {
     s32 key = key_of(layer);

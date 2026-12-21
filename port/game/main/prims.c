@@ -920,7 +920,7 @@ void draw_verts(DrawFace *poly, SVECTOR *v, u8 *runs) {
 
     gs = &RenderState;
     draw_owner_part(runs);
-    if (remaster_take_verts(v, runs)) {
+    if (remaster_take_verts(poly, v, runs)) {
         return;
     }
     for (;;) {

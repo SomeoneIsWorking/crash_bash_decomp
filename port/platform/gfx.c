@@ -46,7 +46,13 @@
 #endif
 #endif
 
+#if defined(BASH_REMASTER) && !defined(__ANDROID__)
+/* the remaster layer's models are another game's, of far more faces: a hero's 14,000, and an arena of its pieces 100,000 more. Not
+   on a phone, where it's memory for a look that needs a console game's files */
+#define MAX_TRIS 320000
+#else
 #define MAX_TRIS 100000
+#endif
 #define ATLAS_NORMAL 4096
 #define ATLAS_BIG 8192 /* 4X is 16 times the texels, the biggest level's being about 5% of the normal atlas, and a pack's can be any size */
 #define MAX_TEXTURES 16384
@@ -973,11 +979,17 @@ void gfx_begin_frame(void) {
     gfx_set_clip(0, 0, ScreenW, ScreenH);
 }
 
+static int MostTris; /* the most a frame has had (gfx_counts) */
+
 void gfx_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend) {
     Tri *t;
 
     if (NumTris >= MAX_TRIS) {
+        MostTris = MAX_TRIS + 1;
         return;
+    }
+    if (NumTris >= MostTris) {
+        MostTris = NumTris + 1;
     }
     t = &Tris[NumTris++];
     memcpy(t->v, v, sizeof(t->v));
@@ -1035,6 +1047,14 @@ void gfx_quad(int key, const GfxVert v[4], const GfxTex *tex, int blend) {
 
 /* the texture atlas */
 static unsigned AtlasResets; /* how many times it has been emptied */
+
+/* The most triangles a frame has had (one more than the most there can be, if some were dropped), the most there can be, and how
+   many times the atlas has filled and been emptied: for a test to see how near the limits a scene is */
+void gfx_counts(int *most_tris, int *max_tris, unsigned *atlas_resets) {
+    *most_tris = MostTris;
+    *max_tris = MAX_TRIS;
+    *atlas_resets = AtlasResets;
+}
 
 static void atlas_reset(void) {
     AtlasResets++;

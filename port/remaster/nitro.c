@@ -670,28 +670,9 @@ static const char *colour_map(const Igz *g, uint32_t obj) {
     return found;
 }
 
-/* Whether a material's points' colours aren't colours: a plant that sways has how far each point moves there (its shader's
-   vertexWibbleEnabled is on), and grass is of a shader that always does. A shader's setting is an igShaderConstantValue of some
-   kind, its name in the object it points to */
-static int sways(const Igz *g, uint32_t obj) {
-    uint32_t count, *objs = reach(g, obj, &count), i;
-    int found = 0;
-
-    for (i = 0; objs != NULL && i < count && !found; i++) {
-        uint32_t x = g->objs[objs[i]];
-        const char *type = igz_type(g, x);
-
-        if (SDL_strncmp(type, "igShaderConstantValue", 21) == 0 && in_sorted(g->rofs, g->nrofs, x + 16)) {
-            uint64_t name = s1_64(g, (s1_64(g, x + 16) & 0x7FFFFFF) + 16);
-            const char *setting = name < g->tstr_n ? g->strs[name] : "";
-
-            found = SDL_strncasecmp(setting, "grassoutdoor", 12) == 0 ||
-                    (SDL_strstr(setting, "vertexWibbleEnabled") != NULL && strcmp(type + 21, "Bool") == 0 && (s1_32(g, x + 24) & 0xFF) != 0);
-        }
-    }
-    free(objs);
-    return found;
-}
+/* A shader's setting is an igShaderConstantValue of some kind, its name in the object it points to. A material's points' colours
+   aren't colours when it sways: a plant has how far each point moves there (its shader's vertexWibbleEnabled is on), and grass is of
+   a shader that always does (material_read) */
 
 /* The material file's material called name: 1 and its object, or 0 */
 static int material_object(const Igz *g, const char *name, uint32_t *obj) {
@@ -712,18 +693,66 @@ static int material_object(const Igz *g, const char *name, uint32_t *obj) {
     return 0;
 }
 
-/* That material's colour map's file name, or NULL */
-static const char *material_picture(const Igz *g, const char *name) {
-    uint32_t obj;
+/* What a draw call's material is, as far as it's read */
+typedef struct {
+    const char *maps[2]; /* its colour maps' files: one, or a blended material's two, the one that lies under first */
+    int nmaps;
+    int blended;         /* its shader (UberShaderBlended) mixes two pictures, stone and its moss, by each point's fourth colour value */
+    int decal;           /* its shader (GBufferDecal) lays it over the faces under it: drawn only if its picture's edges are sharp
+                            (a crate's lettering), as nothing here fades one in (a patch of mud on the ground) */
+    int sways;           /* its points' colours are how far each moves, not colours (sways) */
+    int flip;            /* the points' fourth value is the other way up */
+    int solid;           /* its pictures' alpha isn't how much of them shows: it neither clips by it nor blends, and the alpha is a
+                            height for its shader */
+} Material;
 
-    return material_object(g, name, &obj) ? colour_map(g, obj) : NULL;
-}
+/* The file's material called name, read: 0 if it hasn't one. Its pictures are igGraphicsTexture objects, in the file in the order its
+   shader takes them (a blended one's: the first colour map, the second, then their normal maps); whether it clips by alpha is its
+   CAlphaClipBundle's flag, and whether it blends a bit of the material's own flags */
+static int material_read(const Igz *g, const char *name, Material *mat) {
+    uint32_t obj, count, *objs, i, f;
+    int clip = -1;
 
-/* And whether its points' colours are how it sways, not colours */
-static int material_sways(const Igz *g, const char *name) {
-    uint32_t obj;
+    memset(mat, 0, sizeof(*mat));
+    if (!material_object(g, name, &obj) || (objs = reach(g, obj, &count)) == NULL) {
+        return 0;
+    }
+    qsort(objs, count, sizeof(uint32_t), cmp_u32);
+    for (i = 0; i < count; i++) {
+        uint32_t x = g->objs[objs[i]], end = objs[i] + 1 < g->nobjs ? g->objs[objs[i] + 1] : g->sec_size[1];
+        const char *type = igz_type(g, x);
 
-    return material_object(g, name, &obj) && sways(g, obj);
+        if (strcmp(type, "igGraphicsTexture") == 0) {
+            for (f = x; f + 8 <= end; f += 8) {
+                const char *file = NULL;
+
+                if (in_sorted(g->rhnd, g->nrhnd, f) && handle_name(g, s1_32(g, f), &file) != NULL &&
+                    SDL_strncmp(file, "ColorMap,", 9) == 0 && SDL_strstr(file, "FiberMap") == NULL && mat->nmaps < 2 &&
+                    (mat->nmaps == 0 || strcmp(mat->maps[0], file) != 0)) {
+                    mat->maps[mat->nmaps++] = file;
+                }
+            }
+        } else if (strcmp(type, "CAlphaClipBundle") == 0 && x + 28 <= end) {
+            clip = (s1_32(g, x + 24) & 0xFF) != 0;
+        } else if (SDL_strncmp(type, "igShaderConstantValue", 21) == 0 && in_sorted(g->rofs, g->nrofs, x + 16)) {
+            uint64_t at = s1_64(g, (s1_64(g, x + 16) & 0x7FFFFFF) + 16);
+            const char *setting = at < g->tstr_n ? g->strs[at] : "";
+            int on = strcmp(type + 21, "Bool") == 0 && (s1_32(g, x + 24) & 0xFF) != 0;
+
+            mat->blended |= SDL_strncasecmp(setting, "ubershaderblended", 17) == 0;
+            mat->decal |= SDL_strncasecmp(setting, "gbufferdecal", 12) == 0;
+            mat->sways |= SDL_strncasecmp(setting, "grassoutdoor", 12) == 0 || (on && SDL_strstr(setting, "vertexWibbleEnabled") != NULL);
+            mat->flip |= on && SDL_strstr(setting, "flipVertAlphaHeight") != NULL;
+        }
+    }
+    free(objs);
+    if (!mat->blended || mat->nmaps < 2) {
+        /* one picture: the one it's always been (a hero's material can reach more than one) */
+        mat->maps[0] = colour_map(g, obj);
+        mat->nmaps = mat->maps[0] != NULL;
+    }
+    mat->solid = mat->blended || (clip == 0 && !(s1_32(g, obj + 32) & 0x20));
+    return 1;
 }
 
 /* --- the model --- */
@@ -766,9 +795,96 @@ typedef struct {
 /* A prop's draw calls' vertex elements are logged, to see what a model has that isn't read yet (a level's models' colours) */
 static int Describe;
 
+/* A blended material's faces shared between its two pictures, the call's nv points from base and its triangles from first: each
+   face is of the picture its points have more of (their fourth colour value: none is the first, all the second), and the faces of
+   the first are shaded towards the second's colour by how much of it they'd have, so stone darkens into its moss. The second's faces
+   have points of their own, as theirs aren't shaded. 0 if there's no memory */
+static int split_layers(RemasterMesh *m, int base, int nv, int first, int image, int image2, int flip) {
+    int ntri = m->ntri - first, t, k, c, na = 0, ncopy = 0;
+    uint32_t *tris = malloc(sizeof(uint32_t) * 3 * (size_t)(ntri > 0 ? ntri : 1));
+    int *copy = malloc(sizeof(int) * (size_t)nv);
+    uint8_t *second = malloc((size_t)(ntri > 0 ? ntri : 1));
+    float avg[2][3] = { { 0 } };
+    int ok = tris != NULL && copy != NULL && second != NULL;
+
+    for (k = 0; ok && k < 2; k++) {
+        const RemasterImage *im = &m->images[k == 0 ? image : image2];
+        double sum[3] = { 0, 0, 0 };
+        size_t i, n = (size_t)im->w * (size_t)im->h;
+
+        for (i = 0; i < n; i++) {
+            for (c = 0; c < 3; c++) {
+                sum[c] += (double)((im->rgba[i] >> (c * 8)) & 0xFF);
+            }
+        }
+        for (c = 0; c < 3; c++) {
+            avg[k][c] = n > 0 ? (float)(sum[c] / (double)n) : 255;
+        }
+    }
+    for (k = 0; ok && k < nv; k++) {
+        copy[k] = -1;
+    }
+    for (t = 0; ok && t < ntri; t++) {
+        const uint32_t *i = &m->tri[(first + t) * 3];
+        int a = 0;
+
+        for (k = 0; k < 3; k++) {
+            a += (int)(m->rgba[i[k]] >> 24);
+        }
+        second[t] = (uint8_t)(flip ? a < 3 * 128 : a >= 3 * 128);
+        na += !second[t];
+        for (k = 0; second[t] && k < 3; k++) {
+            if (copy[(int)i[k] - base] < 0) {
+                copy[(int)i[k] - base] = ncopy++;
+            }
+        }
+    }
+    ok = ok && remaster_mesh_reserve(m, m->nvert + ncopy, m->ntri);
+    for (k = 0; ok && k < nv; k++) {
+        int v = base + k, a = (int)(m->rgba[v] >> 24);
+        float w = (float)(flip ? 255 - a : a) / 255.0f;
+        uint32_t own = m->rgba[v], shaded = own & 0xFF000000u;
+
+        for (c = 0; c < 3; c++) {
+            float want = avg[0][c] + (avg[1][c] - avg[0][c]) * w, tint = avg[0][c] > 0 ? want / avg[0][c] : 1;
+
+            shaded |= (uint32_t)((float)((own >> (c * 8)) & 0xFF) * (tint > 1 ? 1 : tint)) << (c * 8);
+        }
+        m->rgba[v] = shaded;
+        if (copy[k] >= 0) {
+            int to = m->nvert + copy[k];
+
+            memcpy(&m->pos[to * 3], &m->pos[v * 3], sizeof(float) * 3);
+            memcpy(&m->normal[to * 3], &m->normal[v * 3], sizeof(float) * 3);
+            memcpy(&m->uv[to * 2], &m->uv[v * 2], sizeof(float) * 2);
+            m->rgba[to] = own;
+        }
+    }
+    if (ok) {
+        int at[2] = { 0, na };
+
+        /* the first picture's faces, then the second's */
+        for (t = 0; t < ntri; t++) {
+            const uint32_t *i = &m->tri[(first + t) * 3];
+            uint32_t *out = &tris[at[second[t]]++ * 3];
+
+            for (k = 0; k < 3; k++) {
+                out[k] = second[t] ? (uint32_t)(m->nvert + copy[(int)i[k] - base]) : i[k];
+            }
+        }
+        memcpy(&m->tri[first * 3], tris, sizeof(uint32_t) * 3 * (size_t)ntri);
+        m->nvert += ncopy;
+        ok = (na == 0 || remaster_mesh_add_part(m, first, na, image)) && (na == ntri || remaster_mesh_add_part(m, first + na, ntri - na, image2));
+    }
+    free(tris);
+    free(copy);
+    free(second);
+    return ok;
+}
+
 /* One draw call into m: its points turned to glTF's axes, its triangles; 0 if it isn't as expected. plain: its points' colours
-   aren't colours (material_sways), so they're left white */
-static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image, int plain) {
+   aren't colours (a material that sways), so they're left white. image2: a blended material's second picture, or -1 */
+static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image, int image2, int flip, int plain) {
     uint64_t vb = s1_64(g, s1_64(g, call + 72) + 32), ib = s1_64(g, s1_64(g, call + 80) + 32), fmt, ep;
     uint32_t nv = (uint32_t)s1_64(g, vb + 96), stride, ni, isz, i, k;
     int pos_t = -1, pos_o = 0, nrm_t = -1, nrm_o = 0, uv_t = -1, uv_o = 0, col_t = -1, col_o = 0, base = m->nvert, first = m->ntri;
@@ -841,10 +957,11 @@ static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image, in
             float c[4] = { 1, 1, 1, 1 };
 
             if (element(v + col_o, col_t, c) >= 3) {
-                uint32_t rgba = 0xFF000000u;
+                uint32_t rgba = 0;
                 int j;
 
-                for (j = 0; j < 3; j++) {
+                /* its fourth is kept too: not how much shows, but how much of a material's second picture (read_calls) */
+                for (j = 0; j < 4; j++) {
                     float x = c[j] < 0 ? 0 : c[j] > 1 ? 1 : c[j];
 
                     rgba |= (uint32_t)(x * 255 + 0.5f) << (j * 8);
@@ -864,6 +981,10 @@ static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image, in
     }
     if (nrm_t < 0) {
         remaster_mesh_face_normals(m, base);
+    }
+    /* with no colours on its points, it's all the first */
+    if (image >= 0 && image2 >= 0 && col_t >= 0) {
+        return split_layers(m, base, (int)nv, first, image, image2, flip);
     }
     return remaster_mesh_add_part(m, first, m->ntri - first, image);
 }
@@ -1106,15 +1227,33 @@ static const PakFile *find_material(const Pak *k, const char *stem, const char *
     return f != NULL ? f : any;
 }
 
-static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, char **seen_names, int *seen_index, int *nseen) {
-    char file[1024];
+/* Whether a picture's see-through part has a sharp edge: nearly all of its texels are wholly there or not there at all, and some are
+   each. A decal's lettering is; a patch that fades out isn't */
+static int sharp_edged(const uint32_t *rgba, int w, int h) {
+    int i, clear = 0, whole = 0, n = w * h;
+
+    for (i = 0; i < n; i++) {
+        int a = (int)(rgba[i] >> 24);
+
+        clear += a < 32;
+        whole += a > 223;
+    }
+    return n > 0 && whole > n / 50 && clear > n / 50 && n - clear - whole < n / 4;
+}
+
+/* The picture's place in m's, read from mats (or also) the first time it's asked for; -1 if it isn't read. solid: its alpha isn't how
+   much of it shows (Material), so it's whole. sharp: only if its edges are sharp (a decal's), or it's -2 */
+static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, int solid, int sharp, char **seen_names, int *seen_index,
+                       int *nseen) {
+    char file[1024], key[1024];
     const PakFile *f;
     uint8_t *b;
     uint32_t *rgba;
     int w = 0, h = 0, i, index = -1;
 
+    SDL_snprintf(key, sizeof(key), "%c%s", solid ? '!' : sharp ? '#' : ' ', name);
     for (i = 0; i < *nseen; i++) {
-        if (strcmp(seen_names[i], name) == 0) {
+        if (strcmp(seen_names[i], key) == 0) {
             return seen_index[i];
         }
     }
@@ -1125,13 +1264,18 @@ static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, 
         b = pak_read(also, f);
     }
     rgba = b != NULL ? read_picture(b, f->size, &w, &h) : NULL;
-    if (rgba != NULL) {
+    if (rgba != NULL && sharp && !sharp_edged(rgba, w, h)) {
+        index = -2;
+    } else if (rgba != NULL) {
+        for (i = 0; solid && i < w * h; i++) {
+            rgba[i] |= 0xFF000000u;
+        }
         index = remaster_mesh_add_image(m, rgba, w, h);
     }
     free(rgba);
     free(b);
     if (*nseen < 64) {
-        seen_names[*nseen] = SDL_strdup(name);
+        seen_names[*nseen] = SDL_strdup(key);
         seen_index[*nseen] = index;
         (*nseen)++;
     }
@@ -1150,8 +1294,8 @@ static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *
     for (c = 0; c < n && c < 256; c++) {
         uint64_t call = s1_64(g, list_at + 8 * c) & 0x7FFFFFF;
         const char *space = NULL, *mat = handle_name(g, s1_32(g, call + 64), &space);
-        const char *pic = NULL;
-        int image = -1, plain = 0;
+        int image = -1, image2 = -1;
+        Material is;
 
         if (mat != NULL && space != NULL && mats != NULL) {
             char file[512];
@@ -1177,14 +1321,21 @@ static void read_calls(Igz *g, uint32_t md, Pak *mats, Pak *also, RemasterMesh *
         if (mat != NULL && SDL_strcasestr(mat, "shadow") != NULL) {
             continue;
         }
+        memset(&is, 0, sizeof(is));
         if (mat != NULL && have_mg == 1) {
-            pic = material_picture(&mg, mat);
-            plain = material_sways(&mg, mat);
+            material_read(&mg, mat, &is);
         }
-        if (pic != NULL) {
-            image = add_picture(m, mats, also, pic, seen_names, seen_index, &nseen);
+        if (is.nmaps > 0) {
+            image = add_picture(m, mats, also, is.maps[0], is.solid && !is.decal, is.decal, seen_names, seen_index, &nseen);
         }
-        if (!read_call(g, call, m, image, plain)) {
+        if (is.decal && image < 0) {
+            /* a decal that fades, or with no picture: left out */
+            continue;
+        }
+        if (is.nmaps > 1) {
+            image2 = add_picture(m, mats, also, is.maps[1], is.solid, 0, seen_names, seen_index, &nseen);
+        }
+        if (!read_call(g, call, m, image, image2, is.flip, is.sways)) {
             remaster_note("remaster: %s's draw call %d isn't as expected: left out", what, (int)c);
         }
     }

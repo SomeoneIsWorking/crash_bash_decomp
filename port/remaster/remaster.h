@@ -11,6 +11,7 @@
 #include "../platform/maths.h"
 
 struct subengine;
+struct DrawFace;
 
 /* A hero or a swapped prop as the game drew it this frame: the scene snapshot a remaster renderer works from */
 typedef struct RemasterObject {
@@ -29,9 +30,9 @@ typedef struct RemasterObject {
 /* draw.c's draw_owner: what's drawn next is this object's (NULL: nothing's). It finishes the last one, drawing it anew if it's
    taken over. */
 void remaster_owner(const struct subengine *sub);
-/* prims.c's draw_verts: notes a model's points for the snapshot, and says whether the remaster draws it instead (1: the game's
-   triangles are left out) */
-int remaster_take_verts(const SVECTOR *v, const uint8_t *runs);
+/* prims.c's draw_verts: notes a model's points for the snapshot (and its faces, one a triangle, for the snoop's dump), and says
+   whether the remaster draws it instead (1: the game's triangles are left out) */
+int remaster_take_verts(const struct DrawFace *faces, const SVECTOR *v, const uint8_t *runs);
 /* draw.c's draw_end_frame: the frame is done */
 void remaster_frame_end(void);
 /* This frame's snapshot so far */
@@ -40,7 +41,8 @@ const RemasterObject *remaster_objects(int *count);
 static inline void remaster_owner(const struct subengine *sub) {
     (void)sub;
 }
-static inline int remaster_take_verts(const SVECTOR *v, const uint8_t *runs) {
+static inline int remaster_take_verts(const struct DrawFace *faces, const SVECTOR *v, const uint8_t *runs) {
+    (void)faces;
     (void)v;
     (void)runs;
     return 0;
@@ -49,6 +51,8 @@ static inline void remaster_frame_end(void) {
 }
 #endif
 
+/* draw.c: the colour of a face's picture taken all together, 0xBBGGRR (0: none), for the dump */
+uint32_t draw_face_average(const struct DrawFace *f);
 /* draw.c: one of the remaster's triangles, named object and face for the steps between frames, with real depth among the others */
 void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const void *tex, const float uv[6], uint64_t object,
                        int32_t face);

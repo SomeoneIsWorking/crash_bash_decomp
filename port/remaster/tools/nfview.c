@@ -2,7 +2,7 @@
  * (docs/REMASTER.md, Looking into Nitro-Fueled's models). It reads them as the remaster layer does (nitro.c, model.c), from the
  * player's own archives, and draws each in a square of a grid with its number, from in front, to one side and above:
  *
- *   nfview [--nitro DIR] [--cell N] [--cols N] [--yaw DEG] [--pitch DEG] [--parts] OUT.png ARCHIVE MODEL [ARCHIVE MODEL...]
+ *   nfview [--nitro DIR] [--cell N] [--cols N] [--yaw DEG] [--pitch DEG] [--parts] [--plan] OUT.png ARCHIVE MODEL [ARCHIVE MODEL...]
  *   nfview ... OUT.png @LIST        (a file of "ARCHIVE MODEL" lines, # for a note)
  *
  * and prints each one's number, triangles, pictures and size (--parts: each part's picture and its points' colours too, for one
@@ -117,6 +117,32 @@ static void triangle(const Point *p, const RemasterImage *img, int x0, int y0) {
             Depth[at] = z;
             for (c = 0; c < 3; c++) {
                 Pixels[at * 3 + (size_t)c] = (uint8_t)(rgb[c] > 1 ? 255 : rgb[c] < 0 ? 0 : rgb[c] * 255);
+            }
+        }
+    }
+}
+
+/* --plan: each model from above, its front (+z) down the picture, with a line at every tenth of its width and of its depth (the
+   first, the middle and the last brighter): for choosing the rectangle of a wide ground a props line crops ("crop=") */
+static int Plan;
+
+static void plan_lines(const RemasterMesh *m, int x0, int y0) {
+    float k = (float)(Cell - 16) / fmaxf(fmaxf(m->max[0] - m->min[0], m->max[2] - m->min[2]), 1e-6f);
+    float left = (float)x0 + (float)Cell / 2 - (m->max[0] - m->min[0]) / 2 * k, top = (float)y0 + (float)Cell / 2 - (m->max[2] - m->min[2]) / 2 * k;
+    int i, at, c;
+
+    for (i = 0; i <= 10; i++) {
+        int x = (int)(left + (m->max[0] - m->min[0]) * k * (float)i / 10), y = (int)(top + (m->max[2] - m->min[2]) * k * (float)i / 10);
+        uint8_t shade = i % 5 == 0 ? 255 : 150;
+
+        for (at = 0; at < Cell; at++) {
+            for (c = 0; c < 3; c++) {
+                if (x >= x0 && x < x0 + Cell) {
+                    Pixels[((size_t)(y0 + at) * (size_t)W + (size_t)x) * 3 + (size_t)c] = c == 2 ? 0 : shade;
+                }
+                if (y >= y0 && y < y0 + Cell) {
+                    Pixels[((size_t)y * (size_t)W + (size_t)(x0 + at)) * 3 + (size_t)c] = c == 2 ? 0 : shade;
+                }
             }
         }
     }
@@ -288,15 +314,31 @@ static void describe(const RemasterMesh *m) {
     }
     for (p = 0; p < m->nparts; p++) {
         const RemasterPart *part = &m->parts[p];
-        double sum[4] = { 0 };
+        double sum[4] = { 0 }, up[2] = { 0 }, side[2] = { 0 };
+        int lo = 255, hi = 0, low = 0;
 
         for (t = part->first * 3; t < (part->first + part->count) * 3; t++) {
+            uint32_t v = m->tri[t];
+            int a = (int)(m->rgba[v] >> 24);
+
             for (c = 0; c < 4; c++) {
-                sum[c] += (double)(m->rgba[m->tri[t]] >> (8 * c) & 0xFF);
+                sum[c] += (double)(m->rgba[v] >> (8 * c) & 0xFF);
+            }
+            lo = a < lo ? a : lo;
+            hi = a > hi ? a : hi;
+            low += a < 128;
+            /* the fourth on the faces that look up and on the others: moss lies on the tops */
+            if (m->normal[v * 3 + 1] > 0.7f) {
+                up[0] += a, up[1]++;
+            } else {
+                side[0] += a, side[1]++;
             }
         }
-        printf("   part %d: %d triangles, picture %d, its points' colour %.0f %.0f %.0f %.0f\n", p, part->count, part->image,
-               sum[0] / (part->count * 3.0), sum[1] / (part->count * 3.0), sum[2] / (part->count * 3.0), sum[3] / (part->count * 3.0));
+        printf("   part %d: %d triangles, picture %d, its points' colour %.0f %.0f %.0f %.0f (the fourth %d to %d, %d%% under half; "
+               "%.0f on tops, %.0f on sides)\n",
+               p, part->count, part->image, sum[0] / (part->count * 3.0), sum[1] / (part->count * 3.0), sum[2] / (part->count * 3.0),
+               sum[3] / (part->count * 3.0), lo, hi, low * 100 / (part->count * 3), up[1] > 0 ? up[0] / up[1] : -1,
+               side[1] > 0 ? side[0] / side[1] : -1);
     }
 }
 
@@ -344,6 +386,10 @@ int main(int argc, char **argv) {
             yaw = (float)atof(argv[++i]);
         } else if (strcmp(argv[i], "--pitch") == 0 && i + 1 < argc) {
             pitch = (float)atof(argv[++i]);
+        } else if (strcmp(argv[i], "--plan") == 0) {
+            Plan = 1;
+            yaw = 0;
+            pitch = 90;
         } else if (strcmp(argv[i], "--parts") == 0) {
             parts = 1;
         } else if (out == NULL) {
@@ -356,7 +402,8 @@ int main(int argc, char **argv) {
         }
     }
     if (out == NULL || Count == 0 || Cell < 32 || cols < 1) {
-        fprintf(stderr, "nfview [--nitro DIR] [--cell N] [--cols N] [--yaw DEG] [--pitch DEG] [--parts] OUT.png ARCHIVE MODEL [ARCHIVE MODEL...] | @LIST\n");
+        fprintf(stderr, "nfview [--nitro DIR] [--cell N] [--cols N] [--yaw DEG] [--pitch DEG] [--parts] [--plan] OUT.png "
+                        "ARCHIVE MODEL [ARCHIVE MODEL...] | @LIST\n");
         return 2;
     }
     if (nitro == NULL) {
@@ -390,6 +437,12 @@ int main(int argc, char **argv) {
             draw(&m, x0, y0, yaw * 3.14159265f / 180, pitch * 3.14159265f / 180);
             printf("%d: %s %s: %d triangles, %d pictures, %.2f wide, %.2f tall, %.2f deep\n", i, Archives[i], Files[i], m.ntri, m.nimages,
                    m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2]);
+            if (Plan || parts) {
+                printf("   x %.2f to %.2f, up %.2f to %.2f, z %.2f to %.2f\n", m.min[0], m.max[0], m.min[1], m.max[1], m.min[2], m.max[2]);
+            }
+            if (Plan) {
+                plan_lines(&m, x0, y0);
+            }
             if (parts) {
                 describe(&m);
             }

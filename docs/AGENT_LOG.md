@@ -64,9 +64,11 @@ leads**, add any new gotcha, and add one short entry at the top of the
 ## Next
 
 The remaster layer (docs/REMASTER.md, REMASTER_PLAN.md; draft PR 34, branch `claude/project-thread-rmn27e`): the Jungle Bash slice
-has Nitro-Fueled's heroes (in a T), crates, stone blocks, fruit and plants. Next there: the arena itself (its shell 36:20481, floor
-36:20492, overhead leaves and near stones), by pieces placed or the game's faces given Nitro-Fueled's pictures, with the user's
-design; then the heroes' animation (the plan's phase 4), at the user's go.
+has Nitro-Fueled's heroes (in a T), crates, stone blocks, fruit and plants, and its whole arena of placed Nitro-Fueled pieces (a
+first layout, by eye). Next there: the user's word on the layout (which pieces, where; `scratch/nf/arena.py` writes the lines, and
+`shot.sh LIST NAME [wide]` beside it shoots the game with a list), then the heroes' animation (the plan's phase 4), at the user's
+go. Not done for the arena: the shafts of light and effects are the game's; nothing casts a shadow on the new pieces; a two-layer
+material is face by face, not mixed.
 
 The launcher's VIDEO examples' to-do (2026-12-05) is done (2026-12-20, PR 27, the user's to look at): they look at a player's
 hero and at a hero's picture, by the game's own word. Seen once while testing, not followed up: four launcher windows at once,
@@ -689,6 +691,15 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-21 (evening): Jungle Bash's arena of placed Nitro-Fueled pieces on PR 34, at the user's word ("place pieces for all"):
+  45 built-in lines stand in for the shell, floor, backdrop, leaves, vines and near stones (REMASTER.md, Placed pieces and Built
+  in). New in the props list: `box=` (several lines to one of the game's models, each piece in its own box), `tilt=`, `roll=`,
+  `crop=` (a patch cut from a wide ground). Each piece's faces are ordered as the game's own are, by their farthest point, so the
+  game's shadows still lie on the new floor. The reader takes two-layer materials (stone and moss by the points' fourth colour
+  value), draws ground pictures whole (their alpha is a height) and keeps only sharp-edged decals. A frame holds 320,000 triangles
+  with the layer (it was already past 100,000 with four heroes and the blocks). Tools: `CRASHBASH_REMASTER_DUMP` (the game's models
+  as OBJ, with each face's picture), `CRASHBASH_REMASTER_WAIT`, `nfview --plan`. Seen in shots, 4:3 and 16:9; `identical` 20 of 20.
+  Gotcha: a `--turbo` shot at a frame can come before the models are read and show the old look: set `CRASHBASH_REMASTER_WAIT`.
 - 2026-12-21 (afternoon): The remaster's Jungle Bash slice on PR 34, at the user's word ("swap more models in so this slice is
   fully remastered"): stone blocks, wumpa fruit and the arena's plants as Nitro-Fueled's (`BuiltIn` in `model.c`; props lines take
   `whole`, `spin`, `size=`, `shade=`, `turn=`, `with=`), seen in shots of the game. Reader fixes that most level models needed: a

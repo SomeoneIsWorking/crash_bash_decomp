@@ -243,7 +243,7 @@ static const RemasterMesh *mesh_of(const RemasterObject *o) {
 static void warm_pictures(void) {
     static int hero = 1, image = 0;
 
-    while (hero <= 16 + 64) {
+    while (hero <= 16 + REMASTER_MAX_PROPS) {
         /* a prop's by the first line of its file: the lines after share them */
         const RemasterMesh *m = hero <= 8                                             ? remaster_hero_mesh(hero)
                                 : hero >= 16 && remaster_prop_pictures(hero - 16) == hero - 16 ? remaster_prop_index(hero - 16)
@@ -271,12 +271,30 @@ void remaster_frame_end(void) {
     Projected = 0;
     Count = 0;
     Taking = NULL;
+    if (Snooping > 0) {
+        /* how near the frame's limits the scene is, each time it's nearer */
+        static int said_tris;
+        static unsigned said_resets;
+        int most, max;
+        unsigned resets;
+
+        gfx_counts(&most, &max, &resets);
+        if (most > said_tris + said_tris / 8 + 1000 || resets != said_resets) {
+            fprintf(stderr, "remaster snoop: %d triangles in a frame of %d at most, the atlas emptied %u times\n", most, max, resets);
+            said_tris = most;
+            said_resets = resets;
+        }
+    }
     {
         int i;
 
         for (i = 0; i < DB_COUNT; i++) {
             Drawn[i] -= Drawn[i] > 0;
         }
+    }
+    /* a test's shot at a frame wants the models there by then, however fast its frames go: it waits here for them */
+    if (settings()->remaster && !remaster_models_ready() && getenv("CRASHBASH_REMASTER_WAIT") != NULL) {
+        remaster_models_wait();
     }
     /* the models read ahead, as soon as the look is on (in the launcher too, while it's open), so none is read as it's drawn */
     if (settings()->remaster && remaster_models_ready()) {
@@ -325,7 +343,59 @@ static int hero_of(const struct subengine *sub, int *player) {
     return 0;
 }
 
-int remaster_take_verts(const SVECTOR *v, const uint8_t *runs) {
+/* CRASHBASH_REMASTER_DUMP=FOLDER: each model the snoop logs written there as BANK_ENTITY.obj, its points in its own axes (y down)
+   and its strips as triangles, each under its face's picture, palette, colour and its picture's colour taken all together (usemtl,
+   0xBBGGRR), with the view it was drawn in as notes, to see where an arena's parts are before pieces are put in their places */
+static void dump_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *runs, int n) {
+    static const char *folder;
+    static int asked;
+    char path[512];
+    const uint8_t *r;
+    FILE *f;
+    int i, at = 0, bank = -1;
+
+    if (!asked) {
+        folder = getenv("CRASHBASH_REMASTER_DUMP");
+        asked = 1;
+    }
+    if (folder == NULL || n == 0) {
+        return;
+    }
+    if (Snooped[SnoopAt].dbase >= (const void *)&HeroModelBank[0] && Snooped[SnoopAt].dbase < (const void *)&HeroModelBank[DB_COUNT]) {
+        bank = (int)((const struct obj_dbase *)Snooped[SnoopAt].dbase - HeroModelBank);
+    }
+    snprintf(path, sizeof(path), "%s/%d_%d.obj", folder, bank, Snooped[SnoopAt].entity);
+    /* the model's first strips start the file; its other parts follow in it (verts counts what's gone before) */
+    f = fopen(path, Snooped[SnoopAt].verts == n ? "w" : "a");
+    if (f == NULL) {
+        return;
+    }
+    {
+        MATRIX m;
+
+        view_get(&m);
+        fprintf(f, "# part of %d points, layer %d otz_add %d ot_len %d\n", n, (int)RenderState.layer, (int)RenderState.otzAdd,
+                (int)RenderState.otLen);
+        fprintf(f, "# view %d %d %d  %d %d %d  %d %d %d  at %d %d %d\n", m.m[0][0], m.m[0][1], m.m[0][2], m.m[1][0], m.m[1][1], m.m[1][2],
+                m.m[2][0], m.m[2][1], m.m[2][2], (int)m.t[0], (int)m.t[1], (int)m.t[2]);
+    }
+    for (i = 0; i < n; i++) {
+        fprintf(f, "v %d %d %d\n", v[i].vx, v[i].vy, v[i].vz);
+    }
+    for (r = runs; r[1] != 0xFF; r += 2) {
+        for (i = 0; i < r[1]; i++, faces++) {
+            /* a plain face (the run's mode bit 0) has no picture. From the file's end, as OBJ counts back: the parts before have
+               their own points */
+            fprintf(f, "usemtl %d_%d_%06X_%06X\nf %d %d %d\n", (r[0] & 1) ? -1 : faces->image, (r[0] & 1) ? -1 : faces->palette,
+                    (unsigned)(faces->colour[0] & 0xFFFFFF), (r[0] & 1) ? 0x808080u : (unsigned)draw_face_average(faces), at + i - n,
+                    at + i + 1 - n, at + i + 2 - n);
+        }
+        at += r[1] + 2;
+    }
+    fclose(f);
+}
+
+int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *runs) {
     RemasterObject *o = Taking;
     const uint8_t *r;
     int n = 0, i, k;
@@ -345,6 +415,7 @@ int remaster_take_verts(const SVECTOR *v, const uint8_t *runs) {
                 Snooped[SnoopAt].max[k] = p[k] > Snooped[SnoopAt].max[k] ? p[k] : Snooped[SnoopAt].max[k];
             }
         }
+        dump_verts(faces, v, runs, n);
         n = 0;
     }
     if (Hiding) {
@@ -410,25 +481,33 @@ static float usual_height(int hero, float now) {
     return sorted[n / 2];
 }
 
-/* The new model, fitted to what the game drew and projected through the game's own matrix */
-static void draw_new(const RemasterObject *o) {
+/* How a new model is put in the game's model's place, in the game's model's own axes (y down, z away from the eye) */
+typedef struct {
+    float cx, foot, cz;   /* where the middle of its foot goes */
+    float kx, ky, kz;     /* the game's units to one of its own, each way */
+    float mx, my, mz;     /* the middle of its own foot, once it's turned */
+    float cs, sn;         /* turned about its upright */
+    float tc, ts, rc, rs; /* leant about the middle of its foot: tilted, its far edge up, then rolled, its right up */
+    float shade;          /* times as bright */
+    float height;         /* how tall it stands, for its place in the frame's order */
+    int each;             /* a placed piece of an arena: each face has a place of its own in the frame's order, as the faces of
+                             the game's model it stands in for have, so what the game draws itself (a shadow on the floor, a crate's
+                             pieces) is over what's behind it and under what's in front; and no rim of light, which is a hero's */
+    int prop;             /* not a hero: a decal is lifted off the faces under it, and a part with no picture left out */
+} Fit;
+
+/* A new model drawn, fitted so and projected through the game's own matrix: the game's object's, whose place in the frame it takes */
+static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit *f, int key, uint64_t name) {
     static ViewPoint *proj;
     static float *shade;
     static int room;
-    const RemasterMesh *m = mesh_of(o);
-    const RemasterFit *fit = o->prop >= 0 ? remaster_prop_fit(o->prop) : NULL;
-    float height, k, cx, cz, foot, mx, mz, kx, ky, kz, cs = 1, sn = 0;
-    int key = o->prop >= 0 ? 16 + remaster_prop_pictures(o->prop) : o->hero;
-    uint64_t name = (uint64_t)(uintptr_t)o->sub * 0x9E3779B97F4A7C15ULL ^ 0x52454D4153544552ULL;
+    float ix = fabsf(f->kx) > 1e-6f ? 1 / f->kx : 1, iy = fabsf(f->ky) > 1e-6f ? 1 / f->ky : 1, iz = fabsf(f->kz) > 1e-6f ? 1 / f->kz : 1;
     MATRIX before;
     SVECTOR centre;
     ViewPoint c;
     s32 otz, layer;
     int v, t, p;
 
-    if (m == NULL || o->verts == 0) {
-        return;
-    }
     if (m->nvert > room) {
         ViewPoint *np = realloc(proj, sizeof(*np) * (size_t)m->nvert);
         float *ns = np != NULL ? realloc(shade, sizeof(*ns) * (size_t)m->nvert) : NULL;
@@ -442,64 +521,41 @@ static void draw_new(const RemasterObject *o) {
         shade = ns;
         room = m->nvert;
     }
-    height = (float)(o->max[1] - o->min[1]);
-    if (o->prop < 0) {
-        height = usual_height(o->hero, height);
-    }
-    if (Snooping > 0 && o->prop < 0 && NumHeights[o->hero] == HEIGHTS) {
-        fprintf(stderr, "remaster snoop: hero %d sized by the game's height %.0f (now %d), its new model's %.3f\n", o->hero, height,
-                o->max[1] - o->min[1], m->max[1] - m->min[1]);
-    }
-    k = height / (m->max[1] - m->min[1]);
-    cx = (float)(o->min[0] + o->max[0]) / 2;
-    cz = (float)(o->min[2] + o->max[2]) / 2;
-    foot = (float)o->max[1];
-    mx = (m->min[0] + m->max[0]) / 2;
-    mz = (m->min[2] + m->max[2]) / 2;
-    kx = ky = kz = k;
-    if (o->prop >= 0) {
-        float ex = (float)(o->max[0] - o->min[0]), ez = (float)(o->max[2] - o->min[2]);
-
-        /* a prop fills the game's model's box, each way: a crate is a crate, whatever its size in the other game */
-        kx = ex / fmaxf(m->max[0] - m->min[0], 1e-6f);
-        ky = k;
-        kz = ez / fmaxf(m->max[2] - m->min[2], 1e-6f);
-        if (fit->whole) {
-            /* or keeps its own shape (a plant, a fruit): the largest that fits the box, and a flat box (a picture that faces the
-               eye) by its other two ways */
-            k = height > 0 ? ky : 1e30f;
-            k = ex > 0 && kx < k ? kx : k;
-            k = ez > 0 && kz < k ? kz : k;
-            kx = ky = kz = k;
-        }
-        kx *= fit->size;
-        ky *= fit->size;
-        kz *= fit->size;
-        if (fit->spin > 0) {
-            /* a picture's frames of something turning: the model turned as far round as the frame is */
-            float turn = 6.2831853f * (float)(o->entity - fit->first) / (float)fit->spin;
-
-            cs = cosf(turn);
-            sn = sinf(turn);
-        }
-    }
-
     view_get(&before);
     view_set_rotation(&o->view);
     view_set_translation(&o->view);
     for (v = 0; v < m->nvert; v++) {
         const float *q = &m->pos[v * 3], *n = &m->normal[v * 3];
-        float px = (q[0] - mx) * cs + (q[2] - mz) * sn, pz = -(q[0] - mx) * sn + (q[2] - mz) * cs;
-        /* glTF's axes to the game's: y down, and turned about x so it faces -z as the game's models do */
-        float g[3] = { n[0] * cs + n[2] * sn, -n[1], n[0] * sn - n[2] * cs }, view[3], d = 0, rim, s, l;
+        /* glTF's axes to the game's: turned about its upright, from the middle of its foot, and its front (+z) towards the eye, as
+           the game's models face */
+        float x = ((q[0] * f->cs + q[2] * f->sn) - f->mx) * f->kx, up = (q[1] - f->my) * f->ky;
+        float z = -((-q[0] * f->sn + q[2] * f->cs) - f->mz) * f->kz;
+        float nx = (n[0] * f->cs + n[2] * f->sn) * ix, nu = n[1] * iy, nz = -(-n[0] * f->sn + n[2] * f->cs) * iz;
+        float g[3], view[3], d = 0, rim, s, l, w;
         SVECTOR at;
         int i;
 
-        at.vx = (s16)lrintf(cx + px * kx);
-        at.vy = (s16)lrintf(foot - (q[1] - m->min[1]) * ky);
-        at.vz = (s16)lrintf(cz - pz * kz);
+        /* leant: its far edge up, then its right */
+        w = up * f->tc + z * f->ts;
+        z = z * f->tc - up * f->ts;
+        up = w;
+        w = nu * f->tc + nz * f->ts;
+        nz = nz * f->tc - nu * f->ts;
+        nu = w;
+        w = up * f->rc + x * f->rs;
+        x = x * f->rc - up * f->rs;
+        up = w;
+        w = nu * f->rc + nx * f->rs;
+        nx = nx * f->rc - nu * f->rs;
+        nu = w;
+        at.vx = (s16)lrintf(f->cx + x);
+        at.vy = (s16)lrintf(f->foot - up);
+        at.vz = (s16)lrintf(f->cz + z);
         at.pad = 0;
         project_point(&at, &proj[v]);
+        g[0] = nx;
+        g[1] = -nu;
+        g[2] = nz;
         for (i = 0; i < 3; i++) {
             view[i] = ((float)o->view.m[i][0] * g[0] + (float)o->view.m[i][1] * g[1] + (float)o->view.m[i][2] * g[2]) / 4096.0f;
             d += view[i] * Light[i];
@@ -508,7 +564,7 @@ static void draw_new(const RemasterObject *o) {
         l = sqrtf(view[0] * view[0] + view[1] * view[1] + view[2] * view[2]);
         if (l > 0) {
             d /= l;
-            rim = 1 - fabsf(view[2] / l);
+            rim = f->each ? 0 : 1 - fabsf(view[2] / l);
         } else {
             d = 0;
             rim = 0;
@@ -517,12 +573,12 @@ static void draw_new(const RemasterObject *o) {
            still shaded, and a rim where it turns away from the eye. Brighter than the game's: Nitro-Fueled's pictures are made for a
            brighter light than its own */
         s = 1.05f + 0.45f * d + 0.25f * rim * rim * rim;
-        shade[v] = (s < 0.55f ? 0.55f : s > 1.7f ? 1.7f : s) * (fit != NULL ? fit->shade : 1);
+        shade[v] = (s < 0.55f ? 0.55f : s > 1.7f ? 1.7f : s) * f->shade;
     }
     /* its place in the frame's order, as one of the game's models has it, by its middle */
-    centre.vx = (s16)lrintf(cx);
-    centre.vy = (s16)lrintf(foot - height / 2);
-    centre.vz = (s16)lrintf(cz);
+    centre.vx = (s16)lrintf(f->cx);
+    centre.vy = (s16)lrintf(f->foot - f->height / 2);
+    centre.vz = (s16)lrintf(f->cz);
     centre.pad = 0;
     project_point(&centre, &c);
     otz = ((s32)points_order(&c, &c, &c) + o->otz_add) >> 1;
@@ -540,11 +596,11 @@ static void draw_new(const RemasterObject *o) {
         const GfxTex *tex = img != NULL ? picture_of(key, part->image, img) : NULL;
         /* a prop's decal (a crate's lettering, a picture with see-through texels) drawn a little nearer than the faces it lies on, so the
            two don't flicker through each other */
-        float lift = o->prop >= 0 && img != NULL && img->cutout ? 0.004f : 0;
+        float lift = f->prop && img != NULL && img->cutout ? 0.004f : 0;
 
         /* a prop's part with no picture when it has others is what's not read (a blob shadow's material in another level's archive):
            left out rather than drawn white */
-        if (o->prop >= 0 && img == NULL && m->nimages > 0) {
+        if (f->prop && img == NULL && m->nimages > 0) {
             continue;
         }
 
@@ -555,6 +611,22 @@ static void draw_new(const RemasterObject *o) {
             float uv[6], du, dw;
             int j;
 
+            if (f->each) {
+                /* as draw_verts orders one of the game's own faces, but by its farthest point: a face of another game's ground
+                   can be far wider than the game's, and what lies on it (a shadow, which the game draws) is nearer than that */
+                s32 far = 0;
+
+                for (j = 0; j < 3; j++) {
+                    s32 at = (s32)points_order(&proj[i[j]], &proj[i[j]], &proj[i[j]]);
+
+                    far = at > far ? at : far;
+                }
+                otz = (far + o->otz_add) >> 1;
+                if (otz >= o->ot_len) {
+                    otz = o->ot_len - 1;
+                }
+                layer = o->layer + (otz < 1 ? 1 : otz);
+            }
             /* a picture repeated past its edge: the triangle moved back to the first copy (it's in the atlas, which doesn't repeat) */
             du = floorf(fminf(m->uv[i[0] * 2], fminf(m->uv[i[1] * 2], m->uv[i[2] * 2])));
             dw = floorf(fminf(m->uv[i[0] * 2 + 1], fminf(m->uv[i[1] * 2 + 1], m->uv[i[2] * 2 + 1])));
@@ -576,6 +648,128 @@ static void draw_new(const RemasterObject *o) {
     gfx_own_light(0);
     view_set_rotation(&before);
     view_set_translation(&before);
+}
+
+/* An arena's pieces: every placed line of the game's model (model.h, "box="), each fitted to its own box within the model */
+static void draw_placed(const RemasterObject *o) {
+    int bank = (int)(o->sub->u6C.dbase - HeroModelBank), i;
+
+    for (i = o->prop; i >= 0; i = remaster_prop_next(bank, o->entity, Drawn, i)) {
+        const RemasterMesh *m = remaster_prop_index(i);
+        const RemasterFit *fit = remaster_prop_fit(i);
+        float e[3] = { fit->box[1] - fit->box[0], fit->box[3] - fit->box[2], fit->box[5] - fit->box[4] }, k[3], a;
+        Fit f;
+        int j;
+
+        if (m == NULL) {
+            continue;
+        }
+        for (j = 0; j < 3; j++) {
+            k[j] = e[j] / fmaxf(fit->max[j] - fit->min[j], 1e-6f);
+        }
+        if (fit->whole) {
+            /* its own shape kept: the largest that fits the box, standing in the middle of its floor */
+            a = k[1];
+            a = k[0] < a ? k[0] : a;
+            a = k[2] < a ? k[2] : a;
+            k[0] = k[1] = k[2] = a;
+        }
+        memset(&f, 0, sizeof(f));
+        f.cx = (fit->box[0] + fit->box[1]) / 2;
+        f.foot = -fit->box[2];
+        f.cz = (fit->box[4] + fit->box[5]) / 2;
+        f.kx = k[0] * fit->size;
+        f.ky = k[1] * fit->size;
+        f.kz = k[2] * fit->size;
+        f.mx = (fit->min[0] + fit->max[0]) / 2;
+        f.my = fit->min[1];
+        f.mz = (fit->min[2] + fit->max[2]) / 2;
+        a = fit->turn * 3.14159265f / 180;
+        f.cs = cosf(a);
+        f.sn = sinf(a);
+        a = fit->tilt * 3.14159265f / 180;
+        f.tc = cosf(a);
+        f.ts = sinf(a);
+        a = fit->roll * 3.14159265f / 180;
+        f.rc = cosf(a);
+        f.rs = sinf(a);
+        f.shade = fit->shade;
+        f.height = e[1];
+        f.each = 1;
+        f.prop = 1;
+        /* each piece a thing of its own to the renderer, the same one from frame to frame */
+        draw_mesh(o, m, &f, 16 + remaster_prop_pictures(i),
+                  ((uint64_t)(uintptr_t)o->sub + (uint64_t)i * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D4153544552ULL);
+    }
+}
+
+/* The new model, fitted to what the game drew */
+static void draw_new(const RemasterObject *o) {
+    const RemasterMesh *m = mesh_of(o);
+    const RemasterFit *fit = o->prop >= 0 ? remaster_prop_fit(o->prop) : NULL;
+    float height, k, mx, mz;
+    Fit f;
+
+    if (m == NULL || o->verts == 0) {
+        return;
+    }
+    if (fit != NULL && fit->placed) {
+        draw_placed(o);
+        return;
+    }
+    height = (float)(o->max[1] - o->min[1]);
+    if (o->prop < 0) {
+        height = usual_height(o->hero, height);
+    }
+    if (Snooping > 0 && o->prop < 0 && NumHeights[o->hero] == HEIGHTS) {
+        fprintf(stderr, "remaster snoop: hero %d sized by the game's height %.0f (now %d), its new model's %.3f\n", o->hero, height,
+                o->max[1] - o->min[1], m->max[1] - m->min[1]);
+    }
+    memset(&f, 0, sizeof(f));
+    k = height / (m->max[1] - m->min[1]);
+    f.cx = (float)(o->min[0] + o->max[0]) / 2;
+    f.cz = (float)(o->min[2] + o->max[2]) / 2;
+    f.foot = (float)o->max[1];
+    mx = (m->min[0] + m->max[0]) / 2;
+    mz = (m->min[2] + m->max[2]) / 2;
+    f.kx = f.ky = f.kz = k;
+    f.cs = 1;
+    f.tc = f.rc = 1;
+    f.shade = 1;
+    f.height = height;
+    f.prop = o->prop >= 0;
+    if (o->prop >= 0) {
+        float ex = (float)(o->max[0] - o->min[0]), ez = (float)(o->max[2] - o->min[2]);
+
+        /* a prop fills the game's model's box, each way: a crate is a crate, whatever its size in the other game */
+        f.kx = ex / fmaxf(m->max[0] - m->min[0], 1e-6f);
+        f.kz = ez / fmaxf(m->max[2] - m->min[2], 1e-6f);
+        if (fit->whole) {
+            /* or keeps its own shape (a plant, a fruit): the largest that fits the box, and a flat box (a picture that faces the
+               eye) by its other two ways */
+            k = height > 0 ? f.ky : 1e30f;
+            k = ex > 0 && f.kx < k ? f.kx : k;
+            k = ez > 0 && f.kz < k ? f.kz : k;
+            f.kx = f.ky = f.kz = k;
+        }
+        f.kx *= fit->size;
+        f.ky *= fit->size;
+        f.kz *= fit->size;
+        f.shade = fit->shade;
+        if (fit->spin > 0) {
+            /* a picture's frames of something turning: the model turned as far round as the frame is */
+            float turn = 6.2831853f * (float)(o->entity - fit->first) / (float)fit->spin;
+
+            f.cs = cosf(turn);
+            f.sn = sinf(turn);
+        }
+    }
+    /* about its own middle */
+    f.mx = mx * f.cs + mz * f.sn;
+    f.mz = -mx * f.sn + mz * f.cs;
+    f.my = m->min[1];
+    draw_mesh(o, m, &f, o->prop >= 0 ? 16 + remaster_prop_pictures(o->prop) : o->hero,
+              (uint64_t)(uintptr_t)o->sub * 0x9E3779B97F4A7C15ULL ^ 0x52454D4153544552ULL);
 }
 
 static void snoop_done(void) {

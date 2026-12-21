@@ -68,12 +68,32 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   | `shade=N` | Times as bright: another game's plant darkened to this arena |
   | `turn=DEGREES` | Turned about its upright as it's read |
   | `with=BANK` | Only while a model of that bank is drawn too: games share their objects, and an arena's own model says which game it is |
+  | `box=X0,X1,UP0,UP1,Z0,Z1` | A placed piece: put in that box of the game's model's own units instead of filling the model's (below) |
+  | `tilt=DEGREES`, `roll=DEGREES` | A placed piece leant about the middle of its box's floor: its far edge up, its right edge up (a bank of grass) |
+  | `crop=X0,X1,Z0,Z1` | Only that rectangle of its plan is read, in its own units, its faces cut at the edges: a patch of another game's ground, which is one model far wider than an arena |
+
+- **Placed pieces**: an arena is one model in the game (Jungle Bash's shell is 642 faces: banks, walls, temple and every stone),
+  and nothing of Nitro-Fueled's is that arena, so it's built of pieces. Every line of a model that has `box=` is drawn, each piece
+  in its own box, and together they stand in for the game's model: x from and to, up from and to (up is the game's -y), z from and
+  to (z grows away from the eye; the game's units, as the snoop and the dump give them). A piece fills its box, or with `whole`
+  keeps its shape and stands in the middle of the box's floor; `turn=` is done as it's drawn, so every place a piece is put shares
+  one model and its pictures. Pieces may cross: they have real depth among themselves, so the nearer shows (two banks leant up
+  from a floor make a mitred corner where they cross). Each face is put in the frame's order as the game's own faces are, by the
+  model's layer and its farthest point, so what the game still draws itself (a shadow on the floor, a broken crate's pieces) is over
+  what's behind it. The player's placed lines for a model stand in for the built-in ones, not among them. There can be 320 lines.
 
 - **Finding what to swap.** `CRASHBASH_REMASTER_SNOOP=1` logs each model the game draws, once an overlay, with its extent (and how
   each hero is sized); one that's out of sight is logged when it's first seen. `CRASHBASH_REMASTER_HIDE=BANK:ENTITY,BANK:ENTITY`
   (`*` for all of a bank's) leaves those models out, so two shots of the same frame, one with a model hidden, show which it is
   (a run with the same presses draws the same picture). `CRASHBASH_REMASTER_PROPS=FILE` reads that list in place of the player's
-  `props.txt`, to try one without changing theirs.
+  `props.txt`, to try one without changing theirs. `CRASHBASH_REMASTER_DUMP=FOLDER`, with the snoop, writes each model it logs as
+  `FOLDER/BANK_ENTITY.obj`: its points in its own units, its view's matrix and place in the frame's order in notes, and each face's
+  picture, palette and colour as its material's name, which is what a piece's box is measured from (the game's arena's parts, each
+  with its box). The snoop also logs the most triangles a frame has had and how often the atlas has filled: a frame holds 320,000
+  with the layer built in (100,000 without, and on Android, where the new arena would lose faces), and Jungle Bash with four heroes
+  is about 210,000; before the limit was raised, four heroes and the stone blocks were already past 100,000.
+  `CRASHBASH_REMASTER_WAIT=1` holds the first frame until the models are read (about 4 seconds with the arena's), for a shot at a
+  frame of a `--turbo` run, which otherwise comes before them and shows the game's own look.
 
 - **Built in** (after the player's own `props.txt` lines, which come first; `BuiltIn` in `model.c`):
   - **Crate Crush's crates**, in the crate games' objects (`DB_CrateObjects`, bank 24): entity 8193 is the Nitro crate and 8201 the
@@ -86,20 +106,37 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   - **Jungle Bash's plants**, in its arena (`DB_ArenaCrateJungleArena`, bank 36): 20482 (three red ones) and 20488 (one by the
     temple) are Inferno Island's red fern, darkened; 20485, the blue fern in the near corner, its blue bush; 20486 and 20484, at the
     sides, Skull Rock's ferns.
-  - **Jungle Bash's arena, not swapped yet**: 20481 is the whole shell (grass banks, walls, the temple and its steps, 896 points),
-    20492 the dirt floor, 20483, 20487 and 20491 the leaves and vines overhead, 20489 and 20495 shafts of light, and 20490, 20493
-    and 20494 stones at the near edge. A new model in a box can't stand in for those: they need pieces put in their places.
+  - **Jungle Bash's arena**, of placed pieces (the user's word: "place pieces for all"), 45 lines. Its models are all in one
+    space, x from -5075 to 5075, the floor at up 0 from z -3203 (near) to 1142, the eye at up 2431 and z -5553 looking 35 degrees
+    down: 20481 the shell (banks, walls, the temple and its steps, every stone), 20492 the dirt floor, 20483 the backdrop behind
+    each side (its own space is the arena's less 104 across, 1516 up and 5040 away), 20487 flat pictures of leaves overhead, 20491
+    vines, 20490, 20493 and 20494 stones at the near edge, and 20489 and 20495 shafts of light, which stay the game's. As built:
+    - the floor a square cut from Temple Turmoil's dirt (`crop=`), with strips of it leant up 46 degrees as the rim on three sides;
+    - four banks of Jungle Boogie's grass leant up from the rim (20 degrees at the sides, 8 at the back, 3 at the front);
+    - the temple Papu's Pyramid's ziggurat, turned so its carved face and gold door look at the floor;
+    - Lost Ruins' walls (`H130_Big_Temple_Wall_Blue` behind, `H130_Big_wall_Blue` from the temple out to each side and down the
+      left, `H130_Blue_brick_trim_09` as the low broken walls by the near edge);
+    - Tiger Temple's stone face statue where the game's two pale stones stand, and `ZiggRoof01` and `03`, carved blocks, down the right;
+    - Tiger Temple's jungle cliff round the back and both sides, which closes the view on a wide screen, and Crash Cove's tree
+      leaves behind it as the backdrop;
+    - a clump of Jungle Boogie's canopy where each of the game's leaf pictures hangs, its vine for the three vines, and its mossy
+      rocks for the three near stones.
+
+    It's a first layout, by eye from shots in 4:3 and 16:9, for the user to say what to change: the pieces' places are near the
+    game's, their look is Nitro-Fueled's. `scratch/nf/arena.py` (not committed) writes the lines.
 - **Looking into Nitro-Fueled's models**:
   - `nfview` (`port/remaster/tools/nfview.c`, built by name: `cmake --build --preset windows-clang --target nfview`) draws any of
     its models to a PNG, a grid of them with numbers, read as the game reads them: `nfview OUT.png ARCHIVE MODEL...` or `@LIST`,
     a file of `ARCHIVE MODEL` lines. It prints each one's triangles, pictures and size, and with `--parts` each part's picture and
-    its points' colours, for one that comes out the wrong colour.
+    its points' colours, for one that comes out the wrong colour. `--plan` draws each from above, its front down the picture, with
+    a line at every tenth of its width and depth, and prints its extent: for choosing a `crop=`.
   - `port/remaster/tools/nfmat.py ARCHIVE.pak MODELPATH [OTHER.pak...]` (Python) prints which material file each of a model's draw
     calls names, whether it's in those archives, and each material's pictures and shader constants; `pak.py ARCHIVE OUTDIR` takes
     every file out of an archive (into `scratch/`: never committed). A prop's draw calls' vertex elements are in the log
     (`usage/index/type@offset`; usage 4 is a colour, read when it's floats or halves).
-  - What doesn't read right yet: a material of several layers (a mossy wall) shows only its first colour map, the moss; and some
-    leaves' pictures are white, coloured by something not found (`C1_Bush01`, `Shrub_Palm_02`, `FernAlien_01`).
+  - What doesn't read right yet: a material of two layers (a mossy wall) is drawn face by face, each face the stone or the moss,
+    not mixed across it; a decal that fades in (a patch of mud, a grass trim) is left out, so a model that's only decals isn't
+    read; and some leaves' pictures are white, coloured by something not found (`C1_Bush01`, `Shrub_Palm_02`, `FernAlien_01`).
 
 ## Nitro-Fueled's files
 
@@ -125,6 +162,17 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
   picture, cut out all round). A picture with only a few of them has none: they're its black ones.
 - A plant that sways (its material's `vertexWibbleEnabled`, or a `grassoutdoor` shader) has how far each point moves in its points'
   colours, not colours: they're read as white.
+- A material's shader is known by its settings' names (`igShaderConstantValue...`, each named `shader__setting`). An
+  `ubershaderblended` one mixes two colour maps, stone and its moss, by each point's fourth colour value (none is the first, all
+  the second; `flipVertAlphaHeight` turns it over). Its pictures are `igGraphicsTexture` objects, in the file in the order the
+  shader takes them: the first colour map, the second, then their normal maps. Here each face is the picture its points have more
+  of, and the first's faces are shaded towards the second's colour by how much of it they'd have. Those pictures' alpha is a
+  height for the shader, not how much shows, so it's ignored.
+- Whether a material's picture is cut out by its alpha is its `CAlphaClipBundle`'s flag (the byte 24 in: 1 for a leaf, 0 for
+  stone, wood and a crate); with the flag off and no blending (a bit, 0x20, of the material's own flags at 32) the picture is drawn
+  whole. Ground pictures have a height in their alpha, and were full of holes before.
+- A `gbufferdecal` material lies over the faces under it. One whose picture has sharp edges (a crate's lettering: nearly every
+  texel wholly there or not) is drawn, lifted a little off them; one that fades isn't.
 
 ## Not yet
 
@@ -132,10 +180,10 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
   skeleton from the game's moves, as hero packs do (`packfollow.c`); the drivers' skins have their weights.
 - Only on foot. Where a hero rides or holds something that's part of its model (Pogo's stick, a tank, the mallet, a keg, a cart, a fish,
   a dino, Ballistix), the game's own model stays until the new ones move: a stiff hero there has no prop and is the wrong size.
-- The new models are heroes and props, only what `draw_verts` draws, each in the place of one of the game's. An arena itself needs
-  more: Nitro-Fueled's tracks aren't Bash's arenas, so its walls, floor and leaves have to be put together from pieces (a line's
-  place, turn and size, several lines to one of the game's models), or the game's own faces given Nitro-Fueled's pictures. Effects
-  are a later step of the plan. No shadow map yet: the relit faces have the sun's slope but nothing casts.
+- The new models are heroes, props and an arena's placed pieces, only what `draw_verts` draws, each in the place of one of the
+  game's. Only Jungle Bash's arena is laid out; every other arena is the game's own, relit. Effects are a later step of the
+  plan. No shadow map yet: the relit faces have the sun's slope but nothing casts, and the new arena's pieces cast nothing on each
+  other.
 - Nitro-Fueled's skeleton is Havok's, in each driver's `behaviors/.../CharacterAssets/Driver<Name>.hkx` (Havok 2014 packfile:
   `hkaSkeleton`, bones `Bone_Root`, `Bone_Pelvis`, `Bone_L_Thigh`...), and its moves in `anims/Drivers/Driver<Name>.hka`.
 - Only Crash's archives have been read in the cloud. A hero's archives are found by the driver's name, exactly
