@@ -1,8 +1,8 @@
 # The remaster layer (a proof of concept)
 
 What Diablo II: Resurrected does, tried on the PC port: the game runs as it always has, and a second look is drawn from what it
-shows, swapped with one key. The plan, with what D2R's developers said about theirs, is in the project's plan document
-("Crash Bash remaster layer plan"); this is its first step, on a branch of its own.
+shows, swapped with one key. The plan, with what D2R's developers said about theirs and where each phase stands, is
+[REMASTER_PLAN.md](REMASTER_PLAN.md); this is its first step, on a branch of its own.
 
 ## Apart from the rest
 
