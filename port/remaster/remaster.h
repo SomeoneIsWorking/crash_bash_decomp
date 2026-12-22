@@ -23,6 +23,7 @@ typedef struct RemasterObject {
     MATRIX view;                 /* its model's points into the view, as the game projects them */
     int16_t min[3], max[3];      /* its model's extent this frame, in its own axes (y down) */
     int32_t layer, otz_add, ot_len; /* where its view puts it in the frame's order */
+    int32_t fade;                /* how far the game has faded it to black: 0 not at all, 0x1000 wholly */
     int32_t verts;               /* the game's points drawn: 0 for one that drew none */
     int32_t effect;              /* one of the game's own effects (remaster.c, Effects): which kind, or 0 */
     uint32_t effect_colour;      /* and its first face's colour this frame (0xBBGGRR, 128 a part its picture's own), and */
@@ -66,11 +67,18 @@ const RemasterObject *remaster_objects(int *count);
    w x h colours with red in the low byte and alpha in the top, while the remaster's look is on. NULL: the game's own (the
    look's off, or no picture of that hero) */
 const uint32_t *remaster_face(int hero, int tw, int th, int *w, int *h);
+/* The figure (model.h) whose face an icon of a model bank is, a boss's on the panel: 0 for one it has none for */
+int remaster_boss_face(int bank, int index);
 /* Whether the remaster's look is on in the game being drawn: draw.c's text is then made crisp, as the icons setting makes
    icons (gfx_texture_crisp) */
 int remaster_look(void);
 #else
 static inline int remaster_look(void) {
+    return 0;
+}
+static inline int remaster_boss_face(int bank, int index) {
+    (void)bank;
+    (void)index;
     return 0;
 }
 static inline const uint32_t *remaster_face(int hero, int tw, int th, int *w, int *h) {

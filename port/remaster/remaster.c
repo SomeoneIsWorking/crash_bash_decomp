@@ -20,6 +20,7 @@
 #include "nitro.h"
 #include "pose.h"
 #include "remaster.h"
+#include "skin.h"
 
 #define MAX_OBJECTS 512 /* (Space Bash's floor is 64 tiles, each a model of its own) */
 
@@ -49,14 +50,17 @@ static int bank_of(const struct subengine *sub) {
 }
 
 static int pose_slot(const RemasterObject *o) {
+    if (o->hero > 8) {
+        return 5 + o->hero - 9;
+    }
     return o->player >= 0 && o->player < REMASTER_POSE_SLOTS - 1 ? o->player : REMASTER_POSE_SLOTS - 1;
 }
 #define HEIGHTS 64
-static float Heights[9][HEIGHTS]; /* each hero's model's height in its last frames: the middle one sizes the new model, so neither a */
-static int NumHeights[9];         /* crouch nor arms up in a jump changes its size */
+static float Heights[REMASTER_FIGURES + 1][HEIGHTS]; /* each hero's model's height in its last frames: the middle one sizes the new model, so neither a */
+static int NumHeights[REMASTER_FIGURES + 1];         /* crouch nor arms up in a jump changes its size */
 static int TallestIn = -2;        /* the overlay those are for: a menu's models are another size than a game's */
 /* CRASHBASH_REMASTER_SNOOP: each model the game draws, once an overlay, logged with its extent, to find what to swap */
-#define SNOOP_MAX 512
+#define SNOOP_MAX 2048
 static struct {
     const void *dbase;
     int entity, verts;
@@ -580,6 +584,24 @@ static int hero_of(const struct subengine *sub, int *player) {
     if (bank >= 0 && Rides[bank]) {
         return 0;
     }
+    if (bank >= 0 && sub->entity >= 0x4000 && sub->entity < 0x5000) {
+        /* a boss: a model that moves is 0x4000 and up, 128 to each of its moves. The brothers share a model on foot, and one in
+           their tanks: each one's moves are his own */
+        int move = (sub->entity - 0x4000) >> 7, boss = 0;
+
+        *player = -1;
+        switch (bank) {
+        case DB_Papu: boss = REMASTER_PAPU; break;
+        case DB_ArenaBossBearArena: boss = move >= 5 && move != 8 ? REMASTER_BEAR : 0; break; /* (the others are his machine's) */
+        case DB_Oxide: boss = REMASTER_OXIDE; break;
+        case DB_ArenaBossKomodoKomodotank: boss = move < 3 ? REMASTER_JOE : REMASTER_MOE; break;
+        case DB_ArenaBossKomodoKomodo: boss = move < 3 ? REMASTER_MOE : REMASTER_JOE; break;
+        default: break;
+        }
+        if (boss != 0) {
+            return remaster_hero_mesh(boss) != NULL ? boss : 0;
+        }
+    }
     for (i = 0; i < 4; i++) {
         /* (a player's object can be what they ride, by itself: Ballistix's craft, Oxide Ride's jet. It isn't the hero, whose model
            is another object's) */
@@ -669,6 +691,10 @@ void remaster_take_face(const DrawFace *face) {
     }
 }
 
+/* (draw_skin: its model's faces are noted as they're drawn) */
+static int NumSkinFaces, Skinning;
+static void skin_take(const DrawFace *faces, const SVECTOR *v, const uint8_t *runs);
+
 int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *runs) {
     RemasterObject *o = Taking;
     const uint8_t *r;
@@ -735,9 +761,25 @@ int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *
         }
         HeroPointsOf[slot] = o->sub;
     }
+    if (o->prop >= 0 && faces != NULL && remaster_prop_fit(o->prop)->placed && !o->filler) {
+        if (o->verts == 0) {
+            int bank = bank_of(o->sub), p;
+
+            NumSkinFaces = Skinning = 0;
+            for (p = o->prop; p >= 0; p = remaster_prop_next(bank, o->entity, Drawn, p)) {
+                if (remaster_prop_fit(p)->skin > 0 && Skinning < 2) {
+                    Skinning = remaster_prop_fit(p)->keep > 0 || remaster_prop_fit(p)->skin_faces > 2 ? 2 : 1; /* (2: the game's colours are wanted too) */
+                }
+            }
+        }
+        if (Skinning) {
+            skin_take(faces, v, runs);
+        }
+    }
     if (o->verts == 0) {
         view_get(&o->view);
         o->layer = RenderState.layer;
+        o->fade = RenderState.modelDp;
         o->otz_add = RenderState.otzAdd;
         o->ot_len = RenderState.otLen;
         o->min[0] = o->min[1] = o->min[2] = 0x7FFF;
@@ -912,6 +954,7 @@ static void light_point(const RemasterObject *o, const RemasterMesh *m, const Fi
    of a frame's points, and working them out every frame was more time than the frame had. */
 typedef struct {
     const RemasterMesh *m;
+    int changes;
     const float *pos;
     int nvert;
     Fit f;
@@ -987,7 +1030,7 @@ static Baked *baked_piece(int slot, const RemasterObject *o, const RemasterMesh 
     Baked *b = &BakedPieces[slot];
     int v, i, j, turned = 0;
 
-    if (b->m != m || b->pos != m->pos || b->nvert != m->nvert || b->look != Lit || memcmp(&b->f, f, sizeof(*f)) != 0) {
+    if (b->m != m || b->changes != m->changes || b->pos != m->pos || b->nvert != m->nvert || b->look != Lit || memcmp(&b->f, f, sizeof(*f)) != 0) {
         SVECTOR *at = realloc(b->at, sizeof(*at) * (size_t)m->nvert);
         u32 *colour = at != NULL ? realloc(b->colour, sizeof(*colour) * (size_t)m->nvert) : NULL;
         uint8_t *yet = colour != NULL ? realloc(b->lit_yet, (size_t)m->nvert) : NULL;
@@ -1028,6 +1071,7 @@ static Baked *baked_piece(int slot, const RemasterObject *o, const RemasterMesh 
         b->m = m;
         b->look = Lit;
         b->pos = m->pos;
+        b->changes = m->changes;
         b->nvert = m->nvert;
         b->f = *f;
         turned = 1;
@@ -1663,6 +1707,105 @@ static void draw_sky(const RemasterObject *o, const RemasterMesh *m, const Remas
     was_name = name;
 }
 
+/* The faces of the game's model that's being drawn, for a surface to be put on them ("skin="): kept only while one's asked for */
+static SkinFace *SkinFaces;
+static int SkinRoom;
+
+static void skin_take(const DrawFace *faces, const SVECTOR *v, const uint8_t *runs) {
+    const uint8_t *r;
+    int i, j, k;
+
+    for (r = runs; r[1] != 0xFF; r += 2) {
+        for (i = 0; i < r[1]; i++, faces++) {
+            /* its picture's colour taken all together, too: most of a colour the game's faces have is there */
+            uint32_t mean = Skinning > 1 && !(r[0] & 1) ? draw_face_average(faces) : 0;
+            int flags = v[i + 2].pad, side; /* 1: it shows the other way round, 2: from both sides (prims.c, draw_verts) */
+
+            for (side = 0; side < ((flags & 2) ? 2 : 1); side++) {
+                SkinFace *f;
+
+                if (NumSkinFaces == SkinRoom) {
+                    SkinFace *more = realloc(SkinFaces, sizeof(*more) * (size_t)(SkinRoom + 512));
+
+                    if (more == NULL) {
+                        return;
+                    }
+                    SkinFaces = more;
+                    SkinRoom += 512;
+                }
+                f = &SkinFaces[NumSkinFaces];
+                for (k = 0; k < 3; k++) {
+                    int c = ((flags & 1) != 0) == (side == 0) ? k : (3 - k) % 3;
+
+                    f->at[k][0] = (float)v[i + c].vx;
+                    f->at[k][1] = -(float)v[i + c].vy;
+                    f->at[k][2] = -(float)v[i + c].vz;
+                    for (j = 0; j < 3; j++) {
+                        int own = (int)(faces->colour[c] >> (j * 8) & 0xFF);
+
+                        /* (a model that moves has no colours of its own: it's lit as it's drawn) */
+                        own = (faces->colour[c] & 0xFFFFFF) == 0 ? 128 : own;
+                        own = mean != 0 ? own * (int)(mean >> (j * 8) & 0xFF) / 128 : own;
+                        f->colour[k][j] = (uint8_t)(own > 255 ? 255 : own);
+                    }
+                }
+                NumSkinFaces++;
+            }
+        }
+        v += r[1] + 2;
+    }
+}
+
+/* One of the lines' surfaces on them: its model is kept until the faces or their colours change */
+static void draw_skin(const RemasterObject *o, const RemasterFit *fit, int prop, uint64_t name) {
+    static struct {
+        uint32_t hash;
+        int n;
+        RemasterMesh mesh;
+    } *made;
+    static int room;
+    const uint8_t *b = (const uint8_t *)SkinFaces;
+    uint32_t hash = 2166136261u;
+    size_t i;
+    Fit f;
+
+    if (NumSkinFaces == 0) {
+        return;
+    }
+    if (prop >= room) {
+        void *more = realloc(made, sizeof(*made) * (size_t)(prop + 64));
+
+        if (more == NULL) {
+            return;
+        }
+        made = more;
+        memset(&made[room], 0, sizeof(*made) * (size_t)(prop + 64 - room));
+        room = prop + 64;
+    }
+    for (i = 0; i < sizeof(*SkinFaces) * (size_t)NumSkinFaces; i++) {
+        hash = (hash ^ b[i]) * 16777619u;
+    }
+    if (made[prop].hash != hash || made[prop].n != NumSkinFaces) {
+        made[prop].hash = hash;
+        made[prop].n = NumSkinFaces;
+        made[prop].mesh.changes++;
+        if (!remaster_skin_make(&made[prop].mesh, SkinFaces, NumSkinFaces, remaster_prop_index(prop), fit->skin, fit->keep, fit->skin_faces,
+                                fit->box)) {
+            made[prop].mesh.ntri = 0;
+        }
+    }
+    if (made[prop].mesh.ntri == 0) {
+        return;
+    }
+    memset(&f, 0, sizeof(f));
+    f.kx = f.ky = f.kz = f.cs = f.tc = f.rc = 1;
+    f.shade = fit->shade;
+    memcpy(f.tint, fit->tint, sizeof(f.tint));
+    f.back = fit->back;
+    f.each = f.prop = 1;
+    draw_mesh(o, &made[prop].mesh, &f, 16 + remaster_prop_pictures(prop), name, prop);
+}
+
 static void draw_placed(const RemasterObject *o) {
     int bank = bank_of(o->sub), i, sky = -1;
 
@@ -1678,6 +1821,20 @@ static void draw_placed(const RemasterObject *o) {
         }
         gfx_clear(gaps ? 255 : Lit->clear[0], gaps ? 0 : Lit->clear[1], gaps ? 255 : Lit->clear[2]);
     }
+    if (PlacedAt != FrameNo && o->fade > 0) {
+        /* the game's fade to and from black: it dims each of its own faces, and the new pieces' light is worked out at each pixel.
+           So the whole view's darkened once, over all that's drawn in it and under the panel */
+        int extra = gfx_view_extra(), dark = o->fade >= 0x1000 ? 255 : o->fade * 255 / 0x1000, i;
+        DVECTOR xy[4];
+        u32 colour[4];
+
+        for (i = 0; i < 4; i++) {
+            xy[i].vx = (s16)(i & 1 ? ScreenRect->w + extra : -extra);
+            xy[i].vy = (s16)(i & 2 ? ScreenRect->h : 0);
+            colour[i] = 0x010101u * (u32)dark;
+        }
+        draw_plain_quad(o->layer, xy, colour, GFX_SUB);
+    }
     PlacedAt = FrameNo;
     /* and what's far off is in the arena's haze: none on the floor, most on what's behind it */
     gfx_haze(Lit->haze_from, Lit->haze_to, Lit->haze_much, Lit->haze[0], Lit->haze[1], Lit->haze[2]);
@@ -1689,6 +1846,10 @@ static void draw_placed(const RemasterObject *o) {
         int j;
 
         if (m == NULL) {
+            continue;
+        }
+        if (fit->skin > 0) {
+            draw_skin(o, fit, i, ((uint64_t)(uintptr_t)o->sub + (uint64_t)i * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D534B494E21ULL);
             continue;
         }
         if (fit->sky > 0) {
@@ -1961,6 +2122,8 @@ static void draw_new(const RemasterObject *o) {
     f.mx = mx * f.cs + mz * f.sn;
     f.mz = -mx * f.sn + mz * f.cs;
     f.my = m->min[1];
+    /* (the game's fade to and from black, as it dims its own faces) */
+    f.shade *= o->fade <= 0 ? 1 : o->fade >= 0x1000 ? 0 : 1 - (float)o->fade / 0x1000;
     /* a hero whose new model has a skeleton moves as the game's does (pose.c): its points are where the pose puts them, and it's
        fitted by its hips and its floor, not by the box round it */
     if (o->prop < 0 && m->nbones > 0 && Posing) {
@@ -2119,16 +2282,25 @@ int remaster_look(void) {
    standing for it fills it. The game's own faces are drawn wide to fill that, and so is the icon (the user's word: stretch
    them out): the head, without the clear margin round it, is as tall as the face's place and FACE_STRETCH times as wide
    as it would be unstretched, or as wide as the place if that's less.
-   Brio, Koala Kong and Rilla Roo have no icon in that game as it shipped, and keep the game's own. */
+   Those who joined that game later (Brio, Koala Kong, Rilla Roo and Komodo Moe) have theirs in its update. */
 #define FACE_STRETCH 1.45f
+int remaster_boss_face(int bank, int index) {
+    /* (their files' own pictures; the Bearminator's stays the game's: that bear has no icon) */
+    return bank == DB_Papu && index == 10                         ? REMASTER_PAPU
+           : bank == DB_ArenaBossKomodoKomodotank && index == 14  ? REMASTER_MOE
+           : bank == DB_ArenaBossKomodoKomodotank && index == 15  ? REMASTER_JOE
+           : bank == DB_ArenaBossOxideArena && index == 136       ? REMASTER_OXIDE
+                                                                  : 0;
+}
+
 const uint32_t *remaster_face(int hero, int tw, int th, int *w, int *h) {
-    static const int Racer[8] = { 1, 12, 15, 0, 3, 0, 11, 0 };
+    static const int Racer[REMASTER_FIGURES] = { 1, 12, 15, 40, 3, 41, 11, 45, 14, 9, 39, 20, 0 };
     static struct {
         uint32_t *rgba;
         int w, h, tried;
-    } Face[8];
+    } Face[REMASTER_FIGURES];
 
-    if (hero < 1 || hero > 8 || Racer[hero - 1] == 0 || tw < 1 || th < 1 || !settings()->remaster || launcher_open()) {
+    if (hero < 1 || hero > REMASTER_FIGURES || Racer[hero - 1] == 0 || tw < 1 || th < 1 || !settings()->remaster || launcher_open()) {
         return NULL;
     }
     if (!Face[hero - 1].tried) {
@@ -2141,7 +2313,7 @@ const uint32_t *remaster_face(int hero, int tw, int th, int *w, int *h) {
                  Racer[hero - 1]);
         /* (not while the models' reader is in an archive: remaster_reading) */
         remaster_reading(1);
-        icon = nitro_read_picture("juicedomain_race.pak", file, nitro_folder(), &iw, &ih, 0);
+        icon = nitro_read_picture(Racer[hero - 1] > 26 ? "update2.pak" : "juicedomain_race.pak", file, nitro_folder(), &iw, &ih, 0);
         remaster_reading(0);
         /* the head's own box in the icon: what isn't clear */
         x0 = iw, x1 = -1, y0 = ih, y1 = -1;

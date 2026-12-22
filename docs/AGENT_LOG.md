@@ -146,7 +146,8 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 ## Open leads
 
 - **Remaster, the arenas' wants (2026-12-22):** what the layouts of the other minigames wanted and isn't made (REMASTER.md,
-  The other minigames): Oxide's ship (the second half of his fight, all the game's own: no pieces are laid out for it), a round or cut-out ground sheet (the round floors stay the game's), a moving
+  The other minigames): `skin=` on the round floors that stay the game's (Mallet Mash, Keg Kaboom, Dragon Drop, Polar Push, the Dash tracks: it's
+  made for that, and used only for the bosses so far), a round or cut-out ground sheet (the round floors stay the game's), a moving
   picture for water and lava, a piece that glows unlit, `tilt=`/`roll=` on a model with a box, and the haze going by the
   depth of pieces behind a floor of the game's (Dante's crystal arena has no haze for it). Riding and holding heroes are
   the game's models in every one of these levels, which is most of what a player looks at there.
@@ -725,6 +726,11 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-22 (the bosses): the user's word, all the bosses. Papu, the Komodo brothers and Oxide are Nitro-Fueled's racers and
+  the Bearminator its giant polar bear, moving as the game's do (REMASTER.md, The bosses); Oxide's ship is laid out; `skin=` puts
+  a new surface on the game's own shape; the game's fade takes the new pieces with it; the bosses' faces, and Brio's, Kong's
+  and Rilla Roo's, on the panel. `playtest.mjs bosses` and `modes` pass with it on. Gotcha: `ox.sh` (scratch) plays a whole
+  fight through the menus; `--mode` alone leaves Oxide's on hold.
 - 2026-12-22 (later): the user's word, fix what looked wrong in the new arenas. Missing parts were a 20,000-triangle limit:
   scenery is simplified to 10,000 now (`simplify.c`), which put the four slow arenas at full speed. Arenas popped in because
   the level's map load never told the reader; it does now, reading is 4 to 7 times faster, and the load waits for it. Oxide

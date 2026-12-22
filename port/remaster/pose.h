@@ -5,8 +5,8 @@
 #include "common.h"
 #include "model.h"
 
-/* the heroes drawn at once that can each be posed: a player's (0 to 3), and one that's no player's */
-#define REMASTER_POSE_SLOTS 5
+/* the figures drawn at once that can each be posed: a player's hero (0 to 3), one that's no player's, and each boss */
+#define REMASTER_POSE_SLOTS (5 + REMASTER_FIGURES - 8)
 
 typedef struct {
     const float *pos, *normal; /* the model's points and normals as it's posed, in its own axes: nvert * 3 each */
@@ -18,7 +18,7 @@ typedef struct {
 /* A hero's new model (one with a skeleton) posed as the game's hero is this frame: v, the n points of the game's model as it drew
    them (bank: which of the bank's models it is). 0 if it can't be: no skeleton, a model that isn't the hero on foot (only those
    have a map of where their joints are: bash/packtemplate.h), or bones the pose needs that the skeleton hasn't. slot: which hero
-   on screen, 0 to REMASTER_POSE_SLOTS - 1, each with its own room. */
+   on screen, 0 to REMASTER_POSE_SLOTS - 1, each with its own room. A boss's joints are lists of points instead (pose.c, Bosses). */
 int remaster_pose(int slot, int hero, int bank, const RemasterMesh *m, const SVECTOR *v, int n, RemasterPosed *out);
 
 #endif

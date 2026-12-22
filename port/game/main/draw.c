@@ -440,6 +440,21 @@ static const GfxTex *tex_of(u16 image, u16 palette) {
             return face;
         }
     }
+    if (DrawingSprite && ts != &HeroModelBank[DB_Interface].textures && remaster_look()) {
+        /* PC: a boss's, from his own file: the remaster's too */
+        s32 bank, fw, fh, who;
+
+        for (bank = 0; bank < DB_COUNT && ts != &HeroModelBank[bank].textures; bank++) {
+        }
+        who = remaster_boss_face(bank, im->index);
+        if (who != 0) {
+            const u32 *art = remaster_face(who, t->w, t->h, &fw, &fh);
+
+            if (art != NULL) {
+                return gfx_texture_art_smooth(0x52454D4153464143ULL + (uint64_t)who, art, fw, fh, t->w, t->h);
+            }
+        }
+    }
     if (OwnerSub != NULL && DrawingSprite) {
         const GfxTex *face = extra_hero_portrait(OwnerSub, t->w, t->h);
 

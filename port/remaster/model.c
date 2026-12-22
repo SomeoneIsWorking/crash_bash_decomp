@@ -16,14 +16,16 @@
 #include "model.h"
 #include "nitro.h"
 
-#define MAX_HEROES 8
+#define MAX_HEROES REMASTER_FIGURES
 #define MAX_IMAGE_SIDE 512
 
-static const char *const HeroFiles[MAX_HEROES] = { "crash", "coco", "cortex", "brio", "tiny", "kong", "dingodile", "kanga" };
+static const char *const HeroFiles[MAX_HEROES] = { "crash", "coco", "cortex", "brio", "tiny", "kong", "dingodile", "kanga",
+                                                  "papu", "komodojoe", "komodomoe", "oxide", "polarbear" };
 /* the stand-ins' body and head colours, 0xRRGGBB */
 static const uint32_t HeroColours[MAX_HEROES][2] = {
     { 0xE8701C, 0xE8701C }, { 0xF0A0C0, 0xF2C49A }, { 0xF0D040, 0xF2D0A8 }, { 0xE8E8E0, 0x88C060 },
     { 0xC89048, 0xD8A858 }, { 0x9090A0, 0xA8A8B8 }, { 0x6A8A3A, 0x8AA04A }, { 0xC86428, 0xD88040 },
+    { 0xE0A050, 0xE0A050 }, { 0x60A040, 0x60A040 }, { 0x909030, 0x909030 }, { 0x50A050, 0x50A050 }, { 0xF0F0E8, 0xF0F0E8 },
 };
 
 static RemasterMesh Meshes[MAX_HEROES];
@@ -614,6 +616,20 @@ static void *load_from(const char *dir, const char *name, size_t *size) {
     return SDL_LoadFile(path, size);
 }
 
+/* The Bearminator's: no racer, but Crash 2's giant polar bear, in the levels he sits in */
+static int read_bear(RemasterMesh *m) {
+    static const char *const In[] = { "h100_hub_chunk_glacier_park.pak", "t143_polar_pass.pak" };
+    int i;
+
+    for (i = 0; i < (int)SDL_arraysize(In); i++) {
+        if (nitro_read_figure(m, In[i], "actors/Octane/Levels/Global/Props/GiantPolarBear.igz", nitro_folder(), 1)) {
+            return 1;
+        }
+        remaster_mesh_free(m);
+    }
+    return 0;
+}
+
 static void load_hero(int i) {
     size_t size = 0;
     void *glb;
@@ -629,7 +645,7 @@ static void load_hero(int i) {
             remaster_note("remaster: remaster/%s.glb isn't a glTF with triangles", HeroFiles[i]);
         }
         remaster_mesh_free(&Meshes[i]);
-        if (nitro_read_hero(&Meshes[i], i + 1, nitro_folder())) {
+        if (i + 1 == REMASTER_BEAR ? read_bear(&Meshes[i]) : nitro_read_hero(&Meshes[i], i + 1, nitro_folder())) {
             Source[i] = "Nitro-Fueled";
         } else if (getenv("CRASHBASH_REMASTER_STANDINS") != NULL) {
             /* a stand-in only when asked for, to see the layer working without any art */
@@ -7223,18 +7239,16 @@ static const char *const BuiltIn[] = {
     "141 20484-20485 - -",
     /* the deck: a round plate (the model is a shallow dome: kept thin, so its rim is at the floor's height) on ice, with riveted plates let into */
     /* it: three sheets inside its circle, one picture at one size from one middle, so they join; all on the floor's own model */
-    "141 20483 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/T243_Electron_Avenue_Buildingkit_Large_Disc.igz "
-    "tint=95,150,140 shade=0.8 box=-2611,2611,-60,2,-2611,2611",
-    "141 20483 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/T243_Electron_Avenue_Buildingkit_Large_Disc.igz "
-    "tint=190,235,255 box=-2520,2520,-832,-50,-2520,2520",
-    "141 20483 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
-    "box=-1850,1850,-1272,-55,-1850,1850",
     "141 20483 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
-    "ground=7 tint=120,205,185 shade=0.9 box=-2100,2100,4,8,-1160,1160",
+    "ground=1 skin=950 faces=up tint=135,215,195 shade=0.85 box=-9000,9000,-9000,9000,-9000,9000",
     "141 20483 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
-    "ground=5 tint=120,205,185 shade=0.9 box=-1500,1500,6,10,-1873,1873",
-    "141 20483 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
-    "ground=3 tint=120,205,185 shade=0.9 box=-900,900,8,12,-2225,2225",
+    "ground=1 skin=520 faces=sides tint=95,150,140 shade=0.8 box=-9000,9000,-9000,9000,-9000,9000",
+    "141 16384-17535 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ground=1 skin=700 keep=1 shade=1.05 box=-9000,9000,-9000,9000,-9000,9000",
+    "141 8200-8201 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ground=1 skin=950 faces=up tint=135,215,195 shade=0.85 box=-9000,9000,-9000,9000,-9000,9000",
+    "141 8200-8201 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ground=1 skin=520 faces=sides tint=95,150,140 shade=0.8 box=-9000,9000,-9000,9000,-9000,9000",
     /* snow banks at the sides, floes, icebergs, far peaks */
     "141 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Snowmound_01.igz "
     "whole turn=75 box=-9268,-4712,-1077,450,-5185,-629",
@@ -7324,7 +7338,7 @@ static const char *const BuiltIn[] = {
     "92 8223 a214_temple_turmoil.pak ColorMap,textures@!levels!Octane!Global!Skybox!T121_Slide_Coliseum!T121_Stars`tga,101.igz "
     "ground=1 sky=4 back box=0,8000,0,10,0,8000",
     "92 8223 t223_deep_sea_driving.pak models/Levels/Octane/T223_Deep_Sea_Driving/T223_Deep_Sea_Driving_Assets/T223_Deep_Sea_Driving_Magma_sphere.igz "
-    "whole back tint=255,170,200 shade=1.5 box=6721,12279,3500,8700,18214,23786",
+    "whole back tint=255,95,40 shade=1.1 box=7255,11745,3900,8100,18750,23250",
     "92 8223 t255_hyper_spaceway.pak models/Levels/Octane/T255_Hyper_Spaceway/T255_asteroide.igz "
     "whole turn=315 back tint=230,200,180 box=2531,3701,422,861,18589,19760",
     "92 8223 t255_hyper_spaceway.pak models/Levels/Octane/T255_Hyper_Spaceway/T255_asteroide.igz "
@@ -7363,6 +7377,64 @@ static const char *const BuiltIn[] = {
     "tint=205,180,255 turn=45 box=-3646,3473,-2318,2471,-2083,2484",
     "92 20503 a224_frozen_frenzy.pak models/Levels/Octane/T221_Meteor_Gorge/T221_Meteor_Gorge_Cliff_01.igz "
     "tint=255,215,185 box=-994,1007,-1052,1298,-932,1252",
+    "92 20501 t255_hyper_spaceway.pak models/Levels/Octane/T255_Hyper_Spaceway/T255_asteroide.igz "
+    "tint=215,190,255 turn=135 box=-2110,2150,-2367,2044,-1557,1827",
+    "92 20502 a224_frozen_frenzy.pak models/Levels/Octane/T221_Meteor_Gorge/T221_Meteor_Gorge_Cliff_01.igz "
+    "tint=255,220,195 box=-2177,1948,-2387,1498,-1677,1859",
+    "92 20504 t255_hyper_spaceway.pak models/Levels/Octane/T255_Hyper_Spaceway/T255_asteroide.igz "
+    "tint=195,180,240 turn=90 box=-1940,1958,-871,2175,-960,1922",
+    /* the stations flown through: the game's shapes, which are flown round and hit, in Oxide Station's plates and the game's colours */
+    "92 20481-20488 t154_oxide_station.pak ColorMap,textures@!levels!Octane!T154_Oxide_Station!T154_Wall_Chunk01_C`tga,111.igz "
+    "ground=1 skin=1500 keep=0.85 faces=cool shade=1.0 box=-20000,20000,-20000,20000,-20000,20000",
+    "92 20481-20488 a224_frozen_frenzy.pak ColorMap,textures@!levels!Octane!T221_Meteor_Gorge!T221_Cliff_01_C`tga,111.igz "
+    "ground=1 skin=2600 keep=0.8 faces=warm shade=1.5 box=-20000,20000,-20000,20000,-20000,20000",
+    "92 20491-20496 t154_oxide_station.pak ColorMap,textures@!levels!Octane!T154_Oxide_Station!T154_Wall_Chunk01_C`tga,111.igz "
+    "ground=1 skin=1500 keep=0.85 faces=cool shade=1.0 box=-20000,20000,-20000,20000,-20000,20000",
+    "92 20491-20496 a224_frozen_frenzy.pak ColorMap,textures@!levels!Octane!T221_Meteor_Gorge!T221_Cliff_01_C`tga,111.igz "
+    "ground=1 skin=2600 keep=0.8 faces=warm shade=1.5 box=-20000,20000,-20000,20000,-20000,20000",
+    "92 20505-20506 t154_oxide_station.pak ColorMap,textures@!levels!Octane!T154_Oxide_Station!T154_Wall_Chunk01_C`tga,111.igz "
+    "ground=1 skin=1500 keep=0.85 faces=cool shade=1.0 box=-20000,20000,-20000,20000,-20000,20000",
+    "92 20505-20506 a224_frozen_frenzy.pak ColorMap,textures@!levels!Octane!T221_Meteor_Gorge!T221_Cliff_01_C`tga,111.igz "
+    "ground=1 skin=2600 keep=0.8 faces=warm shade=1.5 box=-20000,20000,-20000,20000,-20000,20000",
+    /* Oxide's ship, the second half: the floor's own shape in his station's plates, the goals' strips, his station's machines for its towers */
+    "92 20489 a214_temple_turmoil.pak ColorMap,textures@!levels!Octane!Global!Skybox!T121_Slide_Coliseum!T121_Stars`tga,101.igz "
+    "ground=1 sky=4 back box=0,8000,0,10,0,8000",
+    "92 20489 t154_oxide_station.pak ColorMap,textures@!levels!Octane!T154_Oxide_Station!T154_Floor01_C`tga,111.igz "
+    "ground=1 skin=1150 faces=up tint=175,125,255 shade=0.75 box=-2900,2900,-60,60,-3200,2900",
+    "92 20489 t243_electron_avenue.pak ColorMap,textures@!levels!Octane!T243_Electron_Avenue!tiles_C`tga,111.igz "
+    "ground=1 tint=120,110,255 shade=1.2 box=-2312,-2040,16,24,-1520,1520",
+    "92 20489 t243_electron_avenue.pak ColorMap,textures@!levels!Octane!T243_Electron_Avenue!tiles_C`tga,111.igz "
+    "ground=1 tint=120,110,255 shade=1.2 box=2040,2312,16,24,-1520,1520",
+    "92 20489 t243_electron_avenue.pak ColorMap,textures@!levels!Octane!T243_Electron_Avenue!tiles_C`tga,111.igz "
+    "ground=3.54 tint=120,110,255 shade=1.2 box=-1539,1539,16,24,2040,2328",
+    "92 20489 t243_electron_avenue.pak ColorMap,textures@!levels!Octane!T243_Electron_Avenue!tiles_C`tga,111.igz "
+    "ground=3.54 tint=120,110,255 shade=1.2 box=-1539,1539,16,24,-2328,-2040",
+    "92 20489 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_TechPart06.igz "
+    "tint=170,130,255 shade=0.5 box=-2650,2650,-2700,-70,-2750,2650",
+    "92 20489 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_TechPart_03.igz "
+    "whole tint=190,150,255 shade=0.62 lamp=90,220,60,0.55,2.5,0,0,300 box=-8018,-2982,-1900,3300,4682,9718",
+    "92 20489 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_Tech_Part01.igz "
+    "whole turn=200 tint=190,150,255 shade=0.62 box=-3396,296,-1100,3300,4054,7746",
+    "92 20489 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_TechPart04.igz "
+    "whole turn=180 tint=190,150,255 shade=0.62 lamp=230,120,40,0.5,2.5,0,0,300 box=-324,4324,-1500,3500,4626,7774",
+    "92 20489 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_Tech_Part02.igz "
+    "whole turn=150 tint=190,150,255 shade=0.62 box=2408,6292,-1300,3300,2958,6842",
+    "92 20489 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_TechPart07.igz "
+    "whole turn=210 tint=190,150,255 shade=0.62 box=3356,6844,-2000,1900,1356,4844",
+    "92 20489 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_Tech_Part02.igz "
+    "whole turn=30 tint=190,150,255 shade=0.62 box=-6192,-2308,-1500,3100,958,4842",
+    "92 20489 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_TechPart06.igz "
+    "whole tint=190,150,255 shade=0.62 lamp=80,220,50,1,2.5,0,0,300 box=-1224,1624,-1700,900,7608,10392",
+    "92 20489 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_TechPart_03.igz "
+    "whole tint=190,150,255 shade=0.62 box=4682,9718,-1900,3300,5082,10118",
+    "92 20489 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_Shell_Pipes04.igz "
+    "whole tint=190,150,255 shade=0.62 box=-8451,-5349,-3200,3800,2567,5833",
+    "92 20489 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_Shell_Pipes04.igz "
+    "whole turn=180 tint=190,150,255 shade=0.62 box=6049,9151,-3200,3800,2667,5933",
+    "92 20489 t154_oxide_station.pak models/Characters/Octane/Cutscene/mothership_work.igz "
+    "whole turn=205 back shade=1.3 box=-12960,-4040,4300,6200,12540,21460",
+    "92 20489 t223_deep_sea_driving.pak models/Levels/Octane/T223_Deep_Sea_Driving/T223_Deep_Sea_Driving_Assets/T223_Deep_Sea_Driving_Magma_sphere.igz "
+    "whole back tint=255,95,40 shade=1.1 box=9255,13745,2900,7100,18250,22750",
     /* Oxide Ride: to here */
 };
 
@@ -8103,6 +8175,13 @@ static void add_prop(const char *line) {
             p->fringe = atoi(word + 7);
         } else if (strncmp(word, "most=", 5) == 0) {
             p->most = atoi(word + 5);
+        } else if (strncmp(word, "skin=", 5) == 0) {
+            p->fit.skin = (float)atof(word + 5);
+        } else if (strncmp(word, "keep=", 5) == 0) {
+            p->fit.keep = (float)atof(word + 5);
+        } else if (strncmp(word, "faces=", 6) == 0) {
+            p->fit.skin_faces = strcmp(word + 6, "up") == 0 ? 1 : strcmp(word + 6, "sides") == 0 ? 2
+                                : strcmp(word + 6, "warm") == 0 ? 3 : strcmp(word + 6, "cool") == 0 ? 4 : 0; /* (skin.h) */
         } else if (strncmp(word, "sky=", 4) == 0) {
             p->fit.sky = (float)atoi(word + 4);
         } else if (strcmp(word, "back") == 0) {
@@ -8128,7 +8207,7 @@ static void add_prop(const char *line) {
     }
     /* (a ground's tint is in its points' colours already: ground_mesh) */
     for (i = 0; i < 3; i++) {
-        p->fit.tint[i] = p->ground && p->fit.sky <= 0 ? 1 : p->tint[i] / 255;
+        p->fit.tint[i] = p->ground && p->fit.sky <= 0 && p->fit.skin <= 0 ? 1 : p->tint[i] / 255;
     }
     p->group = line_group(bank, p->fit.with);
     if (AddingGroup >= 0 && p->group != AddingGroup) {
@@ -8173,7 +8252,11 @@ static void add_prop(const char *line) {
         }
     }
     if (p->ground) {
-        i = p->fit.placed && ground_mesh(&p->mesh, archive, file, p->ground, p->rim, p->fit.box, p->tint);
+        /* (a sky's, or a surface for the game's own shape: only its picture's wanted) */
+        static const float Any[6] = { 0, 1000, 0, 10, 0, 1000 };
+        const float *box = p->fit.skin > 0 || p->fit.sky > 0 ? Any : p->fit.box;
+
+        i = p->fit.placed && ground_mesh(&p->mesh, archive, file, p->ground, p->rim, box, p->tint);
         /* (a strip of grass can be cut from a sheet of it, as from a piece of a model) */
         if (i && p->fringe != 0 && !fringe_mesh(&p->mesh, p->fringe, p->wander, p->fit.box[0] * 0.013f + p->fit.box[4] * 0.007f, p->bend, fringe_rise(&p->fit))) {
             remaster_note("remaster: model %d entity %s: no fringe made of %s's %s", bank, entity, archive, file);

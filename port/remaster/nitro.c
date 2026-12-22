@@ -1306,12 +1306,14 @@ static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image, in
 /* What each hero's archives are called in that game, its driver's name, in the order to try (the game's hero_name order). The later
    Grand Prix drivers have short codes, and their archives are files of the update's own (update2.pak): N. Brio's model is NBO's, his
    materials NBrio's. */
-static const char *const HeroKeys[8][4] = {
+static const char *const HeroKeys[REMASTER_FIGURES][4] = {
     { "crash" }, { "coco" }, { "cortex" }, { "nbo", "nbrio" },
     { "tinytiger", "tiny" }, { "kkg", "koalakong" }, { "dingodile" }, { "rra", "rrr", "rillaroo" },
+    { "papupapu" }, { "komodojoe" }, { "kme", "komodomoe" }, { "nitrosoxide" }, { NULL },
 };
 /* and a word its model's name has, to know which of two codes is it */
-static const char *const HeroWords[8] = { "crash", "coco", "cortex", "brio", "tiny", "koala", "dingo", "rilla" };
+static const char *const HeroWords[REMASTER_FIGURES] = { "crash", "coco", "cortex", "brio", "tiny", "koala", "dingo", "rilla",
+                                                       "papu", "komodojoe", "moe", "oxide", "bear" };
 
 #define MAX_SOURCES 1024
 
@@ -1927,7 +1929,7 @@ int nitro_read_hero(RemasterMesh *m, int hero, const char *dir) {
     memset(&skins, 0, sizeof(skins));
     memset(&mats, 0, sizeof(mats));
     memset(&g, 0, sizeof(g));
-    if (hero < 1 || hero > 8 || dir == NULL) {
+    if (hero < 1 || hero > REMASTER_FIGURES || dir == NULL) {
         return 0;
     }
     list = sources_in(dir);
@@ -2055,6 +2057,10 @@ uint32_t *nitro_read_picture(const char *archive, const char *file, const char *
 }
 
 int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, const char *dir) {
+    return nitro_read_figure(m, archive, file, dir, 0);
+}
+
+int nitro_read_figure(RemasterMesh *m, const char *archive, const char *file, const char *dir, int bones) {
     Sources *list;
     Pak *k, *shared = NULL;
     const PakFile *f;
@@ -2085,8 +2091,11 @@ int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, con
         shared = kept_source(list, "permanent.pak");
     }
     m->max_side = 256;
+    if (bones && !read_skeleton(&g, m)) {
+        remaster_note("remaster: %s's %s has no skeleton that can be read", archive, file);
+    }
     Describe = 1;
-    read_calls(&g, md, k, shared, m, f->path, 0);
+    read_calls(&g, md, k, shared, m, f->path, bones);
     Describe = 0;
     ok = remaster_mesh_finish(m);
 done:

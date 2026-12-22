@@ -588,8 +588,8 @@ What plays is the game's own, or stands exactly where the game has it; what's ar
   (round, and a sheet is a rectangle).
 - **The bosses** (43, 50, 141, 92). Papu's lava pit, a stone slab on each of his 49 tiles; the Komodo brothers' yard on a moon;
   the Bearminator's round deck on a sea among icebergs; a rock on each of Oxide Ride's asteroids. The bosses, their machines
-  and shots are the game's. Oxide Ride has a second half, in an arena
-  in his ship: that's all the game's, with no pieces laid out for it.
+  and shots are the game's. (The bosses
+  themselves and Oxide's ship came after: The bosses, below.)
 
 In all of them the heroes that ride or hold something (a pogo stick, a kart, a bear, a tank, a mount, a jet, Ballistix's craft)
 are the game's models, as are the balls, shots, pickups and effects. Water and lava sheets are still pictures. Round floors
@@ -611,6 +611,36 @@ crystal arenas of Manic Panic and Ring Ding 10.2 s). Jungle Bash is 15.5 s. All 
 play tests' bosses (four wins) and modes (39) pass with it on: `PLAYTEST_FLAGS="--remaster --widescreen"`. That found a crash still
 shots couldn't: half way through Oxide Ride an object points into the middle of a model bank's entry, and `remaster_owner` wrote
 to an index worked out from it, with the look off too (`bank_of` checks it now). None of it has been played by hand.
+
+### The bosses
+
+The bosses are Nitro-Fueled's own: Papu Papu, Komodo Joe, Nitros Oxide and (from the update, `DriverKME`) Komodo Moe race in it, and
+Crash 2's giant polar bear is in two of its levels, who does for the Bearminator. They're figures 9 to 13 (model.h), after the
+eight heroes, read at the start with them.
+
+- **They move as the game's do** (`pose.c`). The racers are posed as the heroes are, but by a map of their own (`Bosses`): each
+  joint is the middle of a few of the game's model's points, by their numbers. Those were found from every frame of each fight
+  (`CRASHBASH_REMASTER_DUMP`): `rigid.py` groups the points that keep their distances whatever the boss does, and `bossmap.py`
+  picks the elbows as what stays steadiest between shoulder and hand, checks each limb's length over all the frames, and writes
+  the map. Where the game has only an upper half (Oxide in his craft, the brothers in their tanks), what hangs from the new
+  model's hips is drawn to a point inside them.
+- **The bear** goes on all fours in that game, so `pose_bear` sits him up in his hatch: chest raised, forelegs for arms with the
+  paws where the game's hands are, his head nodding and thrown back to laugh as the game's is, his jaw with it, his back half gone.
+- **The game's shape with a new surface** (`skin=N`, `skin.c`): the game's own faces, as it draws them that frame, with one of
+  Nitro-Fueled's pictures laid over them, lit and in shadow as the pieces are. For what must keep its shape to be played on: the
+  Bearminator's deck loses pieces as the fight goes on, and that's three models with holes to fall through. `faces=up`, `sides`,
+  `warm` or `cool` and the line's box choose which faces, `keep=` how much of the game's own colours. This is what the round lawns
+  and yards and Polar Push's floors were wanting; they haven't been given it yet.
+- **Oxide's ship**, the second half of his fight, is laid out: the floor's own shape in his station's plates, goal strips as
+  Crashball's, the station's machines for its towers. In the first half the stations flown past have a surface each, metal and rock.
+- **The game's fade** to and from black dims each of its faces, which the new pieces, lit at each pixel, didn't follow: arenas
+  appeared at once at a level's start, and Oxide's planet was a black disc on the stars. The view's darkened as a whole now.
+- **The faces on the panel** are that game's icons for the four racers, and for Brio, Koala Kong and Rilla Roo, whose icons are in
+  the update's `update2.pak`. The Bearminator keeps the game's.
+
+What's still the game's in these fights: the player when riding, Papu's small helpers, the Komodos' fort, the tanks and craft, the
+robot bears, shots and mines, and the ship's ball pads. The four fights play through to a win with it on, at full speed at the
+user's settings (15.0, 15.1 and 15.0 s of 15; the ship 20.7 s of 20).
 
 The props' table (`REMASTER_MAX_PROPS`) holds 8,000; the built-in lines make about 5,600, a line of a range of models one for
 each. A line past the table's end isn't read, and the log says so once.

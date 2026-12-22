@@ -223,7 +223,7 @@ target_link_libraries(crashbash PRIVATE ZLIB::ZLIB)
 target_include_directories(crashbash PRIVATE ${cgltf_SOURCE_DIR})
 # The remaster layer, its own part, only with BASH_REMASTER (above): built as the game's C is, as it reads the game's own
 if(BASH_REMASTER)
-  add_library(remaster OBJECT remaster/remaster.c remaster/model.c remaster/nitro.c remaster/simplify.c remaster/lzma.c remaster/pose.c)
+  add_library(remaster OBJECT remaster/remaster.c remaster/skin.c remaster/model.c remaster/nitro.c remaster/simplify.c remaster/lzma.c remaster/pose.c)
   target_include_directories(remaster PRIVATE game/include ${cgltf_SOURCE_DIR})
   target_compile_options(remaster PRIVATE $<TARGET_PROPERTY:game,COMPILE_OPTIONS>)
   if(TARGET SDL3::SDL3-static)

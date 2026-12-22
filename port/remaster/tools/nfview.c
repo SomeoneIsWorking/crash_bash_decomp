@@ -447,7 +447,7 @@ int main(int argc, char **argv) {
         int x0 = i % cols * Cell, y0 = i / cols * Cell;
 
         /* "hero N": a hero's driver, as the game reads it (1 to 8) */
-        if (strcmp(Archives[i], "hero") == 0 ? nitro_read_hero(&m, atoi(Files[i]), nitro) : nitro_read_model(&m, Archives[i], Files[i], nitro)) {
+        if (strcmp(Archives[i], "hero") == 0 ? nitro_read_hero(&m, atoi(Files[i]), nitro) : nitro_read_figure(&m, Archives[i], Files[i], nitro, getenv("NFVIEW_BONES") != NULL)) {
             /* NFVIEW_MOST=N: brought down to so many triangles, as the game's "most=N" */
             if (getenv("NFVIEW_MOST") != NULL) {
                 Uint64 from = SDL_GetTicks();
@@ -458,6 +458,15 @@ int main(int argc, char **argv) {
             draw(&m, x0, y0, yaw * 3.14159265f / 180, pitch * 3.14159265f / 180);
             printf("%d: %s %s: %d triangles, %d pictures, %.2f wide, %.2f tall, %.2f deep\n", i, Archives[i], Files[i], m.ntri, m.nimages,
                    m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2]);
+            if (getenv("NFVIEW_BONES") != NULL) {
+                int b;
+
+                for (b = 0; b < m.nbones; b++) {
+                    printf("%s%s(%d) %.2f,%.2f,%.2f", b % 6 == 0 ? "\n   " : "  ", m.bone_name[b], m.bone_parent[b], m.bone_at[b * 3],
+                           m.bone_at[b * 3 + 1], m.bone_at[b * 3 + 2]);
+                }
+                printf("\n");
+            }
             if (Plan || parts) {
                 printf("   x %.2f to %.2f, up %.2f to %.2f, z %.2f to %.2f\n", m.min[0], m.max[0], m.min[1], m.max[1], m.min[2], m.max[2]);
             }

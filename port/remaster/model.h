@@ -50,12 +50,16 @@ typedef struct {
     float *bone_at;            /* nbones * 3: where its joint is as the model rests */
     unsigned char *skin_bone;  /* nvert * 4: the bones a point moves with, */
     unsigned char *skin_share; /* nvert * 4: and how much with each, of 255 together (all 0: with none) */
+    int changes;    /* counted up when it's made anew in the same place (a "skin=" whose shape has moved) */
     int standin;    /* made here, not read from a file */
     int max_side;   /* its pictures made no bigger than this on a side (0: 512): a prop's small on screen, and the atlas has no
                        smaller copies, so a big picture there sparkles into a smear */
 } RemasterMesh;
 
-/* Hero n's model (1 to 8, the game's hero_name: crash, coco, cortex, brio, tiny, kong, dingodile, kanga), read once: remaster/NAME.glb
+/* The figures drawn anew: the eight heroes by the game's own numbers (hero_name), then the bosses who race in Nitro-Fueled too */
+enum { REMASTER_PAPU = 9, REMASTER_JOE, REMASTER_MOE, REMASTER_OXIDE, REMASTER_BEAR, REMASTER_FIGURES = REMASTER_BEAR };
+
+/* Hero n's model (1 to 8, the game's hero_name: crash, coco, cortex, brio, tiny, kong, dingodile, kanga; then the bosses), read once: remaster/NAME.glb
    beside the program or in the user's folder, or else that hero from the Nitro-Fueled archives in remaster/nitro/. With neither, a
    stand-in of the hero's colours if CRASHBASH_REMASTER_STANDINS is set. NULL for none, and until all are read (remaster_models_ready). */
 const RemasterMesh *remaster_hero_mesh(int hero);
@@ -87,6 +91,12 @@ typedef struct {
                         is a splash of paint on sand is a weak colour taken all together */
     float paint_strength, paint_from[3];
     float shade;     /* "shade=N": times as bright (a plant of another game's brighter level, darkened to this one's) */
+    float skin;      /* "skin=N": a sheet's picture (ground=) on the game's own faces of this model, as it draws them, N of the game's
+                        units to a copy, instead of a piece in a box: its box says which part of the model, by the faces wholly in it.
+                        "faces=up" or "faces=sides": only those, for a line of another picture to have the rest; "faces=warm" and
+                        "faces=cool" the same by the game's colours (rock, and the metal on it). "keep=K": times that much of the game's own colours */
+    float keep;
+    int skin_faces;
     float sky;       /* "sky=N": a sheet's picture (ground=) as the sky instead: all round the eye, N copies to a quarter turn, turning
                         with the view and never nearer, so it fills a screen of any shape; its box is only read. Behind everything
                         in its view, with no light nor haze on it but its tint and shade. */
