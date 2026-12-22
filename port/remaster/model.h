@@ -119,7 +119,7 @@ int remaster_prop_pictures(int index);
 /* The next placed piece for that model after line `after`, or -1: all of them are drawn */
 int remaster_prop_next(int bank, int entity, const uint8_t *drawn, int after);
 /* The most lines there are */
-#define REMASTER_MAX_PROPS 6000
+#define REMASTER_MAX_PROPS 8000
 /* How it's put in place */
 const RemasterFit *remaster_prop_fit(int index);
 /* How many props the game may read so far: an arena's pieces are read after the rest, each arena's in turn (model.c, Ready) */
