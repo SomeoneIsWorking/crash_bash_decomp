@@ -27,6 +27,7 @@ typedef struct RemasterObject {
     int32_t effect;              /* one of the game's own effects (remaster.c, Effects): which kind, or 0 */
     uint32_t effect_colour;      /* and its first face's colour this frame (0xBBGGRR, 128 a part its picture's own), and */
     uint32_t effect_hue;         /* its picture's colour taken all together (0: none) */
+    int filler; /* a copy the port draws to fill a wide screen's sides (remaster_filler), not the game's own drawing */
     uint32_t paint;              /* a model of one quad: its picture's colour taken all together this frame, 0xBBGGRR (0: none) */
 } RemasterObject;
 
@@ -43,6 +44,10 @@ void remaster_take_face(const struct DrawFace *face);
 /* What a view's picture starts as, 0xBBGGRR, where an arena's own light is on (its look's): the game's own colour there, and the
    black it puts past a 4:3 view's sides on a wide screen, would show as a band beside the arena's pieces. Returns whether it is. */
 int remaster_back_colour(uint32_t *colour);
+/* What's drawn from here (on: 1) to there (0) is the port's own copies of the game's scenery for a wide screen's sides
+   (wide_scenery_draw). An arena's placed pieces aren't drawn again on a copy: they reach the sides themselves, and N. Ballism's
+   room, copied round its ring, was three times its 160,000 triangles. */
+void remaster_filler(int on);
 /* The game is loading a model bank (dbase_asload_with_anims): an arena's pieces are read from then, to be there when it's drawn */
 void remaster_bank_loading(int bank);
 /* draw.c's draw_end_frame: the frame is done */
@@ -77,6 +82,9 @@ static inline void remaster_take_face(const struct DrawFace *face) {
 static inline int remaster_back_colour(uint32_t *colour) {
     (void)colour;
     return 0;
+}
+static inline void remaster_filler(int on) {
+    (void)on;
 }
 static inline void remaster_bank_loading(int bank) {
     (void)bank;

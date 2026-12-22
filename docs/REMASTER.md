@@ -517,7 +517,7 @@ either in Nitro-Fueled.
 ### The other minigames
 
 The goal after the Bash levels (2026-12-22) was every other minigame, to the same standard: an arena of placed pieces, a light of
-its own, lamps and fires, real shadows. What had to change first, for 60 more arenas:
+its own, lamps and fires, real shadows. What had to change first, for 52 more arenas:
 
 - **An arena's light is data.** A `look` line in the props (`look BANK UP ROUND SR,SG,SB FROM TO MUCH HR,HG,HB CR,CG,CB FR,FG,FB
   [PR,PG,PB]`: the sun's height and bearing and its colour, the haze's start, end, strength and colour, the picture's first
@@ -532,9 +532,13 @@ its own, lamps and fires, real shadows. What had to change first, for 60 more ar
 - **`back`**: a placed piece drawn before everything of the game's in its view. The game draws by an order, not by depth, and a
   placed piece is drawn in the turn of the model it's placed on: a sea bed, or rocks under a track the game still draws, came
   out over it.
+- **The port's wide-screen copies carry no pieces.** For a wide screen the port draws the game's scenery again at the sides
+  (`wide_scenery_draw`), and each copy of a model with placed pieces drew all of them again: N. Ballism's room, copied round
+  its ring, went past the frame's 320,000 triangles and ran at a third of its speed. `remaster_filler` marks those copies, and
+  a placed piece isn't drawn on one. (The copies themselves are still drawn where the game's model is.)
 - **The picture's first colour** is the look's over the whole width (`remaster_back_colour`, in `draw_viewport`): the game
-  fills only the 4:3 middle with its own, and on a wide screen that was a pale band beside the new pieces (Splash Dash), or
-  black sides past a 4:3 sky.
+  fills only the 4:3 middle with its own, and past that the port put black, so on a wide screen an open arena had black sides
+  beside a 4:3 sky.
 
 Two things to know when placing. Pieces go on a scenery model the game draws before its floor (the arena's main model, a
 backdrop), never on one drawn after (a front skirt): there a ground sheet covers the game's own tiles. And the haze goes by the
@@ -552,7 +556,9 @@ What plays is the game's own, or stands exactly where the game has it; what's ar
   roof (Pogo-a-Gogo). Every square is a new tile with `paint=`. Pogo-a-Gogo's pads and kerb are the game's.
 - **Crash Dash** (161, 167, 168, 169 and 184, 182, 185, 183). Towers by night (Dot Dash), a canyon, a toxic works with goo
   below, a whirlpool among rocks with a wrecked ship, the sea's bed, a lava cave, a nest among peaks. The track itself (kerb,
-  arrows, line, island), the animated models and the liquids (whirlpool, lava) are the game's.
+  arrows, line, island), the animated models and the liquids (whirlpool, lava) are the game's. Splash Dash's whirlpool is a
+  see-through bowl 15,000 across that ends at the 4:3 sides: rocks inside it showed through it as a pale band, so they stand
+  on its rim, and its two side edges still show faintly on a wide screen.
 - **Ballistix** (106 to 113). A station deck, the sea's bed and a court afloat at sunset, a lab hall, a disc above patchwork
   fields. Floors, goal strips and bumpers are new, in the game's own boxes. The game's are the moving arrows on Crashball's
   floor, N. Ballism's launchers and Sky Balls' jets. The game's see-through floor with its mirrored craft is gone: the new
@@ -563,9 +569,32 @@ What plays is the game's own, or stands exactly where the game has it; what's ar
 - **Tank Wars** (46 to 49 and 51 to 54). A swamp by night, a walled desert court with stone blocks in the game's boxes, a
   village yard with split logs for the game's logs, a metal deck. The game's are Metal Fox's floor panels and rising blocks,
   Desert Fox's basin, the totem and the crystal pillar.
+- **Medieval** (125, 195, 81, 95 and 126, 186, 82, 96). A clock tower whose six wheels are Nitro-Fueled gears on the game's
+  own wheels, a fair by day and a dungeon, a castle hall and a tower top at dusk, a farm and a barn by night. The game's are
+  Ring Ding's ring, clock and balloons, Dragon Drop's painted floor and target, Mallet Mash's lawns and Keg Kaboom's yards
+  (round, and a sheet is a rectangle).
+- **The bosses** (43, 50, 141, 92). Papu's lava pit, a stone slab on each of his 49 tiles; the Komodo brothers' yard on a moon;
+  the Bearminator's round deck on a sea among icebergs; a rock on each of Oxide Ride's asteroids. The bosses, their machines
+  and shots are the game's. Oxide Ride's stars end at the game's own backdrop's width (a placed box can't reach past 32767
+  from its frame's origin), so on a wide screen the game's purple glow shows beside them.
 
-In all of them the heroes that ride or hold something (a pogo stick, a kart, a bear, a tank, Ballistix's craft) are the game's
-models, as are the balls, shots, pickups and effects.
+In all of them the heroes that ride or hold something (a pogo stick, a kart, a bear, a tank, a mount, a jet, Ballistix's craft)
+are the game's models, as are the balls, shots, pickups and effects. Water and lava sheets are still pictures. Round floors
+(Polar Push, Mallet Mash, Keg Kaboom, Dragon Drop, the Bearminator's) are the game's or a stepped circle of sheets, for want
+of a round sheet. A few big models log "draw call N isn't as expected: left out" and draw without those parts (a building
+kit, a crashed boat, a lava pillar, a station dome, a hut). What the helpers who laid the families out asked for, and isn't
+made: a sky (unlit, no haze, at any shape of screen), a round or cut-out ground sheet, a moving picture for water and lava, a
+piece that glows unlit, `tilt=` and `roll=` on a model with a box.
+
+Timed at the user's settings (`timeall.sh`: 600 and 1500 frames, one run after another, 15.0 s for the 900 at full speed; a
+crystal arena 900 and 1500 frames of `--level-flags 80`, 10.0 s for the 600; a run's start differs by up to half a second): 48
+of the 52 are within 0.4 s of full speed. Under it are Crashball (16.0 s, 133,000 triangles in its busiest snooped frame), Beach
+Ball (16.3 s, 141,000), Manic Panic's crystal arena (10.6 s) and Ring Ding's (10.5 s): 5 to 9%, as Jungle Bash is, to
+be dialled down with it. All 52 were looked at in 16:9, 21:9 and 4:3 shots; with the remaster off the picture is the same to
+the pixel (Jungle Bash, and N. Ballism for the change to the wide-screen copies). None of it has been played by hand.
+
+The props' table (`REMASTER_MAX_PROPS`) holds 8,000; the built-in lines make about 5,600, a line of a range of models one for
+each. A line past the table's end isn't read, and the log says so once.
 
 ## Nitro-Fueled's files
 
@@ -610,8 +639,8 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
   those too (`pack_template_map`'s other kinds), with what's ridden to be left to the game. The pose takes no twist of an arm
   or a leg about its own length, nor the hands' and feet's own turns, and nothing of the face.
 - The new models are heroes, props and an arena's placed pieces, only what `draw_verts` draws, each in the place of one of the
-  game's. The four Bash levels' arenas are laid out, each one's crate arena and its crystal arena, and the Tie-Breaker's;
-  every other arena is the game's own, relit. The new effects are a torch's
+  game's. Every level's arena is laid out, and its crystal arena (61 in all: The other
+  minigames); the warp rooms and menus are the game's own. The new effects are a torch's
   fire (Fire, its light and the glow) and the crate games' explosions (The game's effects); every other effect (a crate's
   pieces, a pickup's sparkle, the shafts of light) is still the game's.
 - Nitro-Fueled's own moves aren't read (they're a kart's): Havok's, in `anims/Drivers/Driver<Name>.hka`, with the skeleton again in

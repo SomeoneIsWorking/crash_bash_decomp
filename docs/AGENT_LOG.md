@@ -69,12 +69,19 @@ plants, its whole arena of placed Nitro-Fueled pieces (a first layout, by eye; a
 since the user's report of 2026-12-21), Nitro-Fueled's racer icons on the HUD, stretched to the faces' places, plants
 that sway, and the crate's explosion drawn with Nitro-Fueled's fire and smoke. Snow, Space and Drain Bash are laid out to the
 same standard since 2026-12-22 (the user's word: all the bash levels; REMASTER.md, Snow, Space and Drain Bash), each with a
-light of its own (`Looks`), lamps (`lamp=`), the game's parts left out (a line with `-`) and its pieces read in their own turn
+light of its own (a `look` line), lamps (`lamp=`), the game's parts left out (a line with `-`) and its pieces read in their own turn
 after the start (`remaster_arena`); their lists come from `scratch/nf/snow.py`, `space.py`, `drain.py` through `arena2c.py`,
 and `lvshot.sh MODE empty.txt NAME` shoots a level from the built-in lines. The four levels' crystal arenas (model banks 37,
 39, 35, 41: Adventure's gem and crystal challenges) are laid out too (REMASTER.md, The crystal arenas): the jungle's is the
 day's lines under a night look (`mirror.py`, and a look's `piece`), the others places of their own (`snowy.py`, `egypt.py`,
-`works.py`; `chshot.sh LEVEL 2 NAME` shoots a challenge), and so is the Tie-Breaker's (mode 32, bank 42, `tiebreak.py`). Next there: the user's word on all of it, by
+`works.py`; `chshot.sh LEVEL 2 NAME` shoots a challenge), and so is the Tie-Breaker's (mode 32, bank 42, `tiebreak.py`). **Every other level is laid out too since 2026-12-22** (the
+user's goal: when the bash levels are done, all the other minigames; REMASTER.md, The other minigames): Pogo, Crash Dash,
+Ballistix, Polar Push, Tank Wars, Medieval and the four bosses, with their crystal arenas, 52 arenas, 61 in all. An arena's
+light is a `look` line in the props now, an arena is read when the game loads its bank (`remaster_bank_loading`), and the
+lists come from `scratch/nf/` scripts on `arenalib.py` (`pogo.py`, `dash.py`, `bx.py`, `po.py`, `tk.py`, `md.py`, `bs.py`)
+through `arena2c.py`; `lv.sh MODE NAME [LIST]` shoots a level (`CRYSTAL=1` its crystal arena), `vall.sh` many as built in,
+`timeall.sh` times them. What plays stays the game's where a sheet can't follow it (Dash tracks, Polar Push's floors, round
+lawns and yards, Metal Fox's panels), and so do riding heroes, liquids' movement and effects. Next there: the user's word on all of it, by
 playing (none of the last day's work has been played by hand, only seen in shots); `scratch/nf/edge.py` and `tobuiltin.py`
 write the arena's lines, and `shot.sh LIST NAME [wide]` beside them shoots the game with a list. Not done: the shafts of light,
 a crate's pieces and the pickups' sparkles are the game's; leaves drifting and dust in the light; heroes that ride or hold
@@ -138,6 +145,12 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 ## Open leads
 
+- **Remaster, the arenas' wants (2026-12-22):** what the layouts of the other minigames wanted and isn't made (REMASTER.md,
+  The other minigames): a sky word (unlit, no haze, any shape of screen; Oxide Ride's stars end at the 4:3 backdrop's width,
+  as a placed box can't reach past 32767), a round or cut-out ground sheet (the round floors stay the game's), a moving
+  picture for water and lava, a piece that glows unlit, `tilt=`/`roll=` on a model with a box, and the haze going by the
+  depth of pieces behind a floor of the game's (Dante's crystal arena has no haze for it). Riding and holding heroes are
+  the game's models in every one of these levels, which is most of what a player looks at there.
 - **Port, online: a player's 1.4.1 Adventure parted as Beach Ball began, three games running (2026-11-22, a joiner's log the user
   passed on):** `the games differ` a second or two after BEACH BALL loads, every other level fine. Not reproduced (2026-11-24) with
   two copies here online or by offline fingerprints, under the joiner's picture settings, 30/60/120 FPS, sound by the game's clock, a
@@ -713,6 +726,19 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-22 (night): the user's next goal, "when bash levels are done do all the other mini games": 52 more arenas (Pogo,
+  Crash Dash, Ballistix, Polar Push, Tank Wars, Medieval, the four bosses, with their crystal arenas), 61 in all. First the
+  groundwork: a light is a `look` line, an arena is read when the game loads its bank, `paint=` (a piece takes the colour
+  of the game's one-quad model, for Pogo's squares), then `back` (a piece before all of the game's drawing), the look's
+  colour as the picture's first over the whole width, and no placed pieces on the port's wide-screen copies of a model
+  (`remaster_filler`: N. Ballism was at a third of its speed). Pogo and Dash by hand; the other five families each by a
+  forked helper writing only lists and shots in `scratch/nf/` with one game run at a time, then looked at, put in by
+  `arena2c.py`, shot again as built in and timed here. Gotchas: a test list (`lv.sh MODE NAME LIST`) is on top of the
+  built-in lines, so once an arena is built in a short list no longer shows that arena bare; pieces go on a model drawn
+  before the floor; a `rim=` sheet needs a whole `ground=`; a box without `whole` stretches; an arena with a `look` and no
+  piece stays off; time every arena, not a sample (the one slow arena looked fine in its shot). Timed: 48 of 52 within
+  0.4 s of full speed, four 5 to 9% under. Not played by hand; `identical` and the play-test suites not run (the user's
+  word); Linux compiles, not run.
 - 2026-12-22 (later): the same goal's other half, the four Bash levels' crystal arenas (banks 37, 39, 35, 41). The jungle's is
   the day's arena model for model, so it takes the day's lines (`mirror.py`) under a night look, with `piece` (a look's
   multiplier on placed pieces' light) to dim them. The other three are their own places in the game (igloos, Egypt, a

@@ -2784,7 +2784,9 @@ void draw_map_scene(map_enviroment *scene) {
         }
         sub = sub->next;
     }
+    remaster_filler(1);
     wide_scenery_draw(scene, pv);
+    remaster_filler(0);
     GfxSetSceneBg(&RenderState, scene);
 }
 

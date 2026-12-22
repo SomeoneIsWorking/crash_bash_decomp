@@ -68,6 +68,12 @@ static const RemasterLook *Lit = &Plain;
 /* Whether an arena's placed pieces can be drawn: once the light is that arena's (it's chosen at a frame's end, from what the
    frame drew). A piece's light is worked out once and kept (baked_piece), and one lit under another arena's sun, in the frame
    its pieces were first read, stayed dark on the faces that sun didn't reach (seen in Snow Bash, read behind the game) */
+static int Filler;
+
+void remaster_filler(int on) {
+    Filler = on;
+}
+
 int remaster_back_colour(uint32_t *colour) {
     if (!settings()->remaster || Lit == &Plain) {
         return 0;
@@ -1743,7 +1749,9 @@ static void draw_new(const RemasterObject *o) {
         return;
     }
     if (fit != NULL && fit->placed) {
-        draw_placed(o);
+        if (!o->filler) {
+            draw_placed(o);
+        }
         return;
     }
     height = (float)(o->max[1] - o->min[1]);
@@ -2104,6 +2112,7 @@ void remaster_owner(const struct subengine *sub) {
             o->hero = 0;
             o->prop = prop;
             o->paint = 0;
+            o->filler = Filler;
             o->entity = sub->entity;
             o->verts = 0;
             o->effect = 0;
