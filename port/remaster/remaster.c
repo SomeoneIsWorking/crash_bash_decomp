@@ -768,7 +768,7 @@ int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *
             NumSkinFaces = Skinning = 0;
             for (p = o->prop; p >= 0; p = remaster_prop_next(bank, o->entity, Drawn, p)) {
                 if (remaster_prop_fit(p)->skin > 0 && Skinning < 2) {
-                    Skinning = remaster_prop_fit(p)->keep > 0 || remaster_prop_fit(p)->skin_faces > 2 ? 2 : 1; /* (2: the game's colours are wanted too) */
+                    Skinning = remaster_prop_fit(p)->keep > 0 || remaster_prop_fit(p)->skin_faces > 2 || remaster_prop_fit(p)->likes > 0 ? 2 : 1; /* (2: the game's colours are wanted too) */
                 }
             }
         }
@@ -1719,8 +1719,12 @@ static void skin_take(const DrawFace *faces, const SVECTOR *v, const uint8_t *ru
         for (i = 0; i < r[1]; i++, faces++) {
             /* its picture's colour taken all together, too: most of a colour the game's faces have is there */
             uint32_t mean = Skinning > 1 && !(r[0] & 1) ? draw_face_average(faces) : 0;
+            int wide = 0, high = 0;
             int flags = v[i + 2].pad, side; /* 1: it shows the other way round, 2: from both sides (prims.c, draw_verts) */
 
+            if (!(r[0] & 1)) {
+                wide = draw_face_size(faces, &high);
+            }
             for (side = 0; side < ((flags & 2) ? 2 : 1); side++) {
                 SkinFace *f;
 
@@ -1734,12 +1738,20 @@ static void skin_take(const DrawFace *faces, const SVECTOR *v, const uint8_t *ru
                     SkinRoom += 512;
                 }
                 f = &SkinFaces[NumSkinFaces];
+                memset(f, 0, sizeof(*f));
+                for (j = 0; j < 3; j++) {
+                    f->mean[j] = (uint8_t)(mean != 0 ? mean >> (j * 8) & 0xFF : 128);
+                }
                 for (k = 0; k < 3; k++) {
                     int c = ((flags & 1) != 0) == (side == 0) ? k : (3 - k) % 3;
 
                     f->at[k][0] = (float)v[i + c].vx;
                     f->at[k][1] = -(float)v[i + c].vy;
                     f->at[k][2] = -(float)v[i + c].vz;
+                    if (wide > 0 && high > 0) {
+                        f->uv[k][0] = (float)(faces->uv[c] & 0xFF) / (float)wide;
+                        f->uv[k][1] = (float)(faces->uv[c] >> 8) / (float)high;
+                    }
                     for (j = 0; j < 3; j++) {
                         int own = (int)(faces->colour[c] >> (j * 8) & 0xFF);
 
@@ -1756,45 +1768,62 @@ static void skin_take(const DrawFace *faces, const SVECTOR *v, const uint8_t *ru
     }
 }
 
-/* One of the lines' surfaces on them: its model is kept until the faces or their colours change */
+/* One of the lines' surfaces on them: its model is kept until the faces or their colours change. A floor that's many models, or one
+   drawn many times (Polar Push's disc of ice is sixteen, each melting by itself), has one for each */
 static void draw_skin(const RemasterObject *o, const RemasterFit *fit, int prop, uint64_t name) {
+    enum { MOST = 512 };
     static struct {
         uint32_t hash;
-        int n;
+        int n, prop;
+        u32 used;
         RemasterMesh mesh;
-    } *made;
-    static int room;
+    } made[MOST];
+    static int num;
     const uint8_t *b = (const uint8_t *)SkinFaces;
     uint32_t hash = 2166136261u;
     size_t i;
     Fit f;
+    int k, at = -1, others = 0;
 
     if (NumSkinFaces == 0) {
         return;
     }
-    if (prop >= room) {
-        void *more = realloc(made, sizeof(*made) * (size_t)(prop + 64));
-
-        if (more == NULL) {
-            return;
-        }
-        made = more;
-        memset(&made[room], 0, sizeof(*made) * (size_t)(prop + 64 - room));
-        room = prop + 64;
-    }
     for (i = 0; i < sizeof(*SkinFaces) * (size_t)NumSkinFaces; i++) {
         hash = (hash ^ b[i]) * 16777619u;
     }
-    if (made[prop].hash != hash || made[prop].n != NumSkinFaces) {
-        made[prop].hash = hash;
-        made[prop].n = NumSkinFaces;
-        made[prop].mesh.changes++;
-        if (!remaster_skin_make(&made[prop].mesh, SkinFaces, NumSkinFaces, remaster_prop_index(prop), fit->skin, fit->keep, fit->skin_faces,
-                                fit->box)) {
-            made[prop].mesh.ntri = 0;
+    for (k = 0; k < num; k++) {
+        if (made[k].prop == prop) {
+            if (made[k].hash == hash && made[k].n == NumSkinFaces) {
+                at = k;
+            } else {
+                others |= made[k].used + 1 >= FrameNo;
+            }
         }
     }
-    if (made[prop].mesh.ntri == 0) {
+    if (at < 0) {
+        /* (this line's from before, if it isn't drawn now; or else a new one, or whichever hasn't been drawn for longest) */
+        for (k = 0; k < num && at < 0; k++) {
+            at = made[k].prop == prop && made[k].used + 1 < FrameNo ? k : -1;
+        }
+        if (at < 0 && num < MOST) {
+            at = num++;
+        }
+        for (k = 0; k < num && at < 0; k++) {
+            at = made[k].used + 1 < FrameNo ? k : -1;
+        }
+        if (at < 0) {
+            return;
+        }
+        made[at].hash = hash;
+        made[at].n = NumSkinFaces;
+        made[at].prop = prop;
+        made[at].mesh.changes++;
+        if (!remaster_skin_make(&made[at].mesh, SkinFaces, NumSkinFaces, remaster_prop_index(prop), fit)) {
+            made[at].mesh.ntri = 0;
+        }
+    }
+    made[at].used = FrameNo;
+    if (made[at].mesh.ntri == 0) {
         return;
     }
     memset(&f, 0, sizeof(f));
@@ -1803,7 +1832,7 @@ static void draw_skin(const RemasterObject *o, const RemasterFit *fit, int prop,
     memcpy(f.tint, fit->tint, sizeof(f.tint));
     f.back = fit->back;
     f.each = f.prop = 1;
-    draw_mesh(o, &made[prop].mesh, &f, 16 + remaster_prop_pictures(prop), name, prop);
+    draw_mesh(o, &made[at].mesh, &f, 16 + remaster_prop_pictures(prop), name, others ? -1 : prop);
 }
 
 static void draw_placed(const RemasterObject *o) {

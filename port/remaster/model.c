@@ -7436,6 +7436,200 @@ static const char *const BuiltIn[] = {
     "92 20489 t223_deep_sea_driving.pak models/Levels/Octane/T223_Deep_Sea_Driving/T223_Deep_Sea_Driving_Assets/T223_Deep_Sea_Driving_Magma_sphere.igz "
     "whole back tint=255,95,40 shade=1.1 box=9255,13745,2900,7100,18250,22750",
     /* Oxide Ride: to here */
+    /* The floors that keep the game's shape, all of the minigames': from here */
+    "161 20482 t241_assembly_lane.pak ColorMap,textures@!levels!Octane!T241_Assembly_Line!T241_Assembly_Lane_Curb_03_C`tga,111.igz "
+    "ground=1 skin=900 like=CB7572,CD716E own=1,1,0.235,0.525 shade=1.4 box=-20000,20000,-20000,20000,-20000,20000",
+    "161 20482 t121_slide_coliseum.pak ColorMap,textures@!levels!Octane!T121_Slide_Coliseum!T121_Asphalt02_C`tga,111.igz "
+    "ground=1 skin=800 like=92928F,999997 patch=0.7 worn=500,0.35 tint=235,215,185 shade=1.15 box=-20000,20000,-20000,20000,-20000,20000",
+    "161 20482 t154_oxide_station.pak ColorMap,textures@!levels!Octane!T154_Oxide_Station!T154_Wall_Chunk01_C`tga,111.igz "
+    "ground=1 skin=1000 like=7B777A tint=175,180,225 shade=0.6 box=-20000,20000,-20000,20000,-20000,20000",
+    "161 20486 t241_assembly_lane.pak ColorMap,textures@!levels!Octane!T241_Assembly_Line!T241_Assembly_Lane_Curb_03_C`tga,111.igz "
+    "ground=1 skin=900 like=CD716E own=1,1,0.235,0.525 shade=1.4 box=-20000,20000,-20000,20000,-20000,20000",
+    "161 20486 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=1 skin=900 like=969797 patch=0.7 box=-20000,20000,-20000,20000,-20000,20000",
+    "161 20498 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ground=1 skin=500 tint=170,180,215 box=-20000,20000,-20000,20000,-20000,20000",
+    "161 20484 t133_papus_pyramid.pak ColorMap,textures@!levels!Octane!H110_NSanity_Beach!H110_Checker_C`tga,111.igz "
+    "ground=1 skin=440 raise=20 shade=1.1 box=-20000,20000,-20000,20000,-20000,20000",
+    "184 20483 t133_papus_pyramid.pak ColorMap,textures@!levels!Octane!H110_NSanity_Beach!H110_Checker_C`tga,111.igz "
+    "ground=1 skin=440 raise=20 shade=0.95 box=-20000,20000,-20000,20000,-20000,20000",
+    "184 20500 t211_inferno_island.pak ColorMap,textures@!levels!Octane!T211_Inferno_Island!Ground_Rocks!T211_GroundLavaDry02_C`tga,111.igz "
+    "ground=1 skin=1500 like=7C7C7C tint=255,190,150 shade=2.4 box=-20000,20000,-20000,20000,-20000,20000",
+    "184 20500 a145_rocky_road.pak ColorMap,textures@!levels!Crash3!Desert!C3_DesertDirt01_C`tga,111.igz "
+    "ground=1 skin=900 like=787A7C,737476,77797B patch=0.7 shade=1.2 box=-20000,20000,-20000,20000,-20000,20000",
+    "184 20500 t121_slide_coliseum.pak ColorMap,textures@!levels!Octane!T121_Slide_Coliseum!T121_Asphalt02_C`tga,111.igz "
+    "ground=1 skin=800 like=494949,424242 patch=0.7 worn=700,0.3 tint=255,235,215 shade=1.5 box=-20000,20000,-20000,20000,-20000,20000",
+    "184 20501 a145_rocky_road.pak ColorMap,textures@!levels!Crash3!Desert!C3_DesertDirt01_C`tga,111.igz "
+    "ground=1 skin=900 patch=0.7 shade=1.2 box=-20000,20000,-20000,20000,-20000,20000",
+    "184 20499 a145_rocky_road.pak ColorMap,textures@!levels!Crash3!Desert!C3_DesertDirt01_C`tga,111.igz "
+    "ground=1 skin=900 patch=0.7 shade=1.1 box=-20000,20000,-20000,20000,-20000,20000",
+    "167 20481 t112_roos_tubes.pak ColorMap,textures@!levels!Octane!Metal!L505_metal_striped_02_C`tga,111.igz "
+    "ground=1 skin=900 like=4A480B own=1,1,0,0,1 shade=1.1 box=-20000,20000,-20000,20000,-20000,20000",
+    "167 20483 t112_roos_tubes.pak ColorMap,textures@!levels!Octane!Metal!L505_metal_striped_02_C`tga,111.igz "
+    "ground=1 skin=900 like=4A480B own=1,1,0,0,1 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "167 20481 t223_deep_sea_driving.pak ColorMap,textures@!levels!Octane!T112_Roos_Tube!T112_Metal_Plates!T112_Metal_Plate_Ground_02_C`tga,111.igz "
+    "ground=1 skin=1500 like=425939,444440 patch=0.7 worn=450,0.35 shade=0.72 box=-20000,20000,-20000,20000,-20000,20000",
+    "167 20482 t133_papus_pyramid.pak ColorMap,textures@!levels!Octane!H110_NSanity_Beach!H110_Checker_C`tga,111.igz "
+    "ground=1 skin=291 raise=20 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "182 20481 t112_roos_tubes.pak ColorMap,textures@!levels!Octane!Metal!L505_metal_striped_02_C`tga,111.igz "
+    "ground=1 skin=900 like=4A480B own=1,1,0,0,1 shade=1.1 box=-20000,20000,-20000,20000,-20000,20000",
+    "182 20483 t112_roos_tubes.pak ColorMap,textures@!levels!Octane!Metal!L505_metal_striped_02_C`tga,111.igz "
+    "ground=1 skin=900 like=4A480B own=1,1,0,0,1 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "182 20481 t223_deep_sea_driving.pak ColorMap,textures@!levels!Octane!T112_Roos_Tube!T112_Metal_Plates!T112_Metal_Plate_Ground_02_C`tga,111.igz "
+    "ground=1 skin=1500 like=484648,454442,444440 patch=0.7 worn=450,0.35 shade=0.72 box=-20000,20000,-20000,20000,-20000,20000",
+    "182 20482 t133_papus_pyramid.pak ColorMap,textures@!levels!Octane!H110_NSanity_Beach!H110_Checker_C`tga,111.igz "
+    "ground=1 skin=291 raise=20 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "168 20481 t121_slide_coliseum.pak ColorMap,textures@!levels!Octane!T122_Turbo_Track!T122_GenericCaution_01_C`tga,111.igz "
+    "ground=1 skin=900 like=847E74 own=1,1,0,0.4,1 shade=0.55 box=-20000,20000,-20000,20000,-20000,20000",
+    "168 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash3!Sea!C3_Sea_SandUnderwater01_D`tga,111.igz "
+    "ground=1 skin=700 like=A98E78,A88C77 patch=0.7 worn=600,0.4 tint=190,235,205 shade=0.8 box=-20000,20000,-20000,20000,-20000,20000",
+    "168 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash3!Sea!C3_Sea_Rock01_C`tga,111.igz "
+    "ground=1 skin=900 like=4B493F,3B3C33,3C4035,3C3E33 shade=0.6 box=-20000,20000,-20000,20000,-20000,20000",
+    "168 20482 t133_papus_pyramid.pak ColorMap,textures@!levels!Octane!H110_NSanity_Beach!H110_Checker_C`tga,111.igz "
+    "ground=1 skin=291 raise=60 shade=0.7 box=-20000,20000,-20000,20000,-20000,20000",
+    "185 20481 t121_slide_coliseum.pak ColorMap,textures@!levels!Octane!T122_Turbo_Track!T122_GenericCaution_01_C`tga,111.igz "
+    "ground=1 skin=900 like=A07458 own=1,1,0,0.4,1 shade=0.55 box=-20000,20000,-20000,20000,-20000,20000",
+    "185 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash3!Sea!C3_Sea_SandUnderwater01_D`tga,111.igz "
+    "ground=1 skin=700 like=A98E78,A88C77 patch=0.7 worn=600,0.4 tint=190,235,205 shade=0.8 box=-20000,20000,-20000,20000,-20000,20000",
+    "185 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash3!Sea!C3_Sea_Rock01_C`tga,111.igz "
+    "ground=1 skin=900 like=4B493F,3B3C33,3C4035,3C3E33 shade=0.6 box=-20000,20000,-20000,20000,-20000,20000",
+    "185 20482 t133_papus_pyramid.pak ColorMap,textures@!levels!Octane!H110_NSanity_Beach!H110_Checker_C`tga,111.igz "
+    "ground=1 skin=291 raise=60 shade=0.7 box=-20000,20000,-20000,20000,-20000,20000",
+    "169 20481 t222_barin_ruins.pak ColorMap,textures@!levels!Octane!T222_Barin_Ruins!T222_LavaRock01_C`tga,111.igz "
+    "ground=1 skin=800 patch=0.7 edge=0,330,220 tint=255,205,170 shade=1.2 box=-20000,20000,-20000,20000,-20000,20000",
+    "169 20481 a145_rocky_road.pak ColorMap,textures@!levels!Crash3!Desert!C3_DesertDirt01_C`tga,111.igz "
+    "ground=1 skin=1000 patch=0.7 edge=330,99999,220 worn=900,0.35 shade=1.35 box=-20000,20000,-20000,20000,-20000,20000",
+    "169 20497 t222_barin_ruins.pak ColorMap,textures@!levels!Octane!T222_Barin_Ruins!T222_LavaRock01_C`tga,111.igz "
+    "ground=1 skin=700 patch=0.7 tint=255,190,150 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "169 20498 t222_barin_ruins.pak ColorMap,textures@!levels!Octane!T222_Barin_Ruins!T222_LavaRock01_C`tga,111.igz "
+    "ground=1 skin=700 tint=255,205,170 box=-20000,20000,-20000,20000,-20000,20000",
+    "169 20496 t222_barin_ruins.pak ColorMap,textures@!levels!Octane!T222_Barin_Ruins!T222_LavaRock01_C`tga,111.igz "
+    "ground=1 skin=700 tint=255,170,130 box=-20000,20000,-20000,20000,-20000,20000",
+    "169 20499 t142_dragon_mines.pak ColorMap,textures@!levels!Crash1!cave!C1_Lava02_C`tga,111.igz "
+    "ground=1 skin=700 like=F39100 shade=1.8 box=-20000,20000,-20000,20000,-20000,20000",
+    "169 20499 t222_barin_ruins.pak ColorMap,textures@!levels!Octane!T222_Barin_Ruins!T222_LavaRock01_C`tga,111.igz "
+    "ground=1 skin=500 like=61584E,5F574D,55431E tint=255,190,150 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "183 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_DirtRocky01_C`tga,111.igz "
+    "ground=1 skin=900 patch=0.7 edge=0,380,240 tint=255,205,150 shade=1.3 box=-20000,20000,-20000,20000,-20000,20000",
+    "183 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_BeachSand01_C`tga,111.igz "
+    "ground=1 skin=1000 patch=0.7 edge=380,99999,240 worn=900,0.25 tint=255,235,200 box=-20000,20000,-20000,20000,-20000,20000",
+    "183 20493 t211_inferno_island.pak ColorMap,textures@!levels!Octane!T211_Inferno_Island!Ground_Rocks!T211_GroundLavaDry02_C`tga,111.igz "
+    "ground=1 skin=1600 tint=255,215,165 shade=2.6 box=-20000,20000,-20000,20000,-20000,20000",
+    "127 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Octane!T143_Polar_Pass!T143_FrozenSnow_01_C`tga,111.igz "
+    "ground=1 skin=1700 patch=0.7 edge=230,99999,170 tint=225,240,255 shade=0.95 box=-20000,20000,-20000,20000,-20000,20000",
+    "127 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=1 skin=700 patch=0.7 edge=0,230,170 tint=255,255,255 shade=0.68 box=-20000,20000,-20000,20000,-20000,20000",
+    "127 20484 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
+    "ground=1 skin=900 tint=225,240,255 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "147 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Octane!T143_Polar_Pass!T143_FrozenSnow_01_C`tga,111.igz "
+    "ground=1 skin=1700 patch=0.7 edge=230,99999,170 tint=200,175,255 shade=1.15 box=-20000,20000,-20000,20000,-20000,20000",
+    "147 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=1 skin=700 patch=0.7 edge=0,230,170 tint=205,190,255 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "147 20484 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
+    "ground=1 skin=900 tint=200,175,255 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "131 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Octane!T143_Polar_Pass!T143_FrozenSnow_01_C`tga,111.igz "
+    "ground=1 skin=1700 patch=0.7 edge=230,99999,170 tint=190,220,255 shade=1.15 box=-20000,20000,-20000,20000,-20000,20000",
+    "131 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=1 skin=700 patch=0.7 edge=0,230,170 tint=200,220,255 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "131 20494 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
+    "ground=1 skin=900 tint=190,220,255 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "131 20483-20490 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=1 skin=500 tint=200,220,255 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "152 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Octane!T143_Polar_Pass!T143_FrozenSnow_01_C`tga,111.igz "
+    "ground=1 skin=1700 patch=0.7 edge=230,99999,170 tint=255,225,215 shade=1.15 box=-20000,20000,-20000,20000,-20000,20000",
+    "152 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=1 skin=700 patch=0.7 edge=0,230,170 tint=255,235,225 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "152 20491 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
+    "ground=1 skin=900 tint=255,225,215 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "152 20483-20490 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=1 skin=500 tint=255,235,225 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "132 16384-17535 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
+    "ground=1 skin=1100 faces=up round=16 ring=0,1950,150 tint=215,235,255 shade=0.62 box=-20000,20000,-20000,20000,-20000,20000",
+    "132 16384-17535 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=1 skin=700 faces=up ring=1950,99999,150 tint=215,235,255 shade=0.62 box=-20000,20000,-20000,20000,-20000,20000",
+    "132 16384-17535 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
+    "ground=1 skin=900 faces=sides tint=215,235,255 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "151 16384-17535 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
+    "ground=1 skin=1100 faces=up round=16 ring=0,1950,150 tint=190,255,235 shade=0.62 box=-20000,20000,-20000,20000,-20000,20000",
+    "151 16384-17535 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=1 skin=700 faces=up ring=1950,99999,150 tint=190,255,235 shade=0.62 box=-20000,20000,-20000,20000,-20000,20000",
+    "151 16384-17535 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
+    "ground=1 skin=900 faces=sides tint=190,255,235 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "134 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Octane!T143_Polar_Pass!T143_FrozenSnow_01_C`tga,111.igz "
+    "ground=1 skin=1700 patch=0.7 faces=up edge=620,99999,420 tint=225,240,255 shade=1.2 box=-20000,20000,-20000,20000,-20000,20000",
+    "134 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=1 skin=1500 patch=0.7 faces=up edge=0,620,420 tint=255,240,240 shade=0.8 box=-20000,20000,-20000,20000,-20000,20000",
+    "134 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
+    "ground=1 skin=1000 faces=sides tint=225,240,255 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "150 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Octane!T143_Polar_Pass!T143_FrozenSnow_01_C`tga,111.igz "
+    "ground=1 skin=1700 patch=0.7 faces=up edge=620,99999,420 tint=235,245,255 shade=0.95 box=-20000,20000,-20000,20000,-20000,20000",
+    "150 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=1 skin=1500 patch=0.7 faces=up edge=0,620,420 tint=250,250,255 shade=0.62 box=-20000,20000,-20000,20000,-20000,20000",
+    "150 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
+    "ground=1 skin=1000 faces=sides tint=235,245,255 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "125 20481 t152_cortex_castle.pak ColorMap,textures@!levels!Crash3!Medieval!C3_WoodFloor01_C`tga,111.igz "
+    "ground=1 skin=1500 like=666666,6F6F6F patch=0.7 round=9 worn=260,0.45 tint=255,235,205 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "125 20481 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ground=1 skin=900 like=6A6A6B own=1,1 tint=165,215,235 shade=0.62 box=-20000,20000,-20000,20000,-20000,20000",
+    "125 20482 t151_ngin_labs.pak ColorMap,textures@!levels!Crash2!Sewer!SEW_MetalFloor_01_C`tga,111.igz "
+    "ground=1 skin=700 tint=165,205,230 shade=0.6 box=-20000,20000,-20000,20000,-20000,20000",
+    "125 20483 t212_jungle_boogie.pak ColorMap,textures@!levels!Octane!T212_Jungle_Boogie!T212_Ground_Stone_C`tga,111.igz "
+    "ground=1 skin=800 patch=0.7 tint=255,235,205 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "126 20481 t152_cortex_castle.pak ColorMap,textures@!levels!Crash3!Medieval!C3_WoodFloor01_C`tga,111.igz "
+    "ground=1 skin=1500 like=666666,6F6F6F patch=0.7 round=9 worn=260,0.45 tint=200,190,225 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "126 20481 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ground=1 skin=900 like=6A6A6B own=1,1 tint=190,205,215 shade=0.62 box=-20000,20000,-20000,20000,-20000,20000",
+    "126 20482 t151_ngin_labs.pak ColorMap,textures@!levels!Crash2!Sewer!SEW_MetalFloor_01_C`tga,111.igz "
+    "ground=1 skin=700 tint=190,200,215 shade=0.6 box=-20000,20000,-20000,20000,-20000,20000",
+    "126 20483 t212_jungle_boogie.pak ColorMap,textures@!levels!Octane!T212_Jungle_Boogie!T212_Ground_Stone_C`tga,111.igz "
+    "ground=1 skin=800 patch=0.7 tint=200,190,225 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "195 20481 t152_cortex_castle.pak ColorMap,textures@!levels!Crash3!Medieval!C3_WoodFloor01_C`tga,111.igz "
+    "ground=1 skin=1500 like=664929 round=12 shade=1.1 box=-20000,20000,-20000,20000,-20000,20000",
+    "195 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_BeachSand01_C`tga,111.igz "
+    "ground=1 skin=900 like=A78144 patch=0.7 tint=255,215,160 box=-20000,20000,-20000,20000,-20000,20000",
+    "195 20494 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_BeachSand01_C`tga,111.igz "
+    "ground=1 skin=900 patch=0.7 tint=130,200,80 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "195 20492 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_BeachSand01_C`tga,111.igz "
+    "ground=1 skin=900 patch=0.7 tint=255,220,80 shade=0.8 box=-20000,20000,-20000,20000,-20000,20000",
+    "195 20493 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_BeachSand01_C`tga,111.igz "
+    "ground=1 skin=900 patch=0.7 tint=235,85,65 shade=0.8 box=-20000,20000,-20000,20000,-20000,20000",
+    "186 20481 t212_jungle_boogie.pak ColorMap,textures@!levels!Octane!T212_Jungle_Boogie!T212_Ground_Stone_C`tga,111.igz "
+    "ground=1 skin=1000 like=6C6357,716D64 round=12 tint=190,190,215 box=-20000,20000,-20000,20000,-20000,20000",
+    "186 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_BeachSand01_C`tga,111.igz "
+    "ground=1 skin=900 like=523925 patch=0.7 tint=165,120,95 box=-20000,20000,-20000,20000,-20000,20000",
+    "186 20489 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_BeachSand01_C`tga,111.igz "
+    "ground=1 skin=900 patch=0.7 tint=130,200,80 shade=1.35 box=-20000,20000,-20000,20000,-20000,20000",
+    "186 20491 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_BeachSand01_C`tga,111.igz "
+    "ground=1 skin=900 patch=0.7 tint=255,220,80 shade=1.15 box=-20000,20000,-20000,20000,-20000,20000",
+    "186 20490 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_BeachSand01_C`tga,111.igz "
+    "ground=1 skin=900 patch=0.7 tint=235,85,65 shade=1.1 box=-20000,20000,-20000,20000,-20000,20000",
+    "81 20487 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1 skin=800 patch=0.7 faces=up edge=340,99999,170 worn=800,0.3 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "81 20487 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_DirtRocky01_C`tga,111.igz "
+    "ground=1 skin=700 patch=0.7 faces=up edge=0,340,170 tint=255,225,180 shade=1.2 box=-20000,20000,-20000,20000,-20000,20000",
+    "81 20487 t212_jungle_boogie.pak ColorMap,textures@!levels!Octane!T212_Jungle_Boogie!T212_Ground_Stone_C`tga,111.igz "
+    "ground=1 skin=700 faces=sides tint=205,215,235 shade=0.7 box=-20000,20000,-20000,20000,-20000,20000",
+    "82 20490 a192_the_north_bowl.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=1 skin=700 patch=0.7 spots=0.49,1,900 tint=245,240,255 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "82 20490 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1 skin=800 patch=0.7 spots=0,0.49,900 tint=205,235,225 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "95 20494 a145_rocky_road.pak ColorMap,textures@!levels!Crash3!Desert!C3_DesertDirt01_C`tga,111.igz "
+    "ground=1 skin=900 patch=0.7 edge=350,99999,260 tint=255,235,190 shade=0.85 box=-20000,20000,-20000,20000,-20000,20000",
+    "95 20494 t212_jungle_boogie.pak ColorMap,textures@!levels!Octane!T212_Jungle_Boogie!T212_Hay_C`tga,111.igz "
+    "ground=1 skin=700 patch=0.7 edge=0,350,260 shade=0.68 box=-20000,20000,-20000,20000,-20000,20000",
+    "96 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_DirtRocky01_C`tga,111.igz "
+    "ground=1 skin=800 patch=0.7 spots=0,0.6,800 worn=500,0.4 tint=230,205,190 box=-20000,20000,-20000,20000,-20000,20000",
+    "96 20481 t212_jungle_boogie.pak ColorMap,textures@!levels!Octane!T212_Jungle_Boogie!T212_Hay_C`tga,111.igz "
+    "ground=1 skin=700 patch=0.7 spots=0.6,1,800 worn=500,0.4 tint=190,185,205 shade=0.8 box=-20000,20000,-20000,20000,-20000,20000",
+    "49 20482 t114_sewer_speedway.pak ColorMap,textures@!levels!2016!Level_503!L503_Metal_floor_03_C`tga,111.igz "
+    "ground=1 skin=512 tint=205,215,235 shade=0.5 box=-20000,20000,-20000,20000,-20000,20000",
+    "49 8193-8240 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ground=1 skin=900 own=1,1 tint=205,215,235 shade=0.55 box=-20000,20000,-20000,20000,-20000,20000",
+    "54 20482 t114_sewer_speedway.pak ColorMap,textures@!levels!2016!Level_503!L503_Metal_floor_03_C`tga,111.igz "
+    "ground=1 skin=512 tint=255,220,205 shade=0.5 box=-20000,20000,-20000,20000,-20000,20000",
+    "54 8193-8240 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ground=1 skin=900 own=1,1 tint=255,220,205 shade=0.55 box=-20000,20000,-20000,20000,-20000,20000",
+    /* The floors: to here */
 };
 
 /* Turned about its upright, as a prop's line asks: its points and normals, and its extent after */
@@ -7601,7 +7795,7 @@ static float fringe_rand(uint32_t *seed) {
     return (float)((*seed >> 8) & 0xFFFF) / 65536.0f;
 }
 
-static float ground_noise(float x, float z);
+float remaster_noise(float x, float z);
 
 /* "wander=A": the strip's ragged edge wanders, as a border of grass and earth does, and isn't ruled along the piece: it's
    out at the strip's far side at one place and that much of the strip short of it at another (0: straight). Its whole side
@@ -7746,8 +7940,8 @@ static int fringe_mesh(RemasterMesh *m, int n, float wander, float where, float 
         float lo = 1e9f, hi = -1e9f;
 
         for (i = 0; i <= quads; i++) {
-            off[i] = 0.75f * ground_noise((float)i * 0.2f + where, where * 0.37f + 2.7f) +
-                     0.25f * ground_noise((float)i * 0.55f + 9.4f, where + 5.3f);
+            off[i] = 0.75f * remaster_noise((float)i * 0.2f + where, where * 0.37f + 2.7f) +
+                     0.25f * remaster_noise((float)i * 0.55f + 9.4f, where + 5.3f);
             lo = off[i] < lo ? off[i] : lo;
             hi = off[i] > hi ? off[i] : hi;
         }
@@ -7850,7 +8044,7 @@ static float ground_hash(int x, int z) {
 }
 
 /* Between 0 and 1, changing slowly: a lattice's numbers, eased between */
-static float ground_noise(float x, float z) {
+float remaster_noise(float x, float z) {
     int xi = (int)floorf(x), zi = (int)floorf(z);
     float fx = x - (float)xi, fz = z - (float)zi, a, b;
 
@@ -7946,7 +8140,7 @@ static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, f
 
             /* the rim's foot wanders, out from the floor only (what stands at the floor's edge stays on the flat): no ruled line */
             if (!left && !right && !far) {
-                float out = WANDER * rim * ground_noise((float)(i + j) * 0.83f + 1.7f, (float)(i - j) * 0.61f + 4.2f);
+                float out = WANDER * rim * remaster_noise((float)(i + j) * 0.83f + 1.7f, (float)(i - j) * 0.61f + 4.2f);
 
                 if (i == 1) {
                     x -= out;
@@ -7977,8 +8171,8 @@ static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, f
             in = wide - rim - x < in ? wide - rim - x : in;
             in = z - rim < in ? z - rim : in;
             /* patches: some a little darker, some warmer; worn dark and damp by the rim, and up it under the grass */
-            patch = ground_noise(x / (tile * 1.7f) + 3.1f, z / (tile * 1.7f) + 7.3f) * 0.7f + ground_noise(x / (tile * 0.6f), z / (tile * 0.6f)) * 0.3f;
-            warm = ground_noise(x / (tile * 2.3f) + 11.7f, z / (tile * 2.3f) + 5.9f);
+            patch = remaster_noise(x / (tile * 1.7f) + 3.1f, z / (tile * 1.7f) + 7.3f) * 0.7f + remaster_noise(x / (tile * 0.6f), z / (tile * 0.6f)) * 0.3f;
+            warm = remaster_noise(x / (tile * 2.3f) + 11.7f, z / (tile * 2.3f) + 5.9f);
             wear = flat ? 0 : in <= 0 ? 1 : in < tile * 0.75f ? 1 - in / (tile * 0.75f) : 0;
             wear *= wear;
             c[0] = tint[0] * (0.84f + 0.26f * patch) * (0.97f + 0.08f * warm) * (1 - 0.30f * wear);
@@ -8179,6 +8373,32 @@ static void add_prop(const char *line) {
             p->fit.skin = (float)atof(word + 5);
         } else if (strncmp(word, "keep=", 5) == 0) {
             p->fit.keep = (float)atof(word + 5);
+        } else if (strncmp(word, "like=", 5) == 0) {
+            const char *at = word + 5;
+
+            while (at != NULL && p->fit.likes < (int)SDL_arraysize(p->fit.like)) {
+                p->fit.like[p->fit.likes++] = (uint32_t)strtoul(at, NULL, 16);
+                at = strchr(at, ',');
+                at = at != NULL ? at + 1 : NULL;
+            }
+        } else if (strncmp(word, "own=", 4) == 0) {
+            float *o = p->fit.own;
+
+            sscanf(word + 4, "%f,%f,%f,%f,%f", &o[0], &o[1], &o[2], &o[3], &o[4]);
+        } else if (strncmp(word, "round=", 6) == 0) {
+            p->fit.round = (float)atof(word + 6);
+        } else if (strncmp(word, "ring=", 5) == 0) {
+            sscanf(word + 5, "%f,%f,%f", &p->fit.ring[0], &p->fit.ring[1], &p->fit.ring[2]);
+        } else if (strncmp(word, "edge=", 5) == 0) {
+            sscanf(word + 5, "%f,%f,%f", &p->fit.edge[0], &p->fit.edge[1], &p->fit.edge[2]);
+        } else if (strncmp(word, "spots=", 6) == 0) {
+            sscanf(word + 6, "%f,%f,%f", &p->fit.spots[0], &p->fit.spots[1], &p->fit.spots[2]);
+        } else if (strncmp(word, "patch=", 6) == 0) {
+            p->fit.patch = (float)atof(word + 6);
+        } else if (strncmp(word, "worn=", 5) == 0) {
+            sscanf(word + 5, "%f,%f", &p->fit.worn[0], &p->fit.worn[1]);
+        } else if (strncmp(word, "raise=", 6) == 0) {
+            p->fit.raise = (float)atof(word + 6);
         } else if (strncmp(word, "faces=", 6) == 0) {
             p->fit.skin_faces = strcmp(word + 6, "up") == 0 ? 1 : strcmp(word + 6, "sides") == 0 ? 2
                                 : strcmp(word + 6, "warm") == 0 ? 3 : strcmp(word + 6, "cool") == 0 ? 4 : 0; /* (skin.h) */
@@ -8247,6 +8467,16 @@ static void add_prop(const char *line) {
             o->fit.box[5] - o->fit.box[4] == p->fit.box[5] - p->fit.box[4]) {
             p->same = o->same;
             turned_extent(&Props[p->same].mesh, &p->fit);
+            NumProps++;
+            return;
+        }
+    }
+    /* (and of a surface only the picture's wanted, whatever its colour and the box it's for) */
+    for (i = 0; i < NumProps && p->ground && p->fit.skin > 0; i++) {
+        if (Props[i].same == i && Props[i].ground == p->ground && Props[i].fit.skin > 0 && SDL_strcasecmp(Props[i].archive, archive) == 0 &&
+            SDL_strcasecmp(Props[i].file, file) == 0) {
+            p->same = i;
+            turned_extent(&Props[i].mesh, &p->fit);
             NumProps++;
             return;
         }

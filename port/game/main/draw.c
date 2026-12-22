@@ -931,6 +931,16 @@ uint32_t draw_face_average(const DrawFace *f) {
     return n == 0 ? 0 : (sum[0] / n) | (sum[1] / n) << 8 | (sum[2] / n) << 16;
 }
 
+int draw_face_size(const DrawFace *f, int *h) {
+    const ImageReg *im = &Images[f->image & (MAX_IMAGES - 1)];
+
+    if (im->set == NULL || im->set->tex == NULL) {
+        return 0;
+    }
+    *h = im->set->tex[im->index].h;
+    return im->set->tex[im->index].w;
+}
+
 void draw_remaster_tri(int32_t layer, const ViewPoint q[3], const uint32_t rgba[3], const signed char normals[3][3], const void *tex,
                        const float uv[6], uint64_t object, int32_t face, int32_t solid, int32_t shadow_only, const float *was) {
     s32 key = key_of(layer);

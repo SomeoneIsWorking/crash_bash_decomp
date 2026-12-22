@@ -577,8 +577,8 @@ What plays is the game's own, or stands exactly where the game has it; what's ar
   floor, N. Ballism's launchers and Sky Balls' jets. The game's floors have no
   mirror to speak of: a faint shade under each craft and the ball, over black.
 - **Polar Push** (127, 131, 132, 134 and 147, 152, 151, 150). Sea, sky walls, icebergs, floes with braziers and penguins, an
-  ice cave with lit crystals, a glacier valley. **Every floor is still the game's**: a rounded square, a melting disc and a
-  plateau, which tilt and melt, and a sheet can't follow that. So are the aurora, the storm and its lightning.
+  ice cave with lit crystals, a glacier valley. The aurora, the storm and its lightning are the game's, and so were the floors, which tilt and melt, until
+  The floors, below.
 - **Tank Wars** (46 to 49 and 51 to 54). A swamp by night, a walled desert court with stone blocks in the game's boxes, a
   village yard with split logs for the game's logs, a metal deck. The game's are Metal Fox's floor panels and rising blocks,
   Desert Fox's basin, the totem and the crystal pillar.
@@ -591,11 +591,11 @@ What plays is the game's own, or stands exactly where the game has it; what's ar
   and shots are the game's. (The bosses
   themselves and Oxide's ship came after: The bosses, below.)
 
+(The floors named as the game's in this list, round or moving ones a sheet can't follow, have new surfaces since: The floors, below.)
+
 In all of them the heroes that ride or hold something (a pogo stick, a kart, a bear, a tank, a mount, a jet, Ballistix's craft)
-are the game's models, as are the balls, shots, pickups and effects. Water and lava sheets are still pictures. Round floors
-(Polar Push, Mallet Mash, Keg Kaboom, Dragon Drop, the Bearminator's) are the game's or a stepped circle of sheets, for want
-of a round sheet. What the helpers who laid the families out asked for, and isn't
-made: a round or cut-out ground sheet, a moving picture for water and lava, a
+are the game's models, as are the balls, shots, pickups and effects. Water and lava sheets are still pictures. What the helpers who laid the families out asked for, and isn't
+made: a moving picture for water and lava, a
 piece that glows unlit, `tilt=` and `roll=` on a model with a box.
 
 What the heroes ride was missing for a while and nobody had noticed: the bear cubs of Polar Push and the Bearminator, Ballistix's
@@ -629,8 +629,8 @@ eight heroes, read at the start with them.
 - **The game's shape with a new surface** (`skin=N`, `skin.c`): the game's own faces, as it draws them that frame, with one of
   Nitro-Fueled's pictures laid over them, lit and in shadow as the pieces are. For what must keep its shape to be played on: the
   Bearminator's deck loses pieces as the fight goes on, and that's three models with holes to fall through. `faces=up`, `sides`,
-  `warm` or `cool` and the line's box choose which faces, `keep=` how much of the game's own colours. This is what the round lawns
-  and yards and Polar Push's floors were wanting; they haven't been given it yet.
+  `warm` or `cool` and the line's box choose which faces, `keep=` how much of the game's own colours. The other minigames' floors have it
+  too since (The floors, below).
 - **Oxide's ship**, the second half of his fight, is laid out: the floor's own shape in his station's plates, goal strips as
   Crashball's, the station's machines for its towers. In the first half the stations flown past have a surface each, metal and rock.
 - **The game's fade** to and from black dims each of its faces, which the new pieces, lit at each pixel, didn't follow: arenas
@@ -641,6 +641,40 @@ eight heroes, read at the start with them.
 What's still the game's in these fights: the player when riding, Papu's small helpers, the Komodos' fort, the tanks and craft, the
 robot bears, shots and mines, and the ship's ball pads. The four fights play through to a win with it on, at full speed at the
 user's settings (15.0, 15.1 and 15.0 s of 15; the ship 20.7 s of 20).
+
+### The floors
+
+Every floor that was still the game's has one of Nitro-Fueled's surfaces (the user's word, 2026-12-22: "yes do all the floors"), on
+the game's own shape (`skin=`, The bosses), so what's played on is exactly where it was: Crash Dash's eight tracks with their
+kerbs, start lines and islands, Polar Push's eight floes, Ring Ding's ring, Dragon Drop's rings, Mallet Mash's lawns, Keg
+Kaboom's yards and Metal Fox's panels and rising blocks, with each one's crystal arena: 26 arenas. A sheet can't be cut to such a
+shape, melt or break off; the game's faces already do. Polar Panic's disc is sixteen wedges, each a model that melts by
+itself, so `draw_skin` keeps a surface for each shape it's shown (512 at most) and not one a line.
+
+The words for it, all with `skin=` (model.h):
+
+| Word | What it does |
+| --- | --- |
+| `like=RRGGBB[,...]` | Only the faces whose own picture is that colour taken all together: the kerb apart from the road (a dumped model's last number, `CRASHBASH_REMASTER_DUMP`, the other way round: BBGGRR) |
+| `own=U,V[,FROM,TO[,1]]` | The picture lies as the game's own did on each face, so many copies to one of its, or only its band FROM to TO; a last 1 turns it a quarter. A kerb's stripes run across it this way |
+| `round=N` | The picture N times round the middle: planks and ice that point at it |
+| `ring=FROM,TO[,W]` | Only what's that far from the middle, its borders wandering by W |
+| `edge=FROM,TO[,W]` | The same by how far in from the floor's own outline, whatever its shape: snow round a rounded square of ice |
+| `spots=FROM,TO,S` | Only here and there, S units a spot: snow with grass showing through |
+| `patch=K`, `worn=W,K` | Darker and warmer places, and darker by the outline |
+| `raise=N` | Higher than the game's face by N |
+
+Two lines whose `ring=`, `edge=` or `spots=` begin where the other's end, with the same W or S, meet with no gap and no overlap: the
+border is one line worked out the same way for both, on the same small cells (`CELL`).
+
+- **Start lines were lost under the new floor.** The game puts one over a floor by its order, and Splash Dash's really lies
+  a little under it. Two of the remaster's pieces go by their real depth, so the lines are raised (`raise=60` there).
+- **A flat floor wasn't drawn** at first: `remaster_mesh_finish` takes a model of no height for none.
+- Still the game's on them: Dash's painted arrows and lines, fences, cones and the nest, Splash Dash's gun, Dragon Drop's
+  numbers and target, Desert Fox's pool.
+
+The lines are written by `scratch/nf/floors.py` (`-b` puts them in `BuiltIn`, all together after the arenas); `fl.py` lists a dumped model's
+faces by picture, and `fall.sh` shoots them. @@TIMES@@
 
 The props' table (`REMASTER_MAX_PROPS`) holds 8,000; the built-in lines make about 5,600, a line of a range of models one for
 each. A line past the table's end isn't read, and the log says so once.

@@ -146,8 +146,7 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 ## Open leads
 
 - **Remaster, the arenas' wants (2026-12-22):** what the layouts of the other minigames wanted and isn't made (REMASTER.md,
-  The other minigames): `skin=` on the round floors that stay the game's (Mallet Mash, Keg Kaboom, Dragon Drop, Polar Push, the Dash tracks: it's
-  made for that, and used only for the bosses so far), a round or cut-out ground sheet (the round floors stay the game's), a moving
+  The other minigames): a moving
   picture for water and lava, a piece that glows unlit, `tilt=`/`roll=` on a model with a box, and the haze going by the
   depth of pieces behind a floor of the game's (Dante's crystal arena has no haze for it). Riding and holding heroes are
   the game's models in every one of these levels, which is most of what a player looks at there.
@@ -726,6 +725,11 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-22 (the floors): the user's word, all the floors. The 26 arenas whose floors were still the game's (Crash Dash, Polar
+  Push, Medieval, Metal Fox) have Nitro-Fueled's surfaces on the game's own shape, melting and breaking as it does
+  (REMASTER.md, The floors; new words `like= own= round= ring= edge= spots= patch= worn= raise=`). `playtest.mjs bosses` and
+  `modes` pass with it on; the picture's the same with it off. Gotcha: two of the remaster's pieces go by real depth, not the
+  game's order, so a start line that lies under its floor has to be raised.
 - 2026-12-22 (the bosses): the user's word, all the bosses. Papu, the Komodo brothers and Oxide are Nitro-Fueled's racers and
   the Bearminator its giant polar bear, moving as the game's do (REMASTER.md, The bosses); Oxide's ship is laid out; `skin=` puts
   a new surface on the game's own shape; the game's fade takes the new pieces with it; the bosses' faces, and Brio's, Kong's

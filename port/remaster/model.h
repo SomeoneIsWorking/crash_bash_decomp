@@ -97,6 +97,20 @@ typedef struct {
                         "faces=cool" the same by the game's colours (rock, and the metal on it). "keep=K": times that much of the game's own colours */
     float keep;
     int skin_faces;
+    uint32_t like[8]; /* "like=RRGGBB[,RRGGBB]": with skin, only the faces whose own picture is that colour taken all together (0xRRGGBB,
+                         as fl.py lists a dumped model's): a kerb apart from the road beside it */
+    int likes;
+    float own[5];    /* "own=U,V[,FROM,TO[,1]]": the picture lies where the game's own did on each face, U and V copies to one of its, or
+                        the band FROM to TO of it up the game's; with a last 1, turned a quarter (stripes that ran along run across) */
+    float round;     /* "round=N": the picture N times round the model's middle, its other way out from it (skin's units to a copy) */
+    float ring[3];   /* "ring=FROM,TO[,W]": only what's that far from the model's middle, its borders wandering W units in and out; the
+                        line beside it, from the same place with the same W, meets it with no gap */
+    float edge[3];   /* "edge=FROM,TO[,W]": the same by how far in it is from the floor's outline, whatever its shape */
+    float spots[3];  /* "spots=FROM,TO,S": only where a number that changes slowly from place to place, 0 to 1, about once in S units,
+                        is between those: snow with grass showing through it here and there (0.5 to 1 is about half) */
+    float patch;     /* "patch=K": some of it darker, some warmer, slowly from place to place (1: as a ground's sheet) */
+    float worn[2];   /* "worn=W,K": darker towards the outline, by K at it and none W in from it */
+    float raise;     /* "raise=N": that much higher than the game's face */
     float sky;       /* "sky=N": a sheet's picture (ground=) as the sky instead: all round the eye, N copies to a quarter turn, turning
                         with the view and never nearer, so it fills a screen of any shape; its box is only read. Behind everything
                         in its view, with no light nor haze on it but its tint and shade. */
@@ -131,6 +145,8 @@ typedef struct {
 const RemasterMesh *remaster_prop_mesh(int bank, int entity, const uint8_t *drawn, int *index);
 /* And by that index */
 const RemasterMesh *remaster_prop_index(int index);
+/* Between 0 and 1, changing slowly from place to place: about one change a unit */
+float remaster_noise(float x, float z);
 /* The index its pictures are kept under: lines of the same file share them */
 int remaster_prop_pictures(int index);
 /* The next placed piece for that model after line `after`, or -1: all of them are drawn */
