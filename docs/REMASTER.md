@@ -33,7 +33,7 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
   are left out and its new model is drawn in their place: as tall as the game's at its tallest (in this overlay: a menu's models
   are another size than a game's), its feet where the game's are, turned as it's turned, with real depth among its own triangles.
   It's lit as the game's heroes and hero packs are, wrapped (`1.05 + 0.45 N.L`, and a rim: brighter than the game's, as Nitro-Fueled's pictures are made for more light), with its normals made units again, as
-  the game's matrix has the model's scale in it. What it rides or holds, its shadow and everything else are the game's own.
+  the game's matrix has the model's scale in it. What it rides or holds is new as well (What the heroes ride and hold, below).
 - **The models**, read once each, the first of:
   1. `remaster/NAME.glb` beside the program or in the user's folder (`crash`, `coco`, `cortex`, `brio`, `tiny`, `kong`,
      `dingodile`, `kanga`): its triangles, normals, vertex colours, base colour and base colour PNG.
@@ -290,8 +290,8 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
     facing as the trunk does; every other bone (fingers, a face, hair, a tail) goes with the one it hangs from. Only directions
     and the feet's places are taken, never a length, so the new model keeps its own shape; a hand that would go into the ground
     (N. Brio's arms are long for him) is kept over it, the elbow bending. The model is sized once, by the game's hero's height
-    in its first frame, and fitted by its hips and its floor. `CRASHBASH_REMASTER_POSE=0` leaves them at rest. Only on foot:
-    a model where the hero rides or holds something has no pose yet and stands at rest, as before. A flat model in a hero's
+    in its first frame, and fitted by its hips and its floor. `CRASHBASH_REMASTER_POSE=0` leaves them at rest. Where it
+    rides or holds something: What the heroes ride and hold, below. A flat model in a hero's
     file (a picture) is left to the game. Seen in shots against the game's own at the same frames, all eight heroes, walking,
     carrying, thrown and knocked down; not yet by hand.
   - **The game's effects** (`Effects`, `draw_effect` in remaster.c). A crate's explosion in the crate games is flat models of
@@ -596,8 +596,8 @@ What plays is the game's own, or stands exactly where the game has it; what's ar
 
 (The floors named as the game's in this list, round or moving ones a sheet can't follow, have new surfaces since: The floors, below.)
 
-In all of them the heroes that ride or hold something (a pogo stick, a kart, a bear, a tank, a mount, a jet, Ballistix's craft)
-are the game's models, as are the balls, shots, pickups and effects. Water and lava were still pictures until Water, goo and lava, below. What the helpers who laid the families out asked for, and isn't
+In all of them the balls, shots, pickups and effects are the game's. (The heroes that ride or hold something were too, until What the
+heroes ride and hold, below.) Water and lava were still pictures until Water, goo and lava, below. What the helpers who laid the families out asked for, and isn't
 made: a
 piece that glows unlit, `tilt=` and `roll=` on a model with a box.
 
@@ -641,7 +641,7 @@ eight heroes, read at the start with them.
 - **The faces on the panel** are that game's icons for the four racers, and for Brio, Koala Kong and Rilla Roo, whose icons are in
   the update's `update2.pak`. The Bearminator keeps the game's.
 
-What's still the game's in these fights: the player when riding, Papu's small helpers, the Komodos' fort, the tanks and craft, the
+What's still the game's in these fights: Papu's small helpers, the Komodos' fort, Oxide Ride's jet, the
 robot bears, shots and mines, and the ship's ball pads. The four fights play through to a win with it on, at full speed at the
 user's settings (15.0, 15.1 and 15.0 s of 15; the ship 20.7 s of 20).
 
@@ -737,6 +737,40 @@ then 17.2 s on a laptop that had been working all day. The user's word: not to w
 The play tests' bosses (4) and modes (39) pass with it on, and with it off the picture is the same to the pixel (modes 0, 18, 25 and 30).
 Linux compiles, not run. Seen in shots only, none of it played by hand.
 
+### What the heroes ride and hold
+
+Everything a hero rides or holds is new too, and the hero on it (the user's word, 2026-12-22: "start riding heroes"): the eight heroes in the
+nine kinds of game where they do.
+
+- **The game's model taken apart.** Hero and thing are one model of the game's, a move a frame of points. The hero packs' maps say which
+  corners are a hip, a hand, a pedal, and which faces are the thing (`packfollow.c`), and `pack_ride_parts` gives that to `pose.c`
+  (`RideParts`, `remaster_ride`): 72 models, each worked out the first time it's drawn. Crash on his bear has a map of his own there.
+- **The hero** is posed as on foot, but sized by its trunk against the game's rider's, its hips on the game's, its feet where the game's
+  are, and its hands too: a wrist's bent to where the game's hand is, not only pointed the same way, and the palm goes there. Its fingers are
+  closed (`curl_fingers`: each finger's three joints turned the way it's bent as the model rests, or towards the palm for one that's straight). A hero in
+  a cockpit or a hatch has no legs drawn.
+- **The thing** is one or more props lines on the hero's bank with **`ride`**: a piece in a `box=` of the game's model as it first moves, moved each frame
+  as the game's thing has moved (the turn that best takes its corners there). `act=IDLE/GOING` makes it a mount: the second move while it's going
+  somewhere. A mount's kept under its rider whatever its move does (a flying fish leaps).
+- **New words** beside it: `along=X,UP,Z,X,UP,Z[,R]` stands a piece from one place to another whichever way that leans (a keg, a hammer's head);
+  `tube=R,R[,RIBS,DEEP]` makes a round bar there with a sheet's picture on it (a pogo stick, a spring, a bellows: Nitro-Fueled has neither pogo stick nor
+  hammer); `cut=BOX` leaves out a model's loose parts in that box (`nfview --parts` lists them); `coat=R,G,B` paints what's white in its pictures;
+  `whirl=N` turns a piece about its line N times a second (a fan).
+- **What each is**: Crash Dash's hovercraft and Ballistix's craft are Nitros Oxide's kart with the exhausts off (the user's choice), in each hero's own
+  colour, green in Ballistix; the bear cubs that game's polar bear; the dragons its baby T. rex in the egg, which Crash rode; the fish a
+  flying fish (Crash, Coco), a cyborg fish (Cortex, Brio), a white shark (Tiny, Kong) and a shark (Dingodile, Rilla Roo); the kegs Dragon Mines' barrel, which
+  is the head of Crash's and Coco's mallets too; bars made here for the pogo sticks, Cortex's and Brio's jet packs and bellows hammers, Tiny's and
+  Kong's hover discs and clubs, and the others' jackhammers and spiked hammers. The tanks are Meteor Gorge's crab tank without claws and pipes, with a
+  turret and four guns of bars, the swamp's airboats a rowing boat with a sewer's ring and a turning fan.
+- `scratch/nf/ride.py` writes the lines (`-b` into `BuiltIn`), from the game's things as `CRASHBASH_REMASTER_RIDES=FOLDER` writes them out
+  (`ridebox.py` measures them). They're read when the game loads their bank (`remaster_rides_ready`), not at the start, which they'd have made ten seconds longer.
+- Found on the way: Rilla Roo's pogo stick map for hero packs had his hands at his ears. Put right (`packtemplates.c`), so a pack that follows
+  him there holds its stick.
+
+Not done: Oxide Ride's jet, the bears' reflections in the ice, the robot bears, and the guns' kick as they fire (the game's turret slides back, the new one
+doesn't). The play tests' bosses (4) and modes (39) pass with it on, a hero pack still loads, and with the remaster off the picture is the same to the pixel (modes 0, 18, 25
+and 30). Linux compiles, not run. Not timed. Seen in shots, all eight heroes in each kind of game; none of it played by hand.
+
 The props' table (`REMASTER_MAX_PROPS`) holds 8,000; the built-in lines make about 5,600, a line of a range of models one for
 each. A line past the table's end isn't read, and the log says so once.
 
@@ -778,9 +812,7 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
 
 ## Not yet
 
-- The heroes move on foot only (The heroes move, above). Where a hero rides or holds something that's part of its model (Pogo's
-  stick, a tank, the mallet, a keg, a cart, a fish, a dino, Ballistix), the game's own model stays: the hero packs have maps of
-  those too (`pack_template_map`'s other kinds), with what's ridden to be left to the game. The pose takes no twist of an arm
+- The heroes' pose takes no twist of an arm
   or a leg about its own length, nor the hands' and feet's own turns, and nothing of the face.
 - The new models are heroes, props and an arena's placed pieces, only what `draw_verts` draws, each in the place of one of the
   game's. Every level's arena is laid out, and its crystal arena (61 in all: The other

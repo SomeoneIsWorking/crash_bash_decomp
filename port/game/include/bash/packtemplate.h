@@ -45,4 +45,23 @@ extern const float PackTemplateHeight[9];
 /* The map of a hero's model of a kind, or NULL if there's none yet (the pack follows Crash's there) */
 const TemplateMap *pack_template_map(s32 hero, s32 kind);
 
+/* An original hero's model where it rides or holds something, taken apart (packfollow.c), for the remaster's look (remaster/pose.c): which
+ * corners each joint is the middle of, and which faces are what it rides or holds. By the corners' places in the mesh its moves move. */
+enum { RIDE_HIPS, RIDE_CHEST, RIDE_HEAD, RIDE_SHOULDER, RIDE_ELBOW = RIDE_SHOULDER + 2, RIDE_HAND = RIDE_ELBOW + 2, RIDE_FOOT = RIDE_HAND + 2,
+       RIDE_KNEE = RIDE_FOOT + 2, RIDE_HIP = RIDE_KNEE + 2, RIDE_JOINTS = RIDE_HIP + 2 };
+#define RIDE_SET 128
+typedef struct {
+    s32 kind;                        /* KIND_ */
+    s32 corners;                     /* the mesh's */
+    float (*ref)[3];                 /* corners: where each is as the model first moves */
+    s16 set[RIDE_JOINTS][RIDE_SET];  /* each joint's (a pair's left first); a foot's is its ankle's where the hero sits astride */
+    s32 nset[RIDE_JOINTS];           /* 0: the model hasn't it (its legs, in a cart or a tank) */
+    s16 (*prop)[3];                  /* the faces of what it rides or holds, */
+    s32 nprop;                       /* 0: it's no part of the model */
+    s32 hidden;                      /* the hero's lower half isn't there: it's in a hatch or a cockpit */
+} RideParts;
+/* That of a hero's (1 Crash to 8 Rilla Roo) model in that bank: 0 if it's none of those, or can't be read. To free */
+s32 pack_ride_parts(s32 hero, s32 bank, RideParts *out);
+void pack_ride_free(RideParts *r);
+
 #endif

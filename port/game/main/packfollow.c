@@ -1632,8 +1632,7 @@ static void map_fit(Follow *c) {
 }
 
 /* Crash's kind made the map's hero's: NULL if it can't be (no map, or a part Crash's kind needs that the map hasn't) */
-static const FollowKind *map_kind(const FollowKind *crash, s32 hero) {
-    const TemplateMap *m = pack_template_map(hero, crash->kind);
+static const FollowKind *map_kind_of(const FollowKind *crash, s32 hero, const TemplateMap *m) {
     s32 i;
 
     if (m == NULL || !map_has(m->hips) || !map_has(m->chest)) {
@@ -1670,6 +1669,10 @@ static const FollowKind *map_kind(const FollowKind *crash, s32 hero) {
     MapKind.carry = crash->carry != 0 && m->carry != 0 ? m->carry : crash->carry;
     MapKind.scale = crash->kind == KIND_FOOT ? 1 : crash->scale * PackTemplateHeight[hero] / CRASH_HEIGHT * (m->scale > 0 ? m->scale : 1);
     return &MapKind;
+}
+
+static const FollowKind *map_kind(const FollowKind *crash, s32 hero) {
+    return map_kind_of(crash, hero, pack_template_map(hero, crash->kind));
 }
 
 static s32 pack_follow_one(Packed *p, const FollowKind *fk, const MadeFace *faces, s32 nfaces, const MadeImage *images, s32 nimages,
@@ -2199,4 +2202,112 @@ void pack_follow_foot_dump_end(s32 frames) {
 
 void pack_follow_foot_end(void) {
     hm_part_free(&ThePack.c.prop);
+}
+
+/* --- a hero's riding model taken apart, for the remaster's look (bash/packtemplate.h, RideParts) --- */
+
+/* Crash on his polar bear: the packs' is ride_make's, so its map is only here */
+static const TemplateMap CrashPolar = {
+    1, KIND_POLAR, DB_CharsPolar2Crash, 22, { 0, -200, 25 }, { 0, -285, 35 }, { 0, -400, -10 },
+    { { -60, -330, 40 }, { 60, -330, 40 } }, { { -100, -240, 40 }, { 100, -240, 40 } }, { { -70, -185, -25 }, { 55, -185, -30 } },
+    { { -40, -185, 15 }, { 40, -185, 15 } }, { { -90, -150, -20 }, { 90, -150, -20 } }, { { -115, -100, -35 }, { 115, -100, -35 } },
+    { { 0, 0, 0 }, { 0, 0, 0 } }, { { 0, 0, 0 }, { 0, 0, 0 } }, { { 0, 0, 0 }, { 0, 0, 0 } },
+    { { { -90, -240, -330 }, { 90, 15, 160 }, 0, 0 } }, 1, 0, 0, NULL,
+};
+
+static void ride_set(RideParts *r, s32 joint, const s16 *ids, s32 n) {
+    n = n > RIDE_SET ? RIDE_SET : n;
+    memcpy(r->set[joint], ids, sizeof(s16) * (size_t)n);
+    r->nset[joint] = n;
+}
+
+s32 pack_ride_parts(s32 hero, s32 bank, RideParts *out) {
+    static Packed p;
+    static PackModel none;
+    const FollowKind *fk = NULL;
+    const Follow *c = &p.c;
+    float shoulders, half;
+    u32 i;
+    s32 k, j;
+
+    memset(out, 0, sizeof(*out));
+    if (hero < 1 || hero > 8) {
+        return 0;
+    }
+    for (i = 0; i < sizeof(PackKinds) / sizeof(PackKinds[0]) && fk == NULL; i++) {
+        const TemplateMap *m = pack_template_map(hero, PackKinds[i]->kind);
+
+        if (hero == 1 && PackKinds[i]->bank == bank) {
+            fk = PackKinds[i];
+        } else if (m != NULL && m->bank == bank) {
+            fk = map_kind(PackKinds[i], hero);
+        }
+    }
+    if (fk == NULL) {
+        const TemplateMap *m = hero == 1 ? &CrashPolar : pack_template_map(hero, KIND_POLAR);
+
+        fk = m != NULL && m->bank == bank ? map_kind_of(&PolarKind, hero, m) : NULL;
+    }
+    if (fk == NULL) {
+        return 0;
+    }
+    p.pm = &none;
+    if (!pack_follow_one(&p, fk, NULL, 0, NULL, 0, NULL)) {
+        return 0; /* (its part is freed there) */
+    }
+    out->kind = fk->kind;
+    out->corners = c->prop.corners;
+    out->hidden = fk->cut > 0;
+    out->ref = malloc(sizeof(*out->ref) * (size_t)c->prop.corners);
+    out->prop = malloc(sizeof(*out->prop) * (size_t)(c->prop.nfaces + 1));
+    if (out->ref == NULL || out->prop == NULL) {
+        pack_ride_free(out);
+        hm_part_free(&p.c.prop);
+        return 0;
+    }
+    for (k = 0; k < c->prop.corners; k++) {
+        out->ref[k][0] = c->ref[k].x, out->ref[k][1] = c->ref[k].y, out->ref[k][2] = c->ref[k].z;
+    }
+    for (k = 0; k < c->prop.nfaces && fk->prop != NULL; k++) {
+        for (j = 0; j < 3; j++) {
+            out->prop[out->nprop][j] = c->prop.corner_of[c->prop.faces[k].v[j]];
+        }
+        out->nprop++;
+    }
+    ride_set(out, RIDE_HIPS, c->hips, c->nhips);
+    ride_set(out, RIDE_CHEST, c->chest, c->nchest);
+    for (k = 0; k < 2; k++) {
+        ride_set(out, RIDE_SHOULDER + k, c->shoulder[k], c->nshoulder[k]);
+        ride_set(out, RIDE_ELBOW + k, c->elbow[k], c->nelbow[k]);
+        ride_set(out, RIDE_HAND + k, c->hand[k], c->nhand[k]);
+        if (fk->legs != NULL) {
+            ride_set(out, RIDE_HIP + k, c->leg[0][k], c->nleg[0][k]);
+            ride_set(out, RIDE_KNEE + k, c->leg[1][k], c->nleg[1][k]);
+            ride_set(out, RIDE_FOOT + k, c->leg[2][k], c->nleg[2][k]);
+        } else if (fk->foot != NULL) {
+            ride_set(out, RIDE_FOOT + k, c->feet[k], c->nfeet[k]);
+        }
+    }
+    /* its head: what's of it above its shoulders, no further out than half of them */
+    shoulders = (mid_of(c->ref, c->shoulder[0], c->nshoulder[0]).y + mid_of(c->ref, c->shoulder[1], c->nshoulder[1]).y) / 2;
+    half = fabsf(mid_of(c->ref, c->shoulder[1], c->nshoulder[1]).x - mid_of(c->ref, c->shoulder[0], c->nshoulder[0]).x) / 2;
+    for (k = 0; k < c->prop.corners && out->nset[RIDE_HEAD] < RIDE_SET; k++) {
+        V3 q = c->ref[k];
+
+        if (!(fk->prop != NULL && c->prop.in_part[k]) && q.y < shoulders - 20 && fabsf(q.x) < half) {
+            out->set[RIDE_HEAD][out->nset[RIDE_HEAD]++] = (s16)k;
+        }
+    }
+    hm_part_free(&p.c.prop);
+    if (out->nset[RIDE_HEAD] == 0) {
+        pack_ride_free(out);
+        return 0;
+    }
+    return 1;
+}
+
+void pack_ride_free(RideParts *r) {
+    free(r->ref);
+    free(r->prop);
+    memset(r, 0, sizeof(*r));
 }

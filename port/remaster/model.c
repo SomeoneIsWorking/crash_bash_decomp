@@ -710,6 +710,7 @@ typedef struct {
     char acts[160];    /* "act=": its moves' names */
     int most;          /* "most=N": drawn with so many triangles at most (0: REMASTER_SCENERY_TRIS), for one put in many places or far off */
     int built_in;      /* one of the built-in lines, not the player's: a model's placed pieces are all of the one or of the other */
+    int pics;          /* the line whose pictures its are (same's, or for a bar, the first of its picture) */
     int group;         /* the arena it's for (line_group), or 0 */
     int off;           /* a placed piece of a model one of whose pieces wasn't read: none is drawn, and the model stays the game's */
     RemasterFit fit;
@@ -729,6 +730,11 @@ static SDL_AtomicInt Ready;
 static RemasterLook Arenas[MAX_ARENAS];
 static int NumArenas;
 static SDL_AtomicInt ArenaRead[MAX_ARENAS], WantBank[256], WantTick;
+/* And the banks whose built-in lines are for what a hero rides or holds, or the tanks, the airboats and Ballistix's cars, read the same way
+   (each line's group is its bank) */
+static short Late[96];
+static int NumLate;
+static SDL_AtomicInt LateRead[96];
 /* One thread in the archives at a time: the reader holds this for each model it reads, and lets the game's thread in first */
 static SDL_Mutex *Reading;
 static SDL_AtomicInt GameReads;
@@ -768,7 +774,26 @@ static int line_group(int bank, int with) {
             return Arenas[i].bank;
         }
     }
+    for (i = 0; i < NumLate; i++) {
+        if (bank == Late[i]) {
+            return bank;
+        }
+    }
     return 0;
+}
+
+static void add_late(const char *line) {
+    int bank = atoi(line), i;
+
+    if (bank <= 0 || bank >= (int)SDL_arraysize(WantBank) ||
+        (strstr(line, " ride ") == NULL && bank != 56 && bank != 60 && bank != 123 /* the tanks, the airboats, the ball cars */)) {
+        return;
+    }
+    for (i = 0; i < NumLate && Late[i] != bank; i++) {
+    }
+    if (i == NumLate && NumLate < (int)SDL_arraysize(Late)) {
+        Late[NumLate++] = (short)bank;
+    }
 }
 
 /* "look BANK UP ROUND R,G,B FROM TO MUCH R,G,B R,G,B R,G,B [R,G,B]": an arena, and its light (RemasterLook): where the sun
@@ -8605,6 +8630,491 @@ static const char *const BuiltIn[] = {
     "92 20489 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
     "whole act=race_chicken_swimming go=float,300,200,160,11 box=3376,4024,600,1020,2924,3276",
     /* What lives in the arenas: to here */
+    /* What the heroes ride and hold, and the vehicles: from here */
+    "17 * a192_the_north_bowl.pak actors/Octane/Levels/Global/Props/GiantPolarBear.igz "
+    "ride act=idle/run most=5000 box=-88,88,0,210,-241,154",
+    "18 * a192_the_north_bowl.pak actors/Octane/Levels/Global/Props/GiantPolarBear.igz "
+    "ride act=idle/run most=5000 box=-88,88,0,210,-241,154",
+    "19 * a192_the_north_bowl.pak actors/Octane/Levels/Global/Props/GiantPolarBear.igz "
+    "ride act=idle/run most=5000 box=-88,88,0,210,-241,154",
+    "22 * a192_the_north_bowl.pak actors/Octane/Levels/Global/Props/GiantPolarBear.igz "
+    "ride act=idle/run most=5000 box=-88,88,0,210,-241,154",
+    "20 * a192_the_north_bowl.pak actors/Octane/Levels/Global/Props/GiantPolarBear.igz "
+    "ride act=idle/run most=5000 box=-88,88,0,210,-241,154",
+    "144 * a192_the_north_bowl.pak actors/Octane/Levels/Global/Props/GiantPolarBear.igz "
+    "ride act=idle/run most=5000 box=-88,88,0,210,-241,154",
+    "21 * a192_the_north_bowl.pak actors/Octane/Levels/Global/Props/GiantPolarBear.igz "
+    "ride act=idle/run most=5000 box=-88,88,0,210,-241,154",
+    "146 * a192_the_north_bowl.pak actors/Octane/Levels/Global/Props/GiantPolarBear.igz "
+    "ride act=idle/run most=5000 box=-88,88,0,210,-241,154",
+    "162 * kartnitrosoxide.pak actors/Karts/KartNitrousOxide/KartNitrousOxide_Lod2.igz "
+    "ride whole most=6000 cut=0.3,0.8,0.15,1,-1.15,-0.46 cut=-0.8,-0.3,0.15,1,-1.15,-0.46 coat=40,120,255 box=-215,215,-35,150,-215,265",
+    "171 * kartnitrosoxide.pak actors/Karts/KartNitrousOxide/KartNitrousOxide_Lod2.igz "
+    "ride whole most=6000 cut=0.3,0.8,0.15,1,-1.15,-0.46 cut=-0.8,-0.3,0.15,1,-1.15,-0.46 coat=255,95,150 box=-215,215,-35,150,-215,265",
+    "163 * kartnitrosoxide.pak actors/Karts/KartNitrousOxide/KartNitrousOxide_Lod2.igz "
+    "ride whole most=6000 cut=0.3,0.8,0.15,1,-1.15,-0.46 cut=-0.8,-0.3,0.15,1,-1.15,-0.46 coat=245,225,150 box=-215,215,-35,150,-215,265",
+    "166 * kartnitrosoxide.pak actors/Karts/KartNitrousOxide/KartNitrousOxide_Lod2.igz "
+    "ride whole most=6000 cut=0.3,0.8,0.15,1,-1.15,-0.46 cut=-0.8,-0.3,0.15,1,-1.15,-0.46 coat=60,200,225 box=-215,215,-35,150,-215,265",
+    "164 * kartnitrosoxide.pak actors/Karts/KartNitrousOxide/KartNitrousOxide_Lod2.igz "
+    "ride whole most=6000 cut=0.3,0.8,0.15,1,-1.15,-0.46 cut=-0.8,-0.3,0.15,1,-1.15,-0.46 coat=95,65,200 box=-215,215,-35,150,-215,265",
+    "173 * kartnitrosoxide.pak actors/Karts/KartNitrousOxide/KartNitrousOxide_Lod2.igz "
+    "ride whole most=6000 cut=0.3,0.8,0.15,1,-1.15,-0.46 cut=-0.8,-0.3,0.15,1,-1.15,-0.46 coat=235,170,40 box=-215,215,-35,150,-215,265",
+    "165 * kartnitrosoxide.pak actors/Karts/KartNitrousOxide/KartNitrousOxide_Lod2.igz "
+    "ride whole most=6000 cut=0.3,0.8,0.15,1,-1.15,-0.46 cut=-0.8,-0.3,0.15,1,-1.15,-0.46 coat=255,150,35 box=-215,215,-35,150,-215,265",
+    "172 * kartnitrosoxide.pak actors/Karts/KartNitrousOxide/KartNitrousOxide_Lod2.igz "
+    "ride whole most=6000 cut=0.3,0.8,0.15,1,-1.15,-0.46 cut=-0.8,-0.3,0.15,1,-1.15,-0.46 coat=150,215,60 box=-215,215,-35,150,-215,265",
+    "174 * t111_crash_cove.pak actors/Crash1/Enemies/FlyingFish_01.igz "
+    "ride act=idle most=4000 tint=255,255,255 box=-200,200,-80,280,-260,260",
+    "180 * t111_crash_cove.pak actors/Crash1/Enemies/FlyingFish_01.igz "
+    "ride act=idle most=4000 tint=255,255,255 box=-200,200,-80,280,-260,260",
+    "175 * t151_ngin_labs.pak actors/Octane/Levels/T151_NGin_Labs/Props/CyborgFish_Animated.igz "
+    "ride act=race_conveyor_cyborg_fish most=4000 tint=255,255,255 box=-160,160,-100,260,-300,300",
+    "179 * t151_ngin_labs.pak actors/Octane/Levels/T151_NGin_Labs/Props/CyborgFish_Animated.igz "
+    "ride act=race_conveyor_cyborg_fish most=4000 tint=255,255,255 box=-160,160,-100,260,-300,300",
+    "176 * a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "ride act=race_shark_idle most=4000 tint=255,255,255 box=-314,314,-167,363,-344,360",
+    "178 * a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "ride act=race_shark_idle most=4000 tint=255,255,255 box=-314,314,-167,363,-344,360",
+    "177 * a115_skull_rock.pak actors/Crash3/Enemies/Shark.igz "
+    "ride act=idle_forward most=4000 tint=255,255,255 box=-259,259,-132,274,-412,337",
+    "181 * a115_skull_rock.pak actors/Crash3/Enemies/Shark.igz "
+    "ride act=idle_forward most=4000 tint=255,255,255 box=-259,259,-132,274,-412,337",
+    "187 * t113_mystery_caves.pak actors/Mounts/Ride_TRex.igz "
+    "ride act=ride_trex_idle/ride_trex_run whole most=5000 box=-200,200,0,395,-280,300",
+    "191 * t113_mystery_caves.pak actors/Mounts/Ride_TRex.igz "
+    "ride act=ride_trex_idle/ride_trex_run whole most=5000 box=-200,200,0,395,-280,300",
+    "188 * t113_mystery_caves.pak actors/Mounts/Ride_TRex.igz "
+    "ride act=ride_trex_idle/ride_trex_run whole most=5000 box=-200,200,0,395,-280,300",
+    "193 * t113_mystery_caves.pak actors/Mounts/Ride_TRex.igz "
+    "ride act=ride_trex_idle/ride_trex_run whole most=5000 box=-200,200,0,395,-280,300",
+    "189 * t113_mystery_caves.pak actors/Mounts/Ride_TRex.igz "
+    "ride act=ride_trex_idle/ride_trex_run whole most=5000 box=-200,200,0,395,-280,300",
+    "194 * t113_mystery_caves.pak actors/Mounts/Ride_TRex.igz "
+    "ride act=ride_trex_idle/ride_trex_run whole most=5000 box=-200,200,0,395,-280,300",
+    "190 * t113_mystery_caves.pak actors/Mounts/Ride_TRex.igz "
+    "ride act=ride_trex_idle/ride_trex_run whole most=5000 box=-200,200,0,395,-280,300",
+    "192 * t113_mystery_caves.pak actors/Mounts/Ride_TRex.igz "
+    "ride act=ride_trex_idle/ride_trex_run whole most=5000 box=-200,200,0,395,-280,300",
+    "98 * t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/T142_Dragon_Mines_Barrel.igz "
+    "ride most=2500 along=-127,147.8,-69.3,-128.1,208.6,162.2,116",
+    "99 * t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/T142_Dragon_Mines_Barrel.igz "
+    "ride most=2500 along=-95.1,397.3,-173.9,-82.9,173.9,-89.8,116",
+    "100 * t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/T142_Dragon_Mines_Barrel.igz "
+    "ride most=2500 along=188.1,288.3,-62.1,127.4,58.7,-30.8,116",
+    "102 * t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/T142_Dragon_Mines_Barrel.igz "
+    "ride most=2500 along=134.6,333.7,-85.8,57.8,104.3,-101.2,116",
+    "101 * t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/T142_Dragon_Mines_Barrel.igz "
+    "ride most=2500 along=-230.9,320.5,-104.7,-229.7,322,134.7,116",
+    "104 * t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/T142_Dragon_Mines_Barrel.igz "
+    "ride most=2500 along=-280.1,362.7,-151.2,-278.7,334.5,79.1,116",
+    "103 * t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/T142_Dragon_Mines_Barrel.igz "
+    "ride most=2500 along=-183.7,376.9,-136.3,-176,359.2,100.4,116",
+    "105 * t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/T142_Dragon_Mines_Barrel.igz "
+    "ride most=2500 along=-240.2,325.6,-129.7,-269.5,433.7,85.7,116",
+    "9 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=0,0,2,0,67.4,-17.1 tube=17,17,5,7 tint=205,215,235",
+    "9 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=0,51.4,-11.8,0,268,-84 tube=11,11 tint=40,120,255",
+    "9 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-90,67.4,-17.1,90,67.4,-17.1 tube=11,11 tint=40,120,255",
+    "9 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-84,268,-84,84,268,-84 tube=9,9 tint=205,215,235",
+    "9 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-52,268,-84,-90,268,-84 tube=14,14,4,3 tint=60,60,66",
+    "9 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=52,268,-84,90,268,-84 tube=14,14,4,3 tint=60,60,66",
+    "10 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=0,0,2,0,71.9,-18.8 tube=17,17,5,7 tint=205,215,235",
+    "10 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=0,53.3,-12.5,0,306,-98 tube=11,11 tint=255,95,150",
+    "10 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-90,71.9,-18.8,90,71.9,-18.8 tube=11,11 tint=255,95,150",
+    "10 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-84,306,-98,84,306,-98 tube=9,9 tint=205,215,235",
+    "10 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-52,306,-98,-90,306,-98 tube=14,14,4,3 tint=60,60,66",
+    "10 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=52,306,-98,90,306,-98 tube=14,14,4,3 tint=60,60,66",
+    "11 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-62,178,72,-50,290,48 tube=27,25 tint=225,45,35",
+    "11 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-64,150,80,-62,184,72 tube=30,15 tint=205,215,235",
+    "11 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-62,215,66,-61,228,63 tube=30,30 tint=205,215,235",
+    "11 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=62,178,72,50,290,48 tube=27,25 tint=225,45,35",
+    "11 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=64,150,80,62,184,72 tube=30,15 tint=205,215,235",
+    "11 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=62,215,66,61,228,63 tube=30,30 tint=205,215,235",
+    "11 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-50,235,58,50,235,58 tube=18,18 tint=205,215,235",
+    "12 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-62,309,77,-50,421,53 tube=27,25 tint=225,45,35",
+    "12 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-64,281,85,-62,315,77 tube=30,15 tint=205,215,235",
+    "12 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-62,346,71,-61,359,68 tube=30,30 tint=205,215,235",
+    "12 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=62,309,77,50,421,53 tube=27,25 tint=225,45,35",
+    "12 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=64,281,85,62,315,77 tube=30,15 tint=205,215,235",
+    "12 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=62,346,71,61,359,68 tube=30,30 tint=205,215,235",
+    "12 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-50,366,63,50,366,63 tube=18,18 tint=205,215,235",
+    "13 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-110,-2,12,-110,18,12 tube=80,72 tint=95,65,200",
+    "13 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-110,-12,12,-110,2,12 tube=52,60 tint=205,215,235",
+    "13 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=110,-2,-15,110,18,-15 tube=80,72 tint=95,65,200",
+    "13 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=110,-12,-15,110,2,-15 tube=52,60 tint=205,215,235",
+    "15 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-120,-2,-16,-120,18,-16 tube=80,72 tint=235,170,40",
+    "15 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-120,-12,-16,-120,2,-16 tube=52,60 tint=205,215,235",
+    "15 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=120,-2,-5,120,18,-5 tube=80,72 tint=235,170,40",
+    "15 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=120,-12,-5,120,2,-5 tube=52,60 tint=205,215,235",
+    "14 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=0,79,-28.7,0,255,-78 tube=46,58 tint=255,150,35",
+    "14 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=0,155,-50,0,179,-56.7 tube=62,62 tint=205,215,235",
+    "14 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=0,0,-14,0,87,-31 tube=26,34,4,9 tint=205,215,235",
+    "14 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-18,247,-78,-62,321,-92 tube=14,14 tint=205,215,235",
+    "14 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-62,321,-92,-124,327,-86 tube=15,15 tint=60,60,66",
+    "14 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=18,247,-78,62,321,-92 tube=14,14 tint=205,215,235",
+    "14 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=62,321,-92,124,327,-86 tube=15,15 tint=60,60,66",
+    "14 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-112,72,20,112,72,20 tube=13,13 tint=205,215,235",
+    "16 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=0,79.8,-103.4,0,262,-165 tube=46,58 tint=150,215,60",
+    "16 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=0,158.5,-130,0,183.3,-138.4 tube=62,62 tint=205,215,235",
+    "16 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=0,0,-87,0,88.1,-106.2 tube=26,34,4,9 tint=205,215,235",
+    "16 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-18,254,-165,-62,328,-179 tube=14,14 tint=205,215,235",
+    "16 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-62,328,-179,-124,334,-173 tube=15,15 tint=60,60,66",
+    "16 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=18,254,-165,62,328,-179 tube=14,14 tint=205,215,235",
+    "16 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=62,328,-179,124,334,-173 tube=15,15 tint=60,60,66",
+    "16 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-112,72,-60,112,72,-60 tube=13,13 tint=205,215,235",
+    "84 * t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/T142_Dragon_Mines_Barrel.igz "
+    "ride most=2500 along=-86.6,505.8,-118.8,-55.1,418.5,92.8,88",
+    "84 * t152_cortex_castle.pak ColorMap,textures@!levels!Crash3!Medieval!C3_WoodFloor01_C`tga,111.igz "
+    "ride along=-160,172,-133,-70.9,462.2,-13 tube=16,17 tint=235,190,130",
+    "85 * t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/T142_Dragon_Mines_Barrel.igz "
+    "ride most=2500 along=-156.8,548.2,88.9,-201.8,352,194.8,88",
+    "85 * t152_cortex_castle.pak ColorMap,textures@!levels!Crash3!Medieval!C3_WoodFloor01_C`tga,111.igz "
+    "ride along=-69.6,231.3,-133.3,-179.3,450.1,141.8 tube=16,17 tint=235,190,130",
+    "86 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-245,152,-98,-245,152,-262 tube=88,96,4,26 tint=245,225,150",
+    "86 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=120,95,-165,-60,130,-165 tube=17,20 tint=205,215,235",
+    "86 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-60,130,-165,-200,175,-120 tube=20,30 tint=205,215,235",
+    "86 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-200,180,-120,-190,230,20 tube=30,15 tint=205,215,235",
+    "87 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=82,292,208,82,436,268 tube=85,96,4,26 tint=60,200,225",
+    "87 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=91,208,166,91,270,190 tube=62,72,1,12 tint=60,200,225",
+    "87 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=98,422,-130,98,388,50 tube=15,18 tint=205,215,235",
+    "87 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=98,388,50,94,300,195 tube=18,30 tint=205,215,235",
+    "87 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=94,300,195,94,150,158 tube=24,18 tint=205,215,235",
+    "87 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=94,172,162,94,124,154 tube=28,28,1,12 tint=225,45,35",
+    "90 * t152_cortex_castle.pak ColorMap,textures@!levels!Crash3!Medieval!C3_WoodFloor01_C`tga,111.igz "
+    "ride along=-236,965,-165,-236,825,158 tube=118,100,1,58 tint=205,160,105",
+    "90 * t152_cortex_castle.pak ColorMap,textures@!levels!Crash3!Medieval!C3_WoodFloor01_C`tga,111.igz "
+    "ride along=-340,365,-298,-262,800,-78 tube=24,34 tint=235,190,130",
+    "90 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-269.8,756.5,-100,-262.8,795.6,-80.2 tube=74,80 tint=205,215,235",
+    "91 * t152_cortex_castle.pak ColorMap,textures@!levels!Crash3!Medieval!C3_WoodFloor01_C`tga,111.igz "
+    "ride along=-140.6,924.3,61.3,-163.7,633.7,258.7 tube=118,100,1,58 tint=205,160,105",
+    "91 * t152_cortex_castle.pak ColorMap,textures@!levels!Crash3!Medieval!C3_WoodFloor01_C`tga,111.igz "
+    "ride along=-236.9,492.6,-377.8,-173.2,739.6,44.9 tube=24,34 tint=235,190,130",
+    "91 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-179.5,714.9,2.6,-173.8,737.1,40.7 tube=74,80 tint=205,215,235",
+    "88 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=16.5,833.5,-88.1,65.4,704.3,143.2 tube=104,96 tint=205,215,235",
+    "88 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=57.1,726.3,103.7,70.2,691.7,165.8 tube=104,84 tint=255,150,35",
+    "88 * t152_cortex_castle.pak ColorMap,textures@!levels!Crash3!Medieval!C3_WoodFloor01_C`tga,111.igz "
+    "ride along=-291.4,379.1,-114.7,43.3,762.6,38.9 tube=24,28 tint=235,190,130",
+    "88 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=18.3,828.8,-79.6,7,858.5,-132.9 tube=27,2 tint=235,235,240",
+    "88 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=79.3,834.2,-89.5,68,864,-142.7 tube=27,2 tint=235,235,240",
+    "88 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-42.7,823.3,-69.8,-53.9,853,-123 tube=27,2 tint=235,235,240",
+    "88 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=48.8,878.6,-58.2,37.5,908.3,-111.5 tube=27,2 tint=235,235,240",
+    "88 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-12.2,873.1,-48.4,-23.5,902.8,-101.6 tube=27,2 tint=235,235,240",
+    "88 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=48.8,784.4,-110.8,37.5,814.1,-164.1 tube=27,2 tint=235,235,240",
+    "88 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-12.2,778.9,-101,-23.5,808.6,-154.2 tube=27,2 tint=235,235,240",
+    "89 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-73,816.5,-145.9,-12,685.5,81.8 tube=104,96 tint=205,215,235",
+    "89 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-22.5,707.8,42.9,-6.1,672.7,104 tube=104,84 tint=150,215,60",
+    "89 * t152_cortex_castle.pak ColorMap,textures@!levels!Crash3!Medieval!C3_WoodFloor01_C`tga,111.igz "
+    "ride along=-309.8,323.9,-200.7,-39.6,744.6,-20.9 tube=24,28 tint=235,190,130",
+    "89 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-70.8,811.7,-137.6,-84.8,841.8,-189.9 tube=27,2 tint=235,235,240",
+    "89 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-10.4,818.7,-149.7,-24.4,848.8,-202.1 tube=27,2 tint=235,235,240",
+    "89 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-131.2,804.7,-125.4,-145.2,834.8,-177.8 tube=27,2 tint=235,235,240",
+    "89 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-40.6,862,-116.7,-54.6,892.1,-169.1 tube=27,2 tint=235,235,240",
+    "89 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-101,855,-104.6,-115,885.1,-156.9 tube=27,2 tint=235,235,240",
+    "89 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-40.6,768.5,-170.5,-54.6,798.6,-222.9 tube=27,2 tint=235,235,240",
+    "89 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-101,761.5,-158.4,-115,791.6,-210.7 tube=27,2 tint=235,235,240",
+    "114 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-166,203,64.5,-370,203,64.5 tube=17,17 tint=60,60,66",
+    "114 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-368,209,64.5,-368,26,-21 tube=15,17 tint=205,215,235",
+    "114 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=166,203,64.5,370,203,64.5 tube=17,17 tint=60,60,66",
+    "114 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=368,209,64.5,368,26,-21 tube=15,17 tint=205,215,235",
+    "115 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-166,201,69.4,-370,201,69.4 tube=17,17 tint=60,60,66",
+    "115 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-368,207,69.4,-368,23,-15 tube=15,17 tint=205,215,235",
+    "115 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=166,201,69.4,370,201,69.4 tube=17,17 tint=60,60,66",
+    "115 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=368,207,69.4,368,23,-15 tube=15,17 tint=205,215,235",
+    "116 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-166,194,95,-370,194,95 tube=17,17 tint=60,60,66",
+    "116 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-368,200,95,-368,17,9 tube=15,17 tint=205,215,235",
+    "116 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=166,194,95,370,194,95 tube=17,17 tint=60,60,66",
+    "116 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=368,200,95,368,17,9 tube=15,17 tint=205,215,235",
+    "117 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-166,201,69.4,-370,201,69.4 tube=17,17 tint=60,60,66",
+    "117 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-368,207,69.4,-368,23,-14 tube=15,17 tint=205,215,235",
+    "117 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=166,201,69.4,370,201,69.4 tube=17,17 tint=60,60,66",
+    "117 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=368,207,69.4,368,23,-14 tube=15,17 tint=205,215,235",
+    "120 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-166,227,0,-370,227,0 tube=17,17 tint=60,60,66",
+    "120 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-368,233,0,-368,19,0 tube=15,17 tint=205,215,235",
+    "120 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=166,227,0,370,227,0 tube=17,17 tint=60,60,66",
+    "120 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=368,233,0,368,19,0 tube=15,17 tint=205,215,235",
+    "121 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-166,201,70.2,-370,201,70.2 tube=17,17 tint=60,60,66",
+    "121 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-368,207,70.2,-368,23,-14 tube=15,17 tint=205,215,235",
+    "121 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=166,201,70.2,370,201,70.2 tube=17,17 tint=60,60,66",
+    "121 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=368,207,70.2,368,23,-14 tube=15,17 tint=205,215,235",
+    "118 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-166,201,69.4,-370,201,69.4 tube=17,17 tint=60,60,66",
+    "118 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-368,207,69.4,-368,23,-15 tube=15,17 tint=205,215,235",
+    "118 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=166,201,69.4,370,201,69.4 tube=17,17 tint=60,60,66",
+    "118 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=368,207,69.4,368,23,-15 tube=15,17 tint=205,215,235",
+    "119 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-166,200,73.2,-370,200,73.2 tube=17,17 tint=60,60,66",
+    "119 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=-368,206,73.2,-368,23,-13 tube=15,17 tint=205,215,235",
+    "119 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=166,200,73.2,370,200,73.2 tube=17,17 tint=60,60,66",
+    "119 * t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "ride along=368,206,73.2,368,23,-13 tube=15,17 tint=205,215,235",
+    "123 8196 kartnitrosoxide.pak actors/Karts/KartNitrousOxide/KartNitrousOxide_Lod2.igz "
+    "whole most=6000 cut=0.3,0.8,0.15,1,-1.15,-0.46 cut=-0.8,-0.3,0.15,1,-1.15,-0.46 coat=70,200,130 shade=1",
+    "123 8198 kartnitrosoxide.pak actors/Karts/KartNitrousOxide/KartNitrousOxide_Lod2.igz "
+    "whole most=6000 cut=0.3,0.8,0.15,1,-1.15,-0.46 cut=-0.8,-0.3,0.15,1,-1.15,-0.46 coat=70,200,130 shade=1",
+    "56 17152-17279 t221_meteor_gorge.pak models/Levels/Octane/T221_Meteor_Gorge/T221_Meteor_Gorge_CrabTank_static.igz "
+    "most=5000 cut=-13.6,13.6,-1,12.6,15,44 cut=8,12.3,8,16.6,4,18 cut=-12.3,-8,8,16.6,4,18 cut=-10.3,10.3,7,24,-25.6,-2.6 "
+    "box=-153,153,0,182,-178,162",
+    "56 16640-16767 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,172,42,0,298,42 tube=122,104 tint=235,100,40",
+    "56 16640-16767 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,288,42,0,308,42 tube=70,70 tint=220,208,190",
+    "56 16640-16767 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,180,42,0,196,42 tube=130,130 tint=220,208,190",
+    "56 16640-16767 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,268,-50,0,275,-110 tube=36,36 tint=220,208,190",
+    "56 16640-16767 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,275,-100,0,305,-242 tube=66,88 tint=235,100,40",
+    "56 16640-16767 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,303,-232,0,306,-247 tube=62,62 tint=40,40,46",
+    "56 8210 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,172,42,0,298,42 tube=122,104 tint=235,100,40",
+    "56 8210 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,288,42,0,308,42 tube=70,70 tint=220,208,190",
+    "56 8210 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,180,42,0,196,42 tube=130,130 tint=220,208,190",
+    "56 8210 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,268,-50,0,275,-110 tube=36,36 tint=220,208,190",
+    "56 8210 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,275,-100,0,305,-242 tube=66,88 tint=235,100,40",
+    "56 8210 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,303,-232,0,306,-247 tube=62,62 tint=40,40,46",
+    "56 16768-16895 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,172,42,0,298,42 tube=122,104 tint=235,100,40",
+    "56 16768-16895 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,288,42,0,308,42 tube=70,70 tint=220,208,190",
+    "56 16768-16895 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,180,42,0,196,42 tube=130,130 tint=220,208,190",
+    "56 16768-16895 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,262,-60,0,262,-172 tube=46,46,3,6 tint=220,208,190",
+    "56 16768-16895 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,262,-165,0,262,-240 tube=44,76 tint=255,150,35",
+    "56 16768-16895 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,262,-232,0,262,-246 tube=52,52 tint=40,40,46",
+    "56 8208 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,172,42,0,298,42 tube=122,104 tint=235,100,40",
+    "56 8208 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,288,42,0,308,42 tube=70,70 tint=220,208,190",
+    "56 8208 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,180,42,0,196,42 tube=130,130 tint=220,208,190",
+    "56 8208 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,262,-60,0,262,-172 tube=46,46,3,6 tint=220,208,190",
+    "56 8208 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,262,-165,0,262,-240 tube=44,76 tint=255,150,35",
+    "56 8208 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,262,-232,0,262,-246 tube=52,52 tint=40,40,46",
+    "56 16896-17023 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,172,42,0,298,42 tube=122,104 tint=235,100,40",
+    "56 16896-17023 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,288,42,0,308,42 tube=70,70 tint=220,208,190",
+    "56 16896-17023 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,180,42,0,196,42 tube=130,130 tint=220,208,190",
+    "56 16896-17023 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,250,-60,0,250,-155 tube=30,30 tint=220,208,190",
+    "56 16896-17023 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,250,-145,0,250,-226 tube=52,48 tint=235,100,40",
+    "56 16896-17023 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,250,-220,0,250,-231 tube=32,32 tint=40,40,46",
+    "56 16896-17023 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz "
+    "most=1200 box=-184,-84,185,287,-33,67",
+    "56 16896-17023 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz "
+    "most=1200 box=84,184,185,287,-33,67",
+    "56 8201 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,172,42,0,298,42 tube=122,104 tint=235,100,40",
+    "56 8201 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,288,42,0,308,42 tube=70,70 tint=220,208,190",
+    "56 8201 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,180,42,0,196,42 tube=130,130 tint=220,208,190",
+    "56 8201 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,250,-60,0,250,-155 tube=30,30 tint=220,208,190",
+    "56 8201 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,250,-145,0,250,-226 tube=52,48 tint=235,100,40",
+    "56 8201 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,250,-220,0,250,-231 tube=32,32 tint=40,40,46",
+    "56 8201 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz "
+    "most=1200 box=-184,-84,185,287,-33,67",
+    "56 8201 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz "
+    "most=1200 box=84,184,185,287,-33,67",
+    "56 17024-17151 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,172,42,0,298,42 tube=122,104 tint=235,100,40",
+    "56 17024-17151 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,288,42,0,308,42 tube=70,70 tint=220,208,190",
+    "56 17024-17151 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,180,42,0,196,42 tube=130,130 tint=220,208,190",
+    "56 17024-17151 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,272,-104,0,272,-134 tube=88,80 tint=200,170,255",
+    "56 17024-17151 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,272,-120,0,272,-225 tube=16,12 tint=220,208,190",
+    "56 17024-17151 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,272,-166,0,272,-180 tube=70,64 tint=150,40,80",
+    "56 17024-17151 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,272,-212,0,272,-264 tube=24,2 tint=255,130,30",
+    "56 8209 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,172,42,0,298,42 tube=122,104 tint=235,100,40",
+    "56 8209 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,288,42,0,308,42 tube=70,70 tint=220,208,190",
+    "56 8209 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,180,42,0,196,42 tube=130,130 tint=220,208,190",
+    "56 8209 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,272,-104,0,272,-134 tube=88,80 tint=200,170,255",
+    "56 8209 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,272,-120,0,272,-225 tube=16,12 tint=220,208,190",
+    "56 8209 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,272,-166,0,272,-180 tube=70,64 tint=150,40,80",
+    "56 8209 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,272,-212,0,272,-264 tube=24,2 tint=255,130,30",
+    "60 16384-17407 t111_crash_cove.pak models/Levels/Crash3/JetSki/Rowboat.igz "
+    "shade=1.6 box=-250,250,10,200,-300,285",
+    "60 16384-17407 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,90,20,0,228,20 tube=122,106 tint=120,170,90",
+    "60 16384-17407 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,220,20,0,238,20 tube=74,74 tint=220,208,190",
+    "60 16384-17407 t151_ngin_labs.pak models/Levels/Crash2/Sewer/SEW_FanRingLrg.igz "
+    "most=2000 box=-215,215,85,505,205,285",
+    "60 16384-17407 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T114_Fanblade_static.igz "
+    "whirl=2.6 along=0,295,255,0,295,225,165",
+    "60 16384-17407 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,295,120,0,295,240 tube=52,40,3,6 tint=220,208,190",
+    "60 16384-17407 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,120,165,0,295,165 tube=22,22 tint=220,208,190",
+    "60 16384-16639 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,196,-50,0,203,-110 tube=36,36 tint=220,208,190",
+    "60 16384-16639 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,203,-100,0,233,-242 tube=66,88 tint=120,170,90",
+    "60 16384-16639 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,231,-232,0,234,-247 tube=62,62 tint=40,40,46",
+    "60 16640-16895 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,178,-60,0,178,-155 tube=30,30 tint=220,208,190",
+    "60 16640-16895 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,178,-145,0,178,-226 tube=52,48 tint=120,170,90",
+    "60 16640-16895 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,178,-220,0,178,-231 tube=32,32 tint=40,40,46",
+    "60 16640-16895 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz "
+    "most=1200 box=-240,-140,113,215,-33,67",
+    "60 16640-16895 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz "
+    "most=1200 box=140,240,113,215,-33,67",
+    "60 16896-17151 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,200,-104,0,200,-134 tube=88,80 tint=200,170,255",
+    "60 16896-17151 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,200,-120,0,200,-225 tube=16,12 tint=220,208,190",
+    "60 16896-17151 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,200,-166,0,200,-180 tube=70,64 tint=150,40,80",
+    "60 16896-17151 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,200,-212,0,200,-264 tube=24,2 tint=255,130,30",
+    "60 17152-17407 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,190,-60,0,190,-172 tube=46,46,3,6 tint=220,208,190",
+    "60 17152-17407 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,190,-165,0,190,-240 tube=44,76 tint=255,150,35",
+    "60 17152-17407 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
+    "along=0,190,-232,0,190,-246 tube=52,52 tint=40,40,46",
+    /* What the heroes ride and hold, and the vehicles: to here */
 };
 
 /* Turned about its upright, as a prop's line asks: its points and normals, and its extent after */
@@ -9018,6 +9528,215 @@ static float ground_hash(int x, int z) {
     return (float)(h & 0xFFFF) / 65535.0f;
 }
 
+static struct {
+    char archive[64], file[192];
+    uint32_t *rgba, *normal;
+    int w, h, nw, nh;
+} Sheets[4];
+static int NumSheets;
+
+static void sheets_free(void) {
+    int i;
+
+    for (i = 0; i < (int)SDL_arraysize(Sheets); i++) {
+        free(Sheets[i].rgba);
+        free(Sheets[i].normal);
+    }
+    memset(Sheets, 0, sizeof(Sheets));
+}
+
+/* A sheet's picture, with its relief, as m's only one, and room for that many points and triangles: its number, or -1 and m freed */
+static int sheet_picture(RemasterMesh *m, const char *archive, const char *file, int nvert, int ntri) {
+    /* the last few read are kept, till a group of lines is done (sheets_free): a hero's hammer is ten bars of one metal */
+    const int slot = NumSheets % (int)SDL_arraysize(Sheets);
+    char other[192];
+    uint32_t *rgba, *normal = NULL;
+    const char *at;
+    int w = 0, h = 0, nw = 0, nh = 0, i, image;
+
+    for (i = 0; i < (int)SDL_arraysize(Sheets); i++) {
+        if (Sheets[i].rgba != NULL && SDL_strcasecmp(Sheets[i].file, file) == 0 && SDL_strcasecmp(Sheets[i].archive, archive) == 0) {
+            m->max_side = 256;
+            image = remaster_mesh_reserve(m, nvert, ntri) ? remaster_mesh_add_image(m, Sheets[i].rgba, Sheets[i].w, Sheets[i].h) : -1;
+            if (image < 0) {
+                remaster_mesh_free(m);
+                return -1;
+            }
+            remaster_mesh_image_surface(m, image, Sheets[i].normal, Sheets[i].nw, Sheets[i].nh, NULL, 0, 0);
+            return image;
+        }
+    }
+    rgba = nitro_read_picture(archive, file, nitro_folder(), &w, &h, 0);
+    if (rgba == NULL) {
+        return -1;
+    }
+    /* its relief, by its name */
+    SDL_strlcpy(other, file, sizeof(other));
+    at = strstr(file, "_C`");
+    if (SDL_strncasecmp(file, "ColorMap,", 9) == 0 && at != NULL) {
+        SDL_snprintf(other, sizeof(other), "NormalMap,%.*s_N`%s", (int)(at - file - 9), file + 9, at + 3);
+        normal = nitro_read_picture(archive, other, nitro_folder(), &nw, &nh, 1);
+    }
+    for (i = 0; i < w * h; i++) {
+        rgba[i] |= 0xFF000000u; /* (its alpha is how high it stands, for that game to mix it with another) */
+    }
+    m->max_side = 256;
+    image = remaster_mesh_reserve(m, nvert, ntri) ? remaster_mesh_add_image(m, rgba, w, h) : -1;
+    if (image < 0) {
+        free(rgba);
+        free(normal);
+        remaster_mesh_free(m);
+        return -1;
+    }
+    remaster_mesh_image_surface(m, image, normal, nw, nh, NULL, 0, 0);
+    free(Sheets[slot].rgba);
+    free(Sheets[slot].normal);
+    SDL_strlcpy(Sheets[slot].archive, archive, sizeof(Sheets[slot].archive));
+    SDL_strlcpy(Sheets[slot].file, file, sizeof(Sheets[slot].file));
+    Sheets[slot].rgba = rgba, Sheets[slot].w = w, Sheets[slot].h = h;
+    Sheets[slot].normal = normal, Sheets[slot].nw = nw, Sheets[slot].nh = nh;
+    NumSheets++;
+    return image;
+}
+
+/* The line "along=" gives, in the new models' axes (their front +z is the game's -z): its two ends, its way and two across it, the
+   three as a right-handed set. How long it is */
+static float along_axes(const float a[7], float from[3], float way[3], float one[3], float two[3]) {
+    float to[3] = { a[3], a[4], -a[5] }, l, d;
+    int k;
+
+    from[0] = a[0], from[1] = a[1], from[2] = -a[2];
+    for (k = 0; k < 3; k++) {
+        way[k] = to[k] - from[k];
+    }
+    l = sqrtf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+    if (l < 1e-3f) {
+        return 0;
+    }
+    for (k = 0; k < 3; k++) {
+        way[k] /= l;
+    }
+    /* its front stays as near the model's as it can, or its top where it points there */
+    one[0] = 0, one[1] = fabsf(way[2]) > 0.8f, one[2] = fabsf(way[2]) <= 0.8f;
+    d = one[0] * way[0] + one[1] * way[1] + one[2] * way[2];
+    for (k = 0; k < 3; k++) {
+        one[k] -= way[k] * d;
+    }
+    d = sqrtf(one[0] * one[0] + one[1] * one[1] + one[2] * one[2]);
+    for (k = 0; k < 3; k++) {
+        one[k] /= d;
+    }
+    two[0] = way[1] * one[2] - way[2] * one[1];
+    two[1] = way[2] * one[0] - way[0] * one[2];
+    two[2] = way[0] * one[1] - way[1] * one[0];
+    return l;
+}
+
+/* "tube=" */
+static int tube_mesh(RemasterMesh *m, const char *archive, const char *file, const RemasterFit *fit) {
+    enum { SIDES = 16, CAP = 5, EACH = 8, MOST = 160 };
+    static const float COPY = 110; /* the game's units to a copy of the picture */
+    float from[3], way[3], one[3], two[3], at[MOST], out[MOST], len = along_axes(fit->along, from, way, one, two);
+    int ribs = (int)fit->tube[2], body = ribs > 0 ? ribs * EACH : 1, rings = 0, i, j, k, image, round;
+    float widest = fit->tube[0] > fit->tube[1] ? fit->tube[0] : fit->tube[1];
+
+    memset(m, 0, sizeof(*m));
+    if (len <= 0 || widest <= 0 || body + 1 + CAP * 2 > MOST) {
+        return 0;
+    }
+    /* its outline: an end rounded off, the body with its ribs, the other end */
+    for (i = 0; i < CAP; i++) {
+        float a = (float)i / CAP * 1.5707963f, r = fit->tube[0], c = r * 0.4f < len * 0.2f ? r * 0.4f : len * 0.2f;
+
+        at[rings] = c * (1 - cosf(a));
+        out[rings++] = r * sinf(a);
+    }
+    for (i = 0; i <= body; i++) {
+        float t = (float)i / (float)body, c0 = fit->tube[0] * 0.4f, c1 = fit->tube[1] * 0.4f;
+
+        c0 = c0 < len * 0.2f ? c0 : len * 0.2f;
+        c1 = c1 < len * 0.2f ? c1 : len * 0.2f;
+        at[rings] = c0 + (len - c0 - c1) * t;
+        out[rings++] = fit->tube[0] + (fit->tube[1] - fit->tube[0]) * t - (ribs > 0 ? fit->tube[3] * (0.5f + 0.5f * cosf(t * (float)ribs * 6.2831853f)) : 0);
+    }
+    for (i = CAP - 1; i >= 0; i--) {
+        float a = (float)i / CAP * 1.5707963f, r = fit->tube[1], c = r * 0.4f < len * 0.2f ? r * 0.4f : len * 0.2f;
+
+        at[rings] = len - c * (1 - cosf(a));
+        out[rings++] = r * sinf(a);
+    }
+    image = sheet_picture(m, archive, file, rings * (SIDES + 1), (rings - 1) * SIDES * 2);
+    if (image < 0) {
+        return 0;
+    }
+    round = (int)(widest * 6.2831853f / COPY + 0.5f);
+    round = round < 1 ? 1 : round;
+    for (i = 0; i < rings; i++) {
+        int a = i > 0 ? i - 1 : 0, b = i < rings - 1 ? i + 1 : i;
+        float da = at[b] - at[a], dr = out[b] - out[a], l = sqrtf(da * da + dr * dr);
+
+        l = l > 1e-6f ? l : 1;
+        for (j = 0; j <= SIDES; j++) {
+            float t = (float)j / SIDES * 6.2831853f, c = cosf(t), sn = sinf(t);
+            int v = i * (SIDES + 1) + j;
+
+            for (k = 0; k < 3; k++) {
+                float o = one[k] * c + two[k] * sn;
+
+                m->pos[v * 3 + k] = from[k] + way[k] * at[i] + o * out[i];
+                m->normal[v * 3 + k] = i == 0 ? -way[k] : i == rings - 1 ? way[k] : (o * da - way[k] * dr) / l;
+            }
+            m->uv[v * 2] = (float)j / SIDES * (float)round;
+            m->uv[v * 2 + 1] = at[i] / COPY;
+            m->rgba[v] = 0xFFFFFFFFu;
+        }
+    }
+    for (i = 0; i < rings - 1; i++) {
+        for (j = 0; j < SIDES; j++) {
+            uint32_t *t = &m->tri[(i * SIDES + j) * 6], a = (uint32_t)(i * (SIDES + 1) + j), b = a + SIDES + 1;
+
+            t[0] = a, t[1] = a + 1, t[2] = b + 1;
+            t[3] = a, t[4] = b + 1, t[5] = b;
+        }
+    }
+    m->nvert = rings * (SIDES + 1);
+    m->ntri = (rings - 1) * SIDES * 2;
+    if (!remaster_mesh_add_part(m, 0, m->ntri, image)) {
+        remaster_mesh_free(m);
+        return 0;
+    }
+    bounds(m);
+    return 1;
+}
+
+/* A piece stood along its line ("along="), its foot at the first end */
+static void along_mesh(RemasterMesh *m, const float a[7]) {
+    float from[3], way[3], one[3], two[3], len = along_axes(a, from, way, one, two), up, out, wide;
+    float mx = (m->min[0] + m->max[0]) / 2, mz = (m->min[2] + m->max[2]) / 2;
+    int v, k;
+
+    bounds(m);
+    mx = (m->min[0] + m->max[0]) / 2, mz = (m->min[2] + m->max[2]) / 2;
+    up = len / fmaxf(m->max[1] - m->min[1], 1e-6f);
+    wide = fmaxf(m->max[0] - m->min[0], m->max[2] - m->min[2]);
+    out = a[6] > 0 ? a[6] * 2 / fmaxf(wide, 1e-6f) : up;
+    for (v = 0; v < m->nvert && len > 0; v++) {
+        float *q = &m->pos[v * 3], *n = &m->normal[v * 3], p[3], w[3], l = 0;
+
+        for (k = 0; k < 3; k++) {
+            p[k] = from[k] + two[k] * (q[0] - mx) * out + way[k] * (q[1] - m->min[1]) * up + one[k] * (q[2] - mz) * out;
+            w[k] = two[k] * n[0] / out + way[k] * n[1] / up + one[k] * n[2] / out;
+            l += w[k] * w[k];
+        }
+        l = sqrtf(l);
+        for (k = 0; k < 3; k++) {
+            q[k] = p[k];
+            n[k] = l > 0 ? w[k] / l : n[k];
+        }
+    }
+    bounds(m);
+}
+
 /* Between 0 and 1, changing slowly: a lattice's numbers, eased between */
 float remaster_noise(float x, float z) {
     int xi = (int)floorf(x), zi = (int)floorf(z);
@@ -9035,10 +9754,7 @@ static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, f
     static const float WANDER = 0.25f; /* how much of the rim's width its foot wanders */
     float xs[MOST], zs[MOST], us[MOST], vs[MOST];
     float wide = box[1] - box[0], deep = box[5] - box[4], tall = box[3] - box[2], tile, slope, step;
-    char other[192];
-    uint32_t *rgba, *normal = NULL;
-    const char *at;
-    int w = 0, h = 0, nw = 0, nh = 0, nx = 0, nz = 0, i, j, k, image;
+    int nx = 0, nz = 0, i, j, k, image;
     /* with no rim it's a plain sheet (a bank of grass): N needn't be whole, the last copy across is cut where the sheet ends;
        its edge is still turned up by the box's height, as a rim's top is, so the sheet has some thickness (a piece with none
        has no way up left once it's fitted), but nothing's worn or darker there */
@@ -9084,30 +9800,10 @@ static int ground_mesh(RemasterMesh *m, const char *archive, const char *file, f
     if (nx > MOST || xs[nx - 3] >= wide - rim || zs[nz - 1] < deep) {
         return 0;
     }
-    rgba = nitro_read_picture(archive, file, nitro_folder(), &w, &h, 0);
-    if (rgba == NULL) {
-        return 0;
-    }
-    /* its relief, by its name */
-    SDL_strlcpy(other, file, sizeof(other));
-    at = strstr(file, "_C`");
-    if (SDL_strncasecmp(file, "ColorMap,", 9) == 0 && at != NULL) {
-        SDL_snprintf(other, sizeof(other), "NormalMap,%.*s_N`%s", (int)(at - file - 9), file + 9, at + 3);
-        normal = nitro_read_picture(archive, other, nitro_folder(), &nw, &nh, 1);
-    }
-    for (i = 0; i < w * h; i++) {
-        rgba[i] |= 0xFF000000u; /* (its alpha is how high it stands, for that game to mix it with another) */
-    }
-    m->max_side = 256;
-    image = remaster_mesh_reserve(m, nx * nz, (nx - 1) * (nz - 1) * 2) ? remaster_mesh_add_image(m, rgba, w, h) : -1;
-    free(rgba);
+    image = sheet_picture(m, archive, file, nx * nz, (nx - 1) * (nz - 1) * 2);
     if (image < 0) {
-        free(normal);
-        remaster_mesh_free(m);
         return 0;
     }
-    remaster_mesh_image_surface(m, image, normal, nw, nh, NULL, 0, 0);
-    free(normal);
     for (j = 0; j < nz; j++) {
         for (i = 0; i < nx; i++) {
             int v = j * nx + i, left = i == 0, right = i == nx - 1, far = j == 0;
@@ -9253,6 +9949,83 @@ static void turned_extent(const RemasterMesh *m, RemasterFit *fit) {
             fit->max[k] = v == 0 || at[k] > fit->max[k] ? at[k] : fit->max[k];
         }
     }
+}
+
+void remaster_mesh_coat(const RemasterMesh *m, const float paint[3], uint32_t *to) {
+    int p, t, k, c;
+
+    memcpy(to, m->rgba, sizeof(*to) * (size_t)m->nvert);
+    for (p = 0; p < m->nparts; p++) {
+        const RemasterImage *im = m->parts[p].image >= 0 ? &m->images[m->parts[p].image] : NULL;
+
+        if (im == NULL || im->rgba == NULL || im->w < 32) {
+            continue; /* (a small one's a plain colour: a tyre, a light) */
+        }
+        for (t = m->parts[p].first * 3; t < (m->parts[p].first + m->parts[p].count) * 3; t++) {
+            int v = (int)m->tri[t], x, y, lo = 255, hi = 0;
+            float u = m->uv[v * 2] - floorf(m->uv[v * 2]), w = m->uv[v * 2 + 1] - floorf(m->uv[v * 2 + 1]), white;
+            uint32_t q, was = m->rgba[v], now = was & 0xFF000000;
+
+            x = (int)(u * (float)im->w), y = (int)(w * (float)im->h);
+            q = im->rgba[(y < im->h ? y : im->h - 1) * im->w + (x < im->w ? x : im->w - 1)];
+            for (c = 0; c < 3; c++) {
+                k = (int)(q >> (c * 8) & 255);
+                lo = k < lo ? k : lo;
+                hi = k > hi ? k : hi;
+            }
+            white = hi < 60 ? 0 : 1 - (float)(hi - lo) / (float)hi * 4;
+            white = white < 0 ? 0 : white;
+            for (c = 0; c < 3; c++) {
+                now |= (uint32_t)((float)(was >> (c * 8) & 255) * (1 + (paint[c] / 255 - 1) * white)) << (c * 8);
+            }
+            to[v] = now;
+        }
+    }
+}
+
+/* "cut=": the loose parts of the model (pieces that share no corner with the rest) that are wholly in one of those boxes left out */
+static void cut_out(RemasterMesh *m, const float (*box)[6], int boxes) {
+    int *of = malloc(sizeof(int) * (size_t)(m->nvert + 1)), p, t, k, v, n = 0;
+    uint8_t *in = calloc((size_t)m->nvert + 1, 1); /* by its piece's first point: a bit for each box it's been out of */
+
+    if (of == NULL || in == NULL) {
+        free(of);
+        free(in);
+        return;
+    }
+    remaster_mesh_pieces(m, of);
+    for (v = 0; v < m->nvert; v++) {
+        const float *q = &m->pos[v * 3];
+
+        for (k = 0; k < boxes; k++) {
+            const float *b = box[k];
+
+            if (!(q[0] >= b[0] && q[0] <= b[1] && q[1] >= b[2] && q[1] <= b[3] && q[2] >= b[4] && q[2] <= b[5])) {
+                in[of[v]] |= (uint8_t)(1 << k);
+            }
+        }
+    }
+    for (p = 0; p < m->nparts; p++) {
+        int first = n;
+
+        for (t = m->parts[p].first; t < m->parts[p].first + m->parts[p].count; t++) {
+            if (in[of[m->tri[t * 3]]] == (1 << boxes) - 1) {
+                memmove(&m->tri[n * 3], &m->tri[t * 3], sizeof(uint32_t) * 3);
+                n++;
+            }
+        }
+        m->parts[p].first = first;
+        m->parts[p].count = n - first;
+    }
+    m->ntri = n;
+    /* (what's gone is no part of its size) */
+    for (v = 0; v < m->nvert && n > 0; v++) {
+        if (in[of[v]] != (1 << boxes) - 1) {
+            memcpy(&m->pos[v * 3], &m->pos[m->tri[0] * 3], sizeof(float) * 3);
+        }
+    }
+    free(of);
+    free(in);
 }
 
 /* How many triangles a placed piece is worth: by how big it is on the screen, which its box says and how far away that is (the eye's about
@@ -9453,6 +10226,26 @@ static void add_prop(const char *line) {
                     p->fit.motes = SDL_clamp(p->fit.motes, 0, 400);
                 }
             }
+        } else if (strcmp(word, "ride") == 0) {
+            p->fit.ride = 1;
+        } else if (strncmp(word, "cut=", 4) == 0) {
+            float *b = p->fit.cut[p->fit.cuts < REMASTER_CUTS ? p->fit.cuts : REMASTER_CUTS - 1];
+
+            if (sscanf(word + 4, "%f,%f,%f,%f,%f,%f", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) == 6 && p->fit.cuts < REMASTER_CUTS) {
+                p->fit.cuts++;
+            }
+        } else if (strncmp(word, "along=", 6) == 0) {
+            float *a = p->fit.along;
+
+            p->fit.alongs = sscanf(word + 6, "%f,%f,%f,%f,%f,%f,%f", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5], &a[6]) >= 6;
+        } else if (strncmp(word, "whirl=", 6) == 0) {
+            p->fit.whirl = (float)atof(word + 6);
+        } else if (strncmp(word, "tube=", 5) == 0) {
+            float *t = p->fit.tube;
+
+            p->fit.tubes = sscanf(word + 5, "%f,%f,%f,%f", &t[0], &t[1], &t[2], &t[3]) >= 2;
+        } else if (strncmp(word, "coat=", 5) == 0) {
+            p->fit.coat = sscanf(word + 5, "%f,%f,%f", &p->fit.coated[0], &p->fit.coated[1], &p->fit.coated[2]) == 3;
         } else if (strncmp(word, "pace=", 5) == 0) {
             p->fit.pace = (float)atof(word + 5);
         } else if (strncmp(word, "go=", 3) == 0) {
@@ -9512,7 +10305,7 @@ static void add_prop(const char *line) {
         p->turn = 0;
     }
     p->built_in = AddingBuiltIn;
-    p->same = NumProps;
+    p->same = p->pics = NumProps;
     if (strcmp(archive, "-") == 0) {
         /* no model: the game's isn't drawn either (model.h, hides) */
         p->fit.hides = p->fit.motes == 0;
@@ -9532,10 +10325,11 @@ static void add_prop(const char *line) {
         p->most = 2000; /* (a crate, a fruit: small, and there are dozens) */
     }
     /* (a ground is made for its own box: no other line's is the same) */
-    for (i = 0; i < NumProps && !p->ground && p->wander == 0 && p->bend == 0; i++) {
-        if (!Props[i].ground && SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0 && Props[i].turn == p->turn &&
+    for (i = 0; i < NumProps && !p->ground && !p->fit.alongs && (!p->fit.coat || p->fit.ride) && p->wander == 0 && p->bend == 0; i++) {
+        if (!Props[i].ground && !Props[i].fit.alongs && (!Props[i].fit.coat || Props[i].fit.ride) && SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0 && Props[i].turn == p->turn &&
             Props[i].crops == p->crops && memcmp(Props[i].crop, p->crop, sizeof(p->crop)) == 0 && Props[i].fringe == p->fringe &&
-            Props[i].wander == p->wander && Props[i].bend == p->bend && Props[i].most == p->most && !Props[i].acts[0] == !p->acts[0]) {
+            Props[i].wander == p->wander && Props[i].bend == p->bend && Props[i].most == p->most && !Props[i].acts[0] == !p->acts[0] &&
+            memcmp(Props[i].fit.cut, p->fit.cut, sizeof(p->fit.cut)) == 0) {
             p->same = Props[i].same;
             turned_extent(&Props[p->same].mesh, &p->fit);
             NumProps++;
@@ -9566,7 +10360,17 @@ static void add_prop(const char *line) {
             return;
         }
     }
-    if (p->ground) {
+    if (p->fit.tubes) {
+        i = p->fit.alongs && tube_mesh(&p->mesh, archive, file, &p->fit);
+        /* (every bar of one metal has the one picture) */
+        for (first = 0; i && first < NumProps; first++) {
+            if (Props[first].fit.tubes && Props[first].same == first && SDL_strcasecmp(Props[first].file, file) == 0 &&
+                SDL_strcasecmp(Props[first].archive, archive) == 0) {
+                p->pics = Props[first].pics;
+                break;
+            }
+        }
+    } else if (p->ground) {
         /* (a sky's, or a surface for the game's own shape: only its picture's wanted) */
         static const float Any[6] = { 0, 1000, 0, 10, 0, 1000 };
         const float *box = p->fit.skin > 0 || p->fit.sky > 0 ? Any : p->fit.box;
@@ -9586,6 +10390,10 @@ static void add_prop(const char *line) {
     } else {
         i = nitro_read_figure(&p->mesh, archive, file, nitro_folder(), p->fit.acts > 0);
     }
+    if (i && p->fit.cuts) {
+        cut_out(&p->mesh, p->fit.cut, p->fit.cuts);
+        bounds(&p->mesh);
+    }
     if (i) {
         int whole = p->mesh.ntri, most = p->most > 0 ? p->most : REMASTER_SCENERY_TRIS;
 
@@ -9598,6 +10406,28 @@ static void add_prop(const char *line) {
         if (p->turn != 0) {
             turn_mesh(&p->mesh, p->turn);
         }
+        if (p->fit.alongs) {
+            const float *lo = p->mesh.min, *hi = p->mesh.max;
+            float box[6];
+
+            if (!p->fit.tubes) {
+                along_mesh(&p->mesh, p->fit.along);
+            }
+            box[0] = lo[0], box[1] = hi[0], box[2] = lo[1], box[3] = hi[1], box[4] = -hi[2], box[5] = -lo[2];
+            memcpy(p->fit.box, box, sizeof(box));
+            p->fit.placed = 1;
+            p->fit.whole = 0;
+        }
+        if (p->fit.coat && !p->fit.ride) {
+            /* (a ride's is put on as it's drawn: the eight heroes' are one model in eight colours) */
+            uint32_t *painted = malloc(sizeof(*painted) * (size_t)p->mesh.nvert);
+
+            if (painted != NULL) {
+                remaster_mesh_coat(&p->mesh, p->fit.coated, painted);
+                memcpy(p->mesh.rgba, painted, sizeof(*painted) * (size_t)p->mesh.nvert);
+                free(painted);
+            }
+        }
         turned_extent(&p->mesh, &p->fit);
         remaster_note("remaster: model %d entity %s as %s's %s (%d triangles, %d pictures)", bank, entity, archive, file, p->mesh.ntri,
                       p->mesh.nimages);
@@ -9605,7 +10435,7 @@ static void add_prop(const char *line) {
     } else {
         remaster_note("remaster: model %d entity %s: %s's %s isn't read", bank, entity, archive, file);
         remaster_mesh_free(&p->mesh);
-        if (p->fit.placed && p->fit.acts == 0 && p->fit.goes == 0 && NumBroken < (int)SDL_arraysize(Broken)) {
+        if (p->fit.placed && p->fit.acts == 0 && p->fit.goes == 0 && !p->fit.ride && NumBroken < (int)SDL_arraysize(Broken)) {
             /* an arena with a piece missing has a hole in it: none of that model's pieces is drawn (pieces_off) */
             Broken[NumBroken].bank = bank;
             Broken[NumBroken].entity = first;
@@ -9768,6 +10598,7 @@ static void load_built_in(int group) {
     AddingBuiltIn = 0;
     AddingGroup = -1;
     whole_models_free();
+    sheets_free();
     reader_in();
     nitro_close();
     reader_out();
@@ -9789,7 +10620,9 @@ static void load_props(void) {
 
     /* the arenas first: a line's arena is known from them (line_group) */
     for (i = 0; i < SDL_arraysize(BuiltIn); i++) {
-        add_look(BuiltIn[i]);
+        if (!add_look(BuiltIn[i])) {
+            add_late(BuiltIn[i]);
+        }
     }
 
     if (other != NULL) {
@@ -9827,13 +10660,25 @@ const RemasterMesh *remaster_prop_mesh(int bank, int entity, const uint8_t *draw
         return NULL;
     }
     for (i = 0; i < count; i++) {
-        if (!Props[i].off && Props[i].bank == bank && (Props[i].entity < 0 || (entity >= Props[i].entity && entity <= Props[i].last)) &&
+        if (!Props[i].off && !Props[i].fit.ride && Props[i].bank == bank && (Props[i].entity < 0 || (entity >= Props[i].entity && entity <= Props[i].last)) &&
             (Props[i].fit.with < 0 || drawn[Props[i].fit.with])) {
             *index = i;
             return &Props[Props[i].same].mesh;
         }
     }
     return NULL;
+}
+
+int remaster_ride_next(int bank, int after) {
+    int i, count = SDL_GetAtomicInt(&Phase) == 2 ? SDL_GetAtomicInt(&Ready) : 0;
+
+    for (i = after + 1; i < count; i++) {
+        /* (the player's lines, which come first, stand in for the built-in ones) */
+        if (Props[i].fit.ride && Props[i].bank == bank && (after < 0 || Props[i].built_in == Props[after].built_in)) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 int remaster_prop_next(int bank, int entity, const uint8_t *drawn, int after) {
@@ -9854,7 +10699,7 @@ const RemasterMesh *remaster_prop_index(int index) {
 }
 
 int remaster_prop_pictures(int index) {
-    return index >= 0 && index < SDL_GetAtomicInt(&Ready) ? Props[index].same : index;
+    return index >= 0 && index < SDL_GetAtomicInt(&Ready) ? Props[Props[index].same].pics : index;
 }
 
 const RemasterFit *remaster_prop_fit(int index) {
@@ -9901,6 +10746,9 @@ int remaster_arenas_wait(int ms) {
                 bank = Arenas[i].bank;
             }
         }
+        for (i = 0; !waiting && i < NumLate; i++) {
+            waiting |= SDL_GetAtomicInt(&WantBank[Late[i]]) > 0 && !SDL_GetAtomicInt(&LateRead[i]);
+        }
         if (!waiting || SDL_GetTicks() - from >= (Uint64)ms) {
             break;
         }
@@ -9912,6 +10760,30 @@ int remaster_arenas_wait(int ms) {
     i = latest > last;
     last = latest;
     return i ? bank : 0;
+}
+
+int remaster_rides_ready(int bank) {
+    int i;
+
+    if (SDL_GetAtomicInt(&Phase) != 2) {
+        return 0;
+    }
+    for (i = 0; i < NumLate && Late[i] != bank; i++) {
+    }
+    if (i == NumLate || SDL_GetAtomicInt(&LateRead[i])) {
+        return 1;
+    }
+    if (SDL_GetAtomicInt(&WantBank[bank]) == 0) {
+        remaster_arena_want(bank);
+    }
+    if (getenv("CRASHBASH_REMASTER_WAIT") != NULL) {
+        Uint64 from = SDL_GetTicks();
+
+        while (!SDL_GetAtomicInt(&LateRead[i]) && SDL_GetTicks() - from < 60000) {
+            SDL_Delay(5);
+        }
+    }
+    return SDL_GetAtomicInt(&LateRead[i]);
 }
 
 int remaster_arena(int bank) {
@@ -9969,8 +10841,16 @@ static int SDLCALL load_all(void *unused) {
     SDL_SetAtomicInt(&Phase, 2);
     /* then an arena's pieces when the game asks for them, the latest asked for first, for as long as the game runs */
     for (;;) {
-        int pick = -1, latest = 0;
+        int pick = -1, late = -1, latest = 0;
 
+        for (i = 0; i < NumLate; i++) {
+            int tick = SDL_GetAtomicInt(&WantBank[Late[i]]);
+
+            if (tick > latest && !SDL_GetAtomicInt(&LateRead[i])) {
+                latest = tick;
+                late = i;
+            }
+        }
         for (i = 0; i < NumArenas; i++) {
             int tick = SDL_GetAtomicInt(&WantBank[Arenas[i].bank]);
 
@@ -9978,6 +10858,14 @@ static int SDLCALL load_all(void *unused) {
                 latest = tick;
                 pick = i;
             }
+        }
+        if (pick < 0 && late >= 0) {
+            start = SDL_GetTicks();
+            load_built_in(Late[late]);
+            remaster_note("remaster: model %d's rides read in %d ms", Late[late], (int)(SDL_GetTicks() - start));
+            publish();
+            SDL_SetAtomicInt(&LateRead[late], 1);
+            continue;
         }
         if (pick < 0) {
             SDL_Delay(20);

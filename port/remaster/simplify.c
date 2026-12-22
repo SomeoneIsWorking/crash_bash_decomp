@@ -436,3 +436,63 @@ done:
     free(gone);
     free(held);
 }
+
+static int piece_root(int *of, int v) {
+    while (of[v] != v) {
+        of[v] = of[of[v]];
+        v = of[v];
+    }
+    return v;
+}
+
+static void piece_join(int *of, int a, int b) {
+    a = piece_root(of, a);
+    b = piece_root(of, b);
+    if (a < b) {
+        of[b] = a;
+    } else {
+        of[a] = b;
+    }
+}
+
+void remaster_mesh_pieces(const RemasterMesh *m, int *of) {
+    int size = 1, v, t;
+    int *at;
+
+    while (size < m->nvert * 2) {
+        size *= 2;
+    }
+    at = malloc(sizeof(int) * (size_t)size);
+    for (v = 0; v < m->nvert; v++) {
+        of[v] = v;
+    }
+    if (at == NULL) {
+        return;
+    }
+    memset(at, -1, sizeof(int) * (size_t)size);
+    for (v = 0; v < m->nvert; v++) {
+        uint32_t h = 2166136261u, k;
+        uint32_t q[3];
+
+        memcpy(q, &m->pos[v * 3], sizeof(q));
+        for (k = 0; k < 3; k++) {
+            h = (h ^ q[k]) * 16777619u;
+            h ^= h >> 15;
+        }
+        for (h &= (uint32_t)size - 1; at[h] >= 0 && memcmp(&m->pos[at[h] * 3], q, sizeof(q)) != 0; h = (h + 1) & ((uint32_t)size - 1)) {
+        }
+        if (at[h] >= 0) {
+            piece_join(of, at[h], v);
+        } else {
+            at[h] = v;
+        }
+    }
+    for (t = 0; t < m->ntri; t++) {
+        piece_join(of, (int)m->tri[t * 3], (int)m->tri[t * 3 + 1]);
+        piece_join(of, (int)m->tri[t * 3], (int)m->tri[t * 3 + 2]);
+    }
+    for (v = 0; v < m->nvert; v++) {
+        of[v] = piece_root(of, v);
+    }
+    free(at);
+}

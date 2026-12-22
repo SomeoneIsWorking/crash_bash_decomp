@@ -142,7 +142,7 @@ static void blended(float *to, const float *from, float part, int n) {
     }
 }
 
-const RemasterMesh *creature_pose(int slot, const RemasterMesh *m, const RemasterFit *fit, float seconds) {
+const RemasterMesh *creature_pose(int slot, const RemasterMesh *m, const RemasterFit *fit, float seconds, int act) {
     const RemasterMove *mv;
     State *s;
     float *pose, *before;
@@ -184,6 +184,15 @@ const RemasterMesh *creature_pose(int slot, const RemasterMesh *m, const Remaste
             return NULL;
         }
     }
+    if (act >= 0) {
+        act = act < fit->acts ? act : fit->acts - 1;
+        if (act != s->act) {
+            s->was = s->act;
+            s->was_at = fmodf(seconds - s->began, fit->act[s->act]->seconds);
+            s->act = act;
+            s->began = seconds;
+        }
+    }
     mv = fit->act[s->act];
     if (seconds < s->began || seconds - s->began > mv->seconds * 3) {
         s->began = seconds; /* (it wasn't drawn for a while) */
@@ -193,7 +202,7 @@ const RemasterMesh *creature_pose(int slot, const RemasterMesh *m, const Remaste
         s->was = s->act;
         s->was_at = mv->seconds;
         s->began += mv->seconds;
-        s->act = (int)(chance(slot, ++s->plays) * (float)fit->acts);
+        s->act = act >= 0 ? act : (int)(chance(slot, ++s->plays) * (float)fit->acts);
         mv = fit->act[s->act];
     }
     in = seconds - s->began;

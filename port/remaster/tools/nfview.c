@@ -383,6 +383,36 @@ static void add_list(const char *path) {
     SDL_free(text);
 }
 
+/* Its loose parts, for "cut=" (model.h): each one's triangles and box */
+static void list_pieces(const RemasterMesh *m) {
+    int *of = malloc(sizeof(int) * (size_t)(m->nvert + 1)), *tris = calloc((size_t)m->nvert + 1, sizeof(int)), i, v, k;
+
+    if (of != NULL && tris != NULL) {
+        remaster_mesh_pieces(m, of);
+        for (i = 0; i < m->ntri; i++) {
+            tris[of[m->tri[i * 3]]]++;
+        }
+        for (i = 0; i < m->nvert; i++) {
+            float lo[3], hi[3];
+
+            if (of[i] != i || tris[i] < 8) {
+                continue;
+            }
+            memcpy(lo, &m->pos[i * 3], sizeof(lo));
+            memcpy(hi, lo, sizeof(hi));
+            for (v = i; v < m->nvert; v++) {
+                for (k = 0; k < 3 && of[v] == i; k++) {
+                    lo[k] = fminf(lo[k], m->pos[v * 3 + k]);
+                    hi[k] = fmaxf(hi[k], m->pos[v * 3 + k]);
+                }
+            }
+            printf("   loose %d: %d triangles, x %.2f to %.2f, up %.2f to %.2f, z %.2f to %.2f\n", i, tris[i], lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
+        }
+    }
+    free(of);
+    free(tris);
+}
+
 int main(int argc, char **argv) {
     const char *out = NULL, *nitro = NULL;
     float yaw = 30, pitch = 25;
@@ -474,6 +504,7 @@ int main(int argc, char **argv) {
                 plan_lines(&m, x0, y0);
             }
             if (parts) {
+                list_pieces(&m);
                 describe(&m);
             }
         } else {

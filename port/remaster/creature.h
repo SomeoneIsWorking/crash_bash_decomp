@@ -12,7 +12,8 @@ typedef struct {
 } CreaturePlace;
 
 void creature_place(CreaturePlace *p, const RemasterFit *fit, float seconds, int seed);
-/* The creature as it is at that moment, its model posed by its moves: one kept for each line (slot), or NULL if there's none */
-const RemasterMesh *creature_pose(int slot, const RemasterMesh *m, const RemasterFit *fit, float seconds);
+/* The creature as it is at that moment, its model posed by its moves: one kept for each line (slot), or NULL if there's none.
+   act: which of its moves it does, over and over, or -1: one after another in no order */
+const RemasterMesh *creature_pose(int slot, const RemasterMesh *m, const RemasterFit *fit, float seconds, int act);
 
 #endif

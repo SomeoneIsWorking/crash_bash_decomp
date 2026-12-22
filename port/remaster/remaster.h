@@ -29,6 +29,7 @@ typedef struct RemasterObject {
     uint32_t effect_colour;      /* and its first face's colour this frame (0xBBGGRR, 128 a part its picture's own), and */
     uint32_t effect_hue;         /* its picture's colour taken all together (0: none) */
     int filler; /* a copy the port draws to fill a wide screen's sides (remaster_filler), not the game's own drawing */
+    const void *ride;            /* a hero that rides or holds something: its model taken apart (packtemplate.h, RideParts), or NULL */
     uint32_t paint;              /* a model of one quad: its picture's colour taken all together this frame, 0xBBGGRR (0: none) */
 } RemasterObject;
 

@@ -12,6 +12,7 @@
 #include "bash/engine.h"
 #include "bash/modelbank.h"
 #include "bash/titles_ovl.h"
+#include "bash/heromake.h"
 #include "../platform/gfx.h"
 #include "../platform/launcher.h"
 #include "../platform/platform.h"
@@ -576,14 +577,38 @@ static int effect_of(const struct subengine *sub) {
 
 /* The hero the game's object is: only its own model, not what it rides or holds, which the game still draws. A player's in a game, a
    hero model of the bank wherever it's drawn (the adventure hub's), and a picked hero on the character select's stands */
+static int RidesDumped; /* (pose.c, ride_dump: every one there is, written once) */
 static int hero_of(const struct subengine *sub, int *player) {
     int i, bank = bank_of(sub);
 
     if (sub == NULL) {
         return 0;
     }
+    if (!RidesDumped && getenv("CRASHBASH_REMASTER_RIDES") != NULL) {
+        RidesDumped = 1;
+        for (i = 0; i < DB_COUNT; i++) {
+            if (Rides[i]) {
+                remaster_ride(HeroOfModel[i] != 0 ? HeroOfModel[i] : Rides[i] - 1, i);
+            }
+        }
+    }
     if (bank >= 0 && Rides[bank]) {
-        return 0;
+        /* a hero on what it rides, once there's all it takes: its new model with a skeleton, the game's taken apart, and a line for
+           the thing ("ride"), or the thing's no part of the model */
+        int hero = HeroOfModel[bank] != 0 ? HeroOfModel[bank] : Rides[bank] > 1 ? Rides[bank] - 1 : 0;
+        const RemasterMesh *m = remaster_hero_mesh(hero);
+        const RideParts *ride = m != NULL && m->nbones > 0 && Posing ? remaster_ride(hero, bank) : NULL;
+
+        if (ride == NULL || !remaster_rides_ready(bank) || (ride->nprop > 0 && remaster_ride_next(bank, -1) < 0)) {
+            return 0;
+        }
+        *player = -1;
+        for (i = 0; i < 4; i++) {
+            if (Heroes[i].hero_name == hero) {
+                *player = i;
+            }
+        }
+        return hero;
     }
     if (bank >= 0 && sub->entity >= 0x4000 && sub->entity < 0x5000) {
         /* a boss: a model that moves is 0x4000 and up, 128 to each of its moves. The brothers share a model on foot, and one in
@@ -694,6 +719,9 @@ void remaster_take_face(const DrawFace *face) {
 
 /* (draw_skin: its model's faces are noted as they're drawn) */
 static int NumSkinFaces, Skinning;
+static const RideParts *SkinRide; /* only the faces of what's ridden, and how many of the model's corners were before these */
+static int SkinFrom;
+static int ride_face(int corner);
 static void skin_take(const DrawFace *faces, const SVECTOR *v, const uint8_t *runs);
 
 int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *runs) {
@@ -752,6 +780,17 @@ int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *
         /* (a model's mesh can be drawn in more than one go, its solid strips and then the others: all of them, in order) */
         int slot = pose_slot(o), had = o->verts == 0 || HeroPointsOf[slot] != o->sub ? 0 : NumHeroPoints[slot];
 
+        if (o->ride != NULL && ((const RideParts *)o->ride)->nprop > 0) {
+            /* (what it rides, for a surface on it) */
+            if (o->verts == 0) {
+                NumSkinFaces = 0;
+                Skinning = 2;
+            }
+            SkinRide = o->ride;
+            SkinFrom = had;
+            skin_take(faces, v, runs);
+            SkinRide = NULL;
+        }
         if (o->verts != 0 && had == 0) {
             /* (too many before) */
         } else if (had + n <= HERO_POINTS) {
@@ -1775,15 +1814,36 @@ static void draw_sky(const RemasterObject *o, const RemasterMesh *m, const Remas
 static SkinFace *SkinFaces;
 static int SkinRoom;
 
+/* Whether the face whose first corner that is (a strip's faces are three in a row) is one of what's ridden's */
+static int ride_face(int corner) {
+    int i;
+
+    for (i = 0; i < SkinRide->nprop; i++) {
+        const s16 *q = SkinRide->prop[i];
+        int low = q[0] < q[1] ? q[0] : q[1];
+
+        if ((q[2] < low ? q[2] : low) == corner) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void skin_take(const DrawFace *faces, const SVECTOR *v, const uint8_t *runs) {
     const uint8_t *r;
+    const SVECTOR *first = v;
     int i, j, k;
 
     for (r = runs; r[1] != 0xFF; r += 2) {
         for (i = 0; i < r[1]; i++, faces++) {
             /* its picture's colour taken all together, too: most of a colour the game's faces have is there */
-            uint32_t mean = Skinning > 1 && !(r[0] & 1) ? draw_face_average(faces) : 0;
+            uint32_t mean;
             int wide = 0, high = 0;
+
+            if (SkinRide != NULL && !ride_face(SkinFrom + (int)(v - first) + i)) {
+                continue;
+            }
+            mean = Skinning > 1 && !(r[0] & 1) ? draw_face_average(faces) : 0;
             int flags = v[i + 2].pad, side; /* 1: it shows the other way round, 2: from both sides (prims.c, draw_verts) */
 
             if (!(r[0] & 1)) {
@@ -2025,6 +2085,53 @@ static void draw_motes(const RemasterObject *o, const RemasterFit *fit, int prop
 }
 
 /* A creature (creature.c): where it is on its way, as it's posed now */
+/* "whirl=": m turned about the line it stands along, as far as it's gone round by now (it's gone when the next is made) */
+static const RemasterMesh *whirled(const RemasterMesh *m, const RemasterFit *fit, float seconds) {
+    static RemasterMesh out;
+    static float *pos, *normal;
+    static int room;
+    const float *a = fit->along;
+    float from[3] = { a[0], a[1], -a[2] }, w[3] = { a[3] - a[0], a[4] - a[1], a[2] - a[5] }, l = sqrtf(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+    float turn = fmodf(seconds * fit->whirl, 1) * 6.2831853f, c = cosf(turn), s = sinf(turn);
+    int v, k, i;
+
+    if (l <= 0) {
+        return m;
+    }
+    if (m->nvert > room) {
+        float *p = realloc(pos, sizeof(float) * 3 * (size_t)m->nvert), *n = p != NULL ? realloc(normal, sizeof(float) * 3 * (size_t)m->nvert) : NULL;
+
+        pos = p != NULL ? p : pos;
+        if (n == NULL) {
+            return m;
+        }
+        normal = n;
+        room = m->nvert;
+    }
+    for (k = 0; k < 3; k++) {
+        w[k] /= l;
+    }
+    for (v = 0; v < m->nvert; v++) {
+        for (i = 0; i < 2; i++) {
+            const float *q = i == 0 ? &m->pos[v * 3] : &m->normal[v * 3];
+            float *to = i == 0 ? &pos[v * 3] : &normal[v * 3], p[3], d = 0, x[3];
+
+            for (k = 0; k < 3; k++) {
+                p[k] = q[k] - (i == 0 ? from[k] : 0);
+                d += p[k] * w[k];
+            }
+            x[0] = w[1] * p[2] - w[2] * p[1], x[1] = w[2] * p[0] - w[0] * p[2], x[2] = w[0] * p[1] - w[1] * p[0];
+            for (k = 0; k < 3; k++) {
+                to[k] = p[k] * c + x[k] * s + w[k] * d * (1 - c) + (i == 0 ? from[k] : 0);
+            }
+        }
+    }
+    out = *m;
+    out.pos = pos;
+    out.normal = normal;
+    return &out;
+}
+
 static void draw_creature(const RemasterObject *o, const RemasterMesh *m, const RemasterFit *fit, int prop, uint64_t name) {
     float seconds = (float)((double)(platform_vblanks() % 21600000) / 60.0), k, l, sn, cs;
     static int life = -1;
@@ -2042,7 +2149,7 @@ static void draw_creature(const RemasterObject *o, const RemasterMesh *m, const 
         return;
     }
     creature_place(&at, fit, seconds, prop);
-    if (!at.seen || (now = fit->acts > 0 ? creature_pose(prop, m, fit, seconds) : m) == NULL) {
+    if (!at.seen || (now = fit->acts > 0 ? creature_pose(prop, m, fit, seconds, -1) : fit->whirl != 0 ? whirled(m, fit, seconds) : m) == NULL) {
         return;
     }
     k = (fit->box[3] - fit->box[2]) / fmaxf(fit->max[1] - fit->min[1], 1e-6f) * fit->size;
@@ -2132,7 +2239,7 @@ static void draw_placed(const RemasterObject *o) {
             draw_skin(o, fit, i, ((uint64_t)(uintptr_t)o->sub + (uint64_t)i * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D534B494E21ULL);
             continue;
         }
-        if (fit->acts > 0 || fit->goes > 0) {
+        if (fit->acts > 0 || fit->goes > 0 || fit->whirl != 0) {
             draw_creature(o, m, fit, i, ((uint64_t)(uintptr_t)o->sub + (uint64_t)i * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D4C49464521ULL);
             continue;
         }
@@ -2331,6 +2438,153 @@ static void draw_effect(const RemasterObject *o) {
     }
 }
 
+/* "coat=": d's points' colours, m's with that paint on what's white */
+static void coat(RemasterMesh *d, const RemasterMesh *m, const float paint[3]) {
+    static uint32_t *room;
+    static int had;
+
+    if (m->nvert > had) {
+        uint32_t *more = realloc(room, sizeof(*room) * (size_t)m->nvert);
+
+        if (more == NULL) {
+            return;
+        }
+        room = more;
+        had = m->nvert;
+    }
+    remaster_mesh_coat(m, paint, room);
+    d->rgba = room;
+}
+
+static struct {
+    float at, from[3], fast;
+} Went[REMASTER_POSE_SLOTS]; /* each player's: when it was last looked at, where it was, and how fast it's been going, a second */
+
+/* What a hero rides or holds: each of its lines' pieces, put in its box of the game's model as that first moves and then moved as the
+   game's thing has moved since (the turn that best takes its corners there), or its own shape with a surface on it */
+static void draw_ride(const RemasterObject *o, const SVECTOR *v, int n) {
+    enum { FITTED = 160 };
+    static V3 from[HERO_POINTS], to[HERO_POINTS];
+    static s16 ids[FITTED];
+    static RemasterMesh pieces[4]; /* by the piece: each player's is drawn before the next's is made */
+    const RideParts *r = o->ride;
+    int bank = bank_of(o->sub), i, k, j, c, nid = 0, piece = 0, step, going;
+    float seconds = (float)((double)(platform_vblanks() % 21600000) / 60.0);
+    Moved mv;
+
+    if (r == NULL || r->nprop == 0 || r->corners != n || n > HERO_POINTS) {
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        from[i].x = r->ref[i][0], from[i].y = r->ref[i][1], from[i].z = r->ref[i][2];
+        to[i].x = v[i].vx, to[i].y = v[i].vy, to[i].z = v[i].vz;
+    }
+    /* whether it's going anywhere: how far it's been moved in the last while (the cameras of the games stand still, or nearly) */
+    {
+        int slot = pose_slot(o);
+        float d = 0;
+
+        if (seconds > Went[slot].at + 0.05f || seconds < Went[slot].at) {
+            for (k = 0; k < 3; k++) {
+                float by = (float)o->view.t[k] - Went[slot].from[k];
+
+                d += by * by;
+                Went[slot].from[k] = (float)o->view.t[k];
+            }
+            d = sqrtf(d) / fmaxf(seconds - Went[slot].at, 0.01f);
+            Went[slot].fast += (d - Went[slot].fast) * 0.35f;
+            Went[slot].at = seconds;
+        }
+        going = Went[slot].fast > 120;
+    }
+    step = r->nprop * 3 / FITTED + 1;
+    for (i = 0; i < r->nprop * 3 && nid < FITTED; i += step) {
+        ids[nid++] = r->prop[i / 3][i % 3];
+    }
+    hm_fit(from, to, ids, nid, &mv);
+    for (i = remaster_ride_next(bank, -1); i >= 0; i = remaster_ride_next(bank, i)) {
+        const RemasterFit *fit = remaster_prop_fit(i);
+        const RemasterMesh *m = remaster_prop_index(i);
+        uint64_t name = ((uint64_t)(uintptr_t)o->sub + (uint64_t)i * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D5249444521ULL;
+        RemasterMesh *d;
+        float off[3] = { 0, 0, 0 }, ks[3], a = fit->turn * 3.14159265f / 180, cs = cosf(a), sn = sinf(a), mid[3], low;
+        Fit f;
+
+        if (m == NULL || m->ntri == 0) {
+            continue;
+        }
+        if (fit->skin > 0) {
+            draw_skin(o, fit, i, name);
+            continue;
+        }
+        if (fit->acts > 0) {
+            const RemasterMesh *rest = m;
+
+            m = creature_pose(i, m, fit, seconds, going);
+            if (m == NULL) {
+                continue;
+            }
+            /* (some moves carry it off, a fish leaping: it's held under its rider, its points' middle where it is at rest) */
+            for (j = 0; j < m->nvert; j++) {
+                for (k = 0; k < 3; k++) {
+                    off[k] += (rest->pos[j * 3 + k] - m->pos[j * 3 + k]) / (float)m->nvert;
+                }
+            }
+        }
+        d = &pieces[piece++ & 3];
+        {
+            float *pos = realloc(d->pos, sizeof(float) * 3 * (size_t)m->nvert), *normal;
+
+            d->pos = pos != NULL ? pos : d->pos;
+            normal = pos != NULL ? realloc(d->normal, sizeof(float) * 3 * (size_t)m->nvert) : NULL;
+            if (normal == NULL) {
+                continue;
+            }
+            *d = *m;
+            d->pos = pos;
+            d->normal = normal;
+            d->nbones = 0;
+        }
+        for (k = 0; k < 3; k++) {
+            ks[k] = (fit->box[k * 2 + 1] - fit->box[k * 2]) / fmaxf(fit->max[k] - fit->min[k], 1e-6f);
+            mid[k] = (fit->min[k] + fit->max[k]) / 2;
+        }
+        if (fit->whole) {
+            ks[0] = ks[0] < ks[1] ? ks[0] : ks[1];
+            ks[0] = ks[1] = ks[2] = ks[0] < ks[2] ? ks[0] : ks[2];
+        }
+        for (k = 0; k < 3; k++) {
+            ks[k] *= fit->size;
+        }
+        low = fit->min[1];
+        for (j = 0; j < m->nvert; j++) {
+            const float q[3] = { m->pos[j * 3] + off[0], m->pos[j * 3 + 1] + off[1], m->pos[j * 3 + 2] + off[2] }, *u = &m->normal[j * 3];
+            V3 p, w;
+
+            p.x = (q[0] * cs + q[2] * sn - mid[0]) * ks[0] + (fit->box[0] + fit->box[1]) / 2;
+            p.y = -(q[1] - low) * ks[1] - fit->box[2];
+            p.z = -(-q[0] * sn + q[2] * cs - mid[2]) * ks[2] + (fit->box[4] + fit->box[5]) / 2;
+            p = hm_moved(&mv, p);
+            w.x = u[0] * cs + u[2] * sn, w.y = -u[1], w.z = u[0] * sn - u[2] * cs;
+            w = hm_turned(&mv, w);
+            d->pos[j * 3] = p.x, d->pos[j * 3 + 1] = -p.y, d->pos[j * 3 + 2] = -p.z;
+            d->normal[j * 3] = w.x, d->normal[j * 3 + 1] = -w.y, d->normal[j * 3 + 2] = -w.z;
+        }
+        if (fit->coat) {
+            coat(d, m, fit->coated);
+        }
+        memset(&f, 0, sizeof(f));
+        f.kx = f.ky = f.kz = f.cs = f.tc = f.rc = 1;
+        f.shade = fit->shade;
+        for (c = 0; c < 3; c++) {
+            f.tint[c] = fit->tint[c];
+        }
+        f.prop = 1;
+        f.leaves = fit->leaves;
+        draw_mesh(o, d, &f, 16 + remaster_prop_pictures(i), name, -1);
+    }
+}
+
 /* The new model, fitted to what the game drew */
 static void draw_new(const RemasterObject *o) {
     const RemasterMesh *m = mesh_of(o);
@@ -2431,6 +2685,7 @@ static void draw_new(const RemasterObject *o) {
             f.my = posed.my;
             f.foot = posed.foot;
             draw_mesh(o, &moved, &f, o->hero, (uint64_t)(uintptr_t)o->sub * 0x9E3779B97F4A7C15ULL ^ 0x52454D4153544552ULL, -1);
+            draw_ride(o, HeroPoints[slot], NumHeroPoints[slot]);
             return;
         }
     }
@@ -2706,14 +2961,15 @@ void remaster_owner(const struct subengine *sub) {
         o->entity = sub->entity;
         o->verts = 0;
         o->effect = 0;
+        o->ride = bank >= 0 && Rides[bank] ? remaster_ride(hero, bank) : NULL;
         Taking = o;
     } else if (hero == 0 && sub != NULL && !launcher_open() && Count < MAX_OBJECTS && bank >= 0) {
         /* one of the props swapped (remaster/props.txt) */
         int prop;
 
-        if (remaster_prop_mesh(bank, sub->entity, Drawn, &prop) != NULL &&
+        if (remaster_rides_ready(bank) && remaster_prop_mesh(bank, sub->entity, Drawn, &prop) != NULL &&
             !remaster_prop_fit(prop)->hides &&
-            (!remaster_prop_fit(prop)->placed || look_ready(bank))) {
+            (!remaster_prop_fit(prop)->placed || look_ready(bank) || !remaster_arena(bank))) {
             RemasterObject *o = &Objects[Count++];
 
             o->sub = sub;

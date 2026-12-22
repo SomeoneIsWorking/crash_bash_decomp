@@ -137,6 +137,22 @@ typedef struct {
     int mote_kind;
     float mote[4];
     float pace, go[6];
+    int ride;        /* "ride": on the line of a hero's model where it rides or holds something (its bank, any entity): the piece stands
+                        for that thing, in a box of that model as it first moves, and goes with it as it moves. With skin=, a surface
+                        on the thing's own shape. With act=, its first move while the hero's still and its second as it goes */
+#define REMASTER_CUTS 4
+    float cut[REMASTER_CUTS][6]; /* "cut=X0,X1,UP0,UP1,Z0,Z1", once or more: the model's loose parts wholly in that box, in its own units
+                                    as nfview --parts lists them, are left out (a cart's exhausts) */
+    int cuts;
+    int alongs;      /* "along=X,UP,Z,X,UP,Z[,R]": with ride, the piece stands from the first place to the second, in the game's model as it
+                        first moves, whichever way that leans, and R out from the line between: a keg on a shoulder, a hammer's head */
+    float along[7];
+    float whirl;     /* "whirl=N": with along, not ride, it goes round that line N times a second: a boat's fan */
+    int tubes;       /* "tube=R,R[,RIBS,DEEP]": with along, no piece but a round bar made here from the one place to the other, that far
+                        out at each, with so many ribs that deep (a spring, a bellows), and the line's picture on it (a sheet's) */
+    float tube[4];
+    int coat;        /* "coat=R,G,B": that paint on what's white in its pictures: a cart's body, its player's colour */
+    float coated[3];
     int liquid;      /* "liquid=water", "goo", "lava", "whirl" or "pond" (still water): its faces are that, moving, worked out at each pixel (gfx_liquid;
                         1 to 5), in the colour of its tint= and shade=; its picture isn't used */
     float wet[3];    /* that colour */
@@ -173,6 +189,11 @@ const RemasterMesh *remaster_prop_index(int index);
 float remaster_noise(float x, float z);
 /* The index its pictures are kept under: lines of the same file share them */
 int remaster_prop_pictures(int index);
+/* What a hero rides or holds, and the vehicles, are read as their models are first loaded or drawn, each on its own: 1 when that bank's are
+   read, or it has none; 0 asks for them */
+int remaster_rides_ready(int bank);
+/* The next line for what the hero of that model bank rides or holds ("ride") after line `after` (-1: the first), or -1 */
+int remaster_ride_next(int bank, int after);
 /* The next placed piece for that model after line `after`, or -1: all of them are drawn */
 int remaster_prop_next(int bank, int entity, const uint8_t *drawn, int after);
 /* The most lines there are */
@@ -240,6 +261,10 @@ int remaster_mesh_finish(RemasterMesh *m);
 /* The model brought down to so many triangles, or a few more if it can't be without tearing or folding (simplify.c); its extent stays
    the whole model's. Not one that's posed by bones */
 void remaster_mesh_simplify(RemasterMesh *m, int most);
+/* Which loose part of the model each point is of: of[nvert], the part's first point (points in one place are one) */
+void remaster_mesh_pieces(const RemasterMesh *m, int *of);
+/* Its points' colours into to[nvert], with that paint (red, green, blue of 255) wherever its picture is white, or grey, there */
+void remaster_mesh_coat(const RemasterMesh *m, const float paint[3], uint32_t *to);
 /* Everything it holds freed, and emptied */
 void remaster_mesh_free(RemasterMesh *m);
 

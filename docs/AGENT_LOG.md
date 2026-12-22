@@ -81,11 +81,10 @@ light is a `look` line in the props now, an arena is read when the game loads it
 lists come from `scratch/nf/` scripts on `arenalib.py` (`pogo.py`, `dash.py`, `bx.py`, `po.py`, `tk.py`, `md.py`, `bs.py`)
 through `arena2c.py`; `lv.sh MODE NAME [LIST]` shoots a level (`CRYSTAL=1` its crystal arena), `vall.sh` many as built in,
 `timeall.sh` times them. What plays stays the game's where a sheet can't follow it (Dash tracks, Polar Push's floors, round
-lawns and yards, Metal Fox's panels), and so do riding heroes, liquids' movement and effects. Next there: the user's word on all of it, by
+lawns and yards, Metal Fox's panels), and so do effects. Next there: the user's word on all of it, by
 playing (none of the last day's work has been played by hand, only seen in shots); `scratch/nf/edge.py` and `tobuiltin.py`
 write the arena's lines, and `shot.sh LIST NAME [wide]` beside them shoots the game with a list. Not done: the shafts of light,
-a crate's pieces and the pickups' sparkles are the game's; leaves drifting and dust in the light; heroes that ride or hold
-something aren't posed; a two-layer material is face by face, not mixed. The frame's triangles are the remaster's budget: the Jungle Bash arena is at the edge of full speed
+a crate's pieces and the pickups' sparkles are the game's; leaves drifting and dust in the light; a two-layer material is face by face, not mixed. The frame's triangles are the remaster's budget: the Jungle Bash arena is at the edge of full speed
 at the user's settings (REMASTER.md, What paid for them), and since the banks' plants were spread it's about 5% under it
 in the busiest stretch (the user's word, 2026-12-21: not to worry about speed yet, only not to go overboard; to be dialled
 down later, REMASTER.md, A border that wanders), so whatever is added there has to be paid for, and timed
@@ -145,16 +144,10 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 ## Open leads
 
-- **TODO, remaster: the new hero models with remastered props (the user's word, 2026-12-22).** Where a hero rides or holds something
-  (Pogo's stick, Crash Dash's hovercraft and fish, Polar Push's bear cubs, the tanks, Mallet Mash's mallets, Keg Kaboom's kegs, Dragon
-  Drop's dragons, Ballistix's craft, Oxide Ride's jet) hero and thing are still one model of the game's. Wanted: the Nitro-Fueled
-  hero posed on or holding a Nitro-Fueled version of it. To do: the hero packs' maps of those kinds (`pack_template_map`) for the pose,
-  the game's faces of the thing told apart from the hero's, a Nitro-Fueled model for each (its karts, `Ride_*`, `crash_ride_polarbear`-like
-  mounts and props are worth a search), and `Rides` in remaster.c, which leaves these to the game now.
 - **Remaster, the arenas' wants (2026-12-22):** what the layouts of the other minigames wanted and isn't made (REMASTER.md,
   The other minigames): a piece that glows unlit, `tilt=`/`roll=` on a model with a box, and the haze going by the
-  depth of pieces behind a floor of the game's (Dante's crystal arena has no haze for it). Riding and holding heroes are
-  the game's models in every one of these levels, which is most of what a player looks at there.
+  depth of pieces behind a floor of the game's (Dante's crystal arena has no haze for it). Still the game's: Oxide Ride's jet, the bears' reflections, the
+  robot bears, the balls, shots and pickups; and the new tanks' guns don't kick (REMASTER.md, What the heroes ride and hold).
 - **Port, online: a player's 1.4.1 Adventure parted as Beach Ball began, three games running (2026-11-22, a joiner's log the user
   passed on):** `the games differ` a second or two after BEACH BALL loads, every other level fine. Not reproduced (2026-11-24) with
   two copies here online or by offline fingerprints, under the joiner's picture settings, 30/60/120 FPS, sound by the game's clock, a
@@ -730,6 +723,12 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-22 (riding heroes): the user's word, start riding heroes. The new heroes sit on and hold new things in every game: the game's riding
+  models are taken apart by the hero packs' maps (`pack_ride_parts`), the hero's hips, feet and hands put where the game's are with its fingers
+  closed, and the thing drawn from props lines that go with it (`ride`, `along=`, `tube=`, `cut=`, `coat=`, `whirl=`; REMASTER.md, What the heroes
+  ride and hold; `scratch/nf/ride.py`). Tanks, airboats and Ballistix's craft too. The user picked Oxide's kart without its exhausts for the hovercraft.
+  Rilla Roo's pogo map had his hands at his ears, for hero packs too: put right. Bosses 4/4 and
+  modes 39/39 with it on; not timed, not played by hand.
 - 2026-12-22 (life): the user's word, real water and goo and more life and Crash in the scenes. `liquid=` (water, still water,
   goo, lava, a whirlpool) in the fragment shader, HLSL and GLSL, with what's about it seen in it; Nitro-Fueled's creatures with
   its own animations, whose Havok files are read (`havok.c`, `creature.c`: `act=`, `go=`), and `motes=` (REMASTER.md, Water, goo and

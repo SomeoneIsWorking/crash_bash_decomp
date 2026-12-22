@@ -4,6 +4,7 @@
 
 #include "common.h"
 #include "model.h"
+#include "bash/packtemplate.h"
 
 /* the figures drawn at once that can each be posed: a player's hero (0 to 3), one that's no player's, and each boss */
 #define REMASTER_POSE_SLOTS (5 + REMASTER_FIGURES - 8)
@@ -20,5 +21,9 @@ typedef struct {
    have a map of where their joints are: bash/packtemplate.h), or bones the pose needs that the skeleton hasn't. slot: which hero
    on screen, 0 to REMASTER_POSE_SLOTS - 1, each with its own room. A boss's joints are lists of points instead (pose.c, Bosses). */
 int remaster_pose(int slot, int hero, int bank, const RemasterMesh *m, const SVECTOR *v, int n, RemasterPosed *out);
+
+/* A hero's model of that bank where it rides or holds something, taken apart (packtemplate.h), if its new model can be posed as it: NULL
+   if not (it's on foot, or can't be read), and the model stays the game's. Worked out the first time it's asked for */
+const RideParts *remaster_ride(int hero, int bank);
 
 #endif

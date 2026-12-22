@@ -387,7 +387,7 @@ static const TemplateMap Maps[] = {
     /* his pogo: his hands behind his head, a short stick under him */
     { 8, KIND_POGO, DB_CharsPogoRilla, 40,
       P(0, -230, 0), P(0, -380, -20), P(0, -560, -150),
-      PAIR(150, -450, -20), PAIR(290, -510, 0), PAIR(170, -590, -60),
+      PAIR(150, -450, -20), PAIR(290, -510, 0), PAIR(150, -335, -140),
       PAIR(60, -200, 0), PAIR(150, -150, -40), PAIR(180, -90, -60), PAIR(180, -60, -100),
       NONE, NONE, { BOX(-110, -95, -80, 110, 5, 30), BOX(-70, -360, -145, 50, -60, -10) }, 1, 0 },
     /* his car: sat, his arms out to its levers' inner ends */
