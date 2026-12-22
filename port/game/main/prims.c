@@ -5,6 +5,10 @@
 #include "bash/engine.h"
 #include "bash/extraheroes.h"
 #include "bash/menumouse.h"
+#include "../../platform/net.h"
+#include "../../platform/settings.h"
+#include "bash/arkenoid_ovl.h"
+
 
 /* PC: a main menu picture's USA number as the data has it (platform/paldata.c) */
 int pal_mainmenu_picture(int usa);
@@ -773,11 +777,54 @@ u8 *tga_convert(tga_header *arg0, s32 w, s32 h) {
     return res;
 }
 
+/* Quarter-turns needed to place this machine's single local player at the bottom
+ * of the screen in online Ballistix (modes 14-17), or 0 when disabled/couch play. */
+static s32 ballistix_view_quarters(void) {
+    s32 first = 0, pads = 0;
+    if (!net_on() || !settings()->online_ballistix_camera || GameMode < 14 || GameMode > 17) {
+        return 0;
+    }
+    if (HeroesAllOut != 0 || (GameExitFlags & 0x801) != 0) {
+        return 0;
+    }
+    net_machine(net_me(), &first, &pads);
+    if (pads != 1) {
+        return 0;
+    }
+    if (first == ArkSidePlayer3) return 2;
+    if (first == ArkSidePlayer1) return 1;
+    if (first == ArkSidePlayer2) return 3;
+    return 0;
+}
+
+static MATRIX UnrotatedCamView;
 void gfx_set_viewport(GfxViewport *vp, camera_info_tag *cam) {
     GfxState *gs = &RenderState;
 
     gs->viewport = vp;
     GfxSetClip(gs, (RECT *)&vp->cx0, cam);
+    UnrotatedCamView = cam->view;
+
+    /* Orbit the camera around the arena center rather than the world origin,
+     * keeping directional inputs unrotated while the pause menu is open. */
+    s32 q = ballistix_view_quarters();
+    net_set_view_rotation((GAME != NULL && (GAME->pause & 0x02007001)) ? 0 : q);
+    if (q != 0 && vp->otLen > 16) {
+        SVECTOR spin = { 0, (s16)(q * 1024), 0 };
+        MATRIX rmat, orig_view = cam->view;
+        VECTOR pivot = { 0, 0, GameMode == 17 ? 0xA20 : 0x720 };
+        VECTOR p_old, p_new;
+
+        matrix_rotation_yxz(&spin, &rmat);
+        matrix_mul(&orig_view, &rmat, &cam->view);
+
+        matrix_apply_long(&orig_view, &pivot, &p_old);
+        matrix_apply_long(&cam->view, &pivot, &p_new);
+        cam->view.t[0] = orig_view.t[0] + p_old.vx - p_new.vx;
+        cam->view.t[1] = orig_view.t[1] + p_old.vy - p_new.vy;
+        cam->view.t[2] = orig_view.t[2] + p_old.vz - p_new.vz;
+    }
+
     draw_viewport(vp->otIdx + vp->otLen - 1, vp->x0 * ScreenRect->w / 640, vp->y0 / 2, (vp->x1 - vp->x0) * ScreenRect->w / 640, (vp->y1 - vp->y0) / 2,
                   vp->isbg, vp->bg.r | (vp->bg.g << 8) | (vp->bg.b << 16));
     *(GfxOffset *)&gs->ofx = *(GfxOffset *)&vp->ofx;
@@ -900,6 +947,27 @@ void *model_prims_begin(void *arg0, s32 arg1) {
     return prim;
 }
 
+static s32 SpinArenaVerts;
+static void project_arena_vert(const SVECTOR *v, ViewPoint *out) {
+    if (SpinArenaVerts != 0) {
+        SVECTOR tmp = *v;
+        if (SpinArenaVerts == 1) {
+            tmp.vx = v->vz;
+            tmp.vz = -v->vx;
+        } else if (SpinArenaVerts == 2) {
+            tmp.vx = -v->vx;
+            tmp.vz = -v->vz;
+        } else if (SpinArenaVerts == 3) {
+            tmp.vx = -v->vz;
+            tmp.vz = v->vx;
+        }
+        project_point(&tmp, out);
+        return;
+    }
+    project_point(v, out);
+}
+
+
 /* Draws the triangle strips of a model: `runs` holds {mode, count} byte
  * pairs ended by count 0xFF, `v` the vertices (vz's high half carries
  * flags: 0x10000 flips the winding test, 0x20000 skips it). Mode bit 0
@@ -921,12 +989,13 @@ void draw_verts(DrawFace *poly, SVECTOR *v, u8 *runs) {
     draw_owner_part(runs);
     for (;;) {
         if (runs[1] == 0xFF) {
+            SpinArenaVerts = 0;
             return;
         }
-        project_point(v, &p[1]);
+        project_arena_vert(v, &p[1]);
         v++;
         n = runs[1];
-        project_point(v, &p[2]);
+        project_arena_vert(v, &p[2]);
         v++;
         mode = *runs;
         if (mode & 1) {
@@ -937,7 +1006,7 @@ void draw_verts(DrawFace *poly, SVECTOR *v, u8 *runs) {
                 flags = ((s32 *)v)[1];
                 p[0] = p[1];
                 p[1] = p[2];
-                project_point(v, &p[2]);
+                project_arena_vert(v, &p[2]);
                 v++;
                 otz = points_order(&p[0], &p[1], &p[2]);
                 if (otz != 0) {
@@ -960,7 +1029,7 @@ void draw_verts(DrawFace *poly, SVECTOR *v, u8 *runs) {
                 flags = ((s32 *)v)[1];
                 p[0] = p[1];
                 p[1] = p[2];
-                project_point(v, &p[2]);
+                project_arena_vert(v, &p[2]);
                 v++;
                 otz = points_order(&p[0], &p[1], &p[2]);
                 otz = (otz + gs->otzAdd) >> 1;
@@ -1078,6 +1147,23 @@ void draw_object_model(s32 a, u8 *set, s32 c, subengine *d) {
     s32 g;
     s32 otz;
     u32 fog = 0x40000000;
+
+    /* Counter-rotate the static stadium geometry in modes 14-16 so the overhead arch
+     * stays behind the far goal while keeping floor arrows (FloorLinks) aligned. */
+    s32 quarters = ballistix_view_quarters();
+    if (quarters != 0 && MapScene != NULL && RenderState.dbase == MapScene->dbase) {
+        if (GameMode >= 14 && GameMode <= 16 &&
+            (void *)d != (void *)FloorLinks[0].a &&
+            (void *)d != (void *)FloorLinks[1].a &&
+            (void *)d != (void *)FloorLinks[2].a &&
+            (void *)d != (void *)FloorLinks[3].a) {
+            SpinArenaVerts = (4 - quarters) & 3;
+        } else {
+            SpinArenaVerts = 0;
+        }
+    } else {
+        SpinArenaVerts = 0;
+    }
 
     /* PC: an extra hero's frame is its own stand-in's (extraheroes.c) */
     a = extra_hero_frame(d, a);
@@ -1364,12 +1450,37 @@ void draw_object(subengine *arg0, MATRIX *arg1, s32 arg2) {
             if (colors != NULL) {
                 RenderState.localMtx = RenderState.mtxBuf;
                 RenderState.localPos = RenderState.posBuf;
+
+                MATRIX saved_cam;
+                s32 unspin_hud = (((n & 0xF000) == 0x3000 || model == &HeroModelBank[DB_Interface]) &&
+                    ballistix_view_quarters() != 0 && RenderState.cam != NULL);
+                if (!unspin_hud && GameMode == 17 && ballistix_view_quarters() != 0 &&
+                    MapScene != NULL && model == MapScene->dbase && RenderState.cam != NULL) {
+                    s32 i, is_disc = 0;
+                    for (i = 1; i < 10; i++) {
+                        if ((void *)arg0 == (void *)FloorObjectsA[i]) is_disc = 1;
+                    }
+                    for (i = 0; i < 4; i++) {
+                        if ((void *)arg0 == (void *)ArkWallObjects[i].sub || (void *)arg0 == (void *)ArkDoorsB[i].flags) is_disc = 1;
+                    }
+                    if (!is_disc) unspin_hud = 1;
+                }
+
+                if (unspin_hud) {
+                    saved_cam = RenderState.cam->view;
+                    RenderState.cam->view = UnrotatedCamView;
+                    p1 = &UnrotatedCamView;
+                }
                 gfx_setup_xform(arg0, p1, (VECTOR *)p1->t, RenderState.screen, &s);
                 view_set_centre(s.ofx * ScreenRect->w / 640, s.ofy / 2);
                 if (s.trans != NULL) {
                     view_set_translation_vector(s.trans);
                 }
                 view_set_rotation(s.rot);
+                if (unspin_hud) {
+                    RenderState.cam->view = saved_cam;
+                }
+
                 /* an object with a layer of its own stays in the game's order; the rest are real solid things. A hero pack's model is
                  * always one (docs/HERO_PACKS.md): the game's own were made to be drawn back to front face by face, and a model made
                  * anywhere else, sorted so on the character select's stands, drew the back of its head over its face */
@@ -2806,10 +2917,32 @@ void draw_map_sub(subengine *sub, MATRIX *arg1, s32 arg2) {
     flags = sub->flags;
     x = (u8 *)sub->u6C.dbase->data;
     if ((flags & 0x8000) && x != NULL) {
+        /* Keep Sky Balls' backdrop unrotated behind the spinning platform. */
+        MATRIX saved_cam;
+        s32 unspin_sky = 0;
+        if (GameMode == 17 && ballistix_view_quarters() != 0 && RenderState.cam != NULL) {
+            s32 i, is_disc = 0;
+            for (i = 1; i < 10; i++) {
+                if ((void *)sub == (void *)FloorObjectsA[i]) is_disc = 1;
+            }
+            for (i = 0; i < 4; i++) {
+                if ((void *)sub == (void *)ArkWallObjects[i].sub || (void *)sub == (void *)ArkDoorsB[i].flags) is_disc = 1;
+            }
+            if (!is_disc) unspin_sky = 1;
+        }
+        if (unspin_sky) {
+            saved_cam = RenderState.cam->view;
+            RenderState.cam->view = UnrotatedCamView;
+            arg1 = &UnrotatedCamView;
+        }
         draw_map_object(sub, arg1, flags, x);
         draw_object_model(sub->entity, x, sub->flags, sub);
+        if (unspin_sky) {
+            RenderState.cam->view = saved_cam;
+        }
     }
 }
+
 
 void map_update(map_enviroment *env, SLONG_XYZ *at) {
     texture_update_anims(&env->dbase->textures);

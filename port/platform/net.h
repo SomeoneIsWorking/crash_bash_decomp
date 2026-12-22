@@ -106,6 +106,9 @@ int net_behind(void);
 /* As the game or the program ends: the others are told, and a test run says how it went. */
 void net_end(void);
 
+/* Current view rotation in quarter-turns (0..3) for local input remapping in Ballistix. */
+void net_set_view_rotation(int quarters);
+int net_view_rotation(void);
 #ifdef NET_FUZZ
 /* For the fuzzer (tests/netfuzz.c): a machine in one of its states, with no socket; a packet taken as if from one of the game's
    machines (0 the host, then each that's joined, by number) or from a stranger (NET_FUZZ_WHO - 1); and what it does each frame and

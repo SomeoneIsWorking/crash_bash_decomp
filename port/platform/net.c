@@ -161,6 +161,18 @@ static int ReplayPlayers; /* how many players a recording's game had */
 /* how it went, for a test run to say */
 static int Sent, Received, Lost, Waits, Quiets;
 static Uint64 Waited, Longest;
+static int ViewRotation;
+
+/* Rotate directional inputs to match the local rotated camera in Ballistix,
+ * keeping the shared simulation state deterministic across all machines. */
+void net_set_view_rotation(int quarters) {
+	ViewRotation = (4 - (quarters & 3)) & 3;
+}
+
+int net_view_rotation(void) {
+	return ViewRotation;
+}
+
 
 static void say(const char *format, ...) {
     va_list args;
@@ -435,6 +447,18 @@ static void sample(uint8_t *to, int pads, int neutral) {
         if (neutral) {
             buttons = 0;
         }
+        if (!neutral && ViewRotation != 0 && settings()->online_ballistix_camera) {
+            int r, dir = buttons & 0xF0;
+            for (r = 0; r < ViewRotation; r++) {
+                int next = 0;
+                if (dir & 0x10) next |= 0x20; /* Up -> Right */
+                if (dir & 0x20) next |= 0x40; /* Right -> Down */
+                if (dir & 0x40) next |= 0x80; /* Down -> Left */
+                if (dir & 0x80) next |= 0x10; /* Left -> Up */
+                dir = next;
+            }
+            buttons = ( buttons & ~ 0xF0) | dir;
+        }
         b[0] = PAD_THERE;
         b[1] = (uint8_t)buttons;
         b[2] = (uint8_t)(buttons >> 8);
@@ -447,6 +471,16 @@ static void sample(uint8_t *to, int pads, int neutral) {
         }
         if (platform_local_pad_rumbles(p)) {
             b[0] |= PAD_RUMBLES;
+        }
+        if (!neutral && ViewRotation != 0 && settings()->online_ballistix_camera && (b[0] & PAD_STICKS)) {
+            int r, sx = (int)b[5] - 0x80, sy = (int)b[6] - 0x80;
+            for (r = 0; r < ViewRotation; r++) {
+                int nx = -sy, ny = sx;
+                sx = nx;
+                sy = ny;
+            }
+            b[5] = (uint8_t)(sx < -0x80 ? 0 : sx > 0x7F ? 0xFF : sx + 0x80);
+            b[6] = (uint8_t)(sy < -0x80 ? 0 : sy > 0x7F ? 0xFF : sy + 0x80);
         }
     }
 }
@@ -2458,6 +2492,7 @@ int net_behind(void) {
 }
 
 void net_end(void) {
+    ViewRotation = 0;
     Uint64 began = SDL_GetTicks();
     int m, owed;
 

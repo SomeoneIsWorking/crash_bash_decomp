@@ -87,6 +87,8 @@ game.cheat_menu = CHEAT MENU
 game.cheat_menu.help = The original's hidden cheats, in the pause menu.
 game.save_states = SAVE STATES
 game.save_states.help = F1 saves and F2 loads in a level. A game with them on earns no achievements.
+game.online_ballistix_cam = BALLISTIX CAMERA
+game.online_ballistix_cam.help = Online play: rotate the camera behind your player in Ballistix, or keep the original side view.
 game.language = LANGUAGE
 game.language.help = The launcher's words, and the game's own where the European disc has the language.
 
@@ -138,6 +140,7 @@ value.prompts.keyboard = KEYBOARD
 value.where.game = GAME FOLDER
 value.where.user = USER FOLDER
 value.where.custom = YOUR FOLDER
+value.behind = BEHIND
 
 # --- CONTROLS ---
 controls.deadzone = STICK DEADZONE

@@ -34,6 +34,7 @@ typedef struct Settings {
     /* an online game's sound options, which are each machine's own there (game/main/online.c): the volumes, 0 to 100 as the game has
        them, and stereo or mono. Offline they're the game's, kept in its saves */
     int online_music, online_sfx, online_stereo;
+	int online_ballistix_camera; /* Rotate the camera behind this machine's player in Ballistix online games (game/overlays/arkenoid/arkenoid.c) */
     int buttons_apart; /* the touch buttons in a part of the screen of their own, not over the picture (touch.c): Android's menus have it */
     int button_prompts; /* the face buttons' pictures: PROMPTS_AUTO, by player 1's last press, or always one (prompts.h) */
     int stick_deadzone; /* how far out a stick has to go to count, in percent: 0 is the game's own (controls.c, controls_stick) */

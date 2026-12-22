@@ -55,6 +55,7 @@ void settings_defaults(void) {
     Current.online_music = 70;
     Current.online_sfx = 100;
     Current.online_stereo = 1;
+    Current.online_ballistix_camera = 0;
     Current.buttons_apart = 0;
     Current.stick_deadzone = 0;
     Current.language = 0;
@@ -173,6 +174,8 @@ void settings_load(void) {
             Current.online_sfx = a;
         } else if (sscanf(line, "online_stereo=%d", &a) == 1) {
             Current.online_stereo = a != 0;
+        } else if (sscanf(line, "online_ballistix_camera=%d", &a) == 1) {
+			Current.online_ballistix_camera = a != 0;
         } else if (sscanf(line, "texture_pack=%63[^\r\n]", Current.texture_pack) == 1) {
             /* that's it */
         } else if (strncmp(line, "mod=", 4) == 0 && Current.num_mods < SETTINGS_MODS) {
@@ -286,6 +289,8 @@ static void save_settings(void) {
             Current.launcher_language);
     fprintf(f, "; Online games: music and effects volumes, 0 to 100, and stereo\nonline_music=%d\nonline_sfx=%d\nonline_stereo=%d\n\n",
             Current.online_music, Current.online_sfx, Current.online_stereo);
+    fprintf(f, "; Online games: rotate the camera behind this machine's player in Ballistix\nonline_ballistix_camera=%d\n\n",
+            Current.online_ballistix_camera);
     fprintf(f, "; Each game button's key (SDL's name for it, or Mouse Left, Mouse Middle, Mouse Right, Mouse Back or Mouse Forward)\n");
     for (i = 0; i < NUM_CONTROLS; i++) {
         fprintf(f, "key_%s=%s\n", control_file_id(i), controls_key_id(Current.keys[i]));
@@ -317,9 +322,9 @@ void settings_log(const char *when) {
            when, s->fullscreen ? "fullscreen" : "window", s->window_w, s->window_h, s->maximized ? " maximised" : "", s->render_w,
            s->render_h, fps_text, s->vsync, s->widescreen, s->antialias, s->smooth, s->upscale, s->icons);
     printf("settings (%s): skip intro %d, skip loading %d, cheat menu %d, extra heroes %d, prompts %s, stick deadzone %d%%, "
-           "touch buttons apart %d, language %s, online sound: music %d, fx %d, %s\n", when, s->skip_intro, s->skip_loading, s->cheat_menu,
+           "touch buttons apart %d, language %s, online sound: music %d, fx %d, %s, online ballistix camera %d\n", when, s->skip_intro, s->skip_loading, s->cheat_menu,
            s->extra_heroes, prompts_id(s->button_prompts), s->stick_deadzone, s->buttons_apart, settings_language_id(s->language), s->online_music, s->online_sfx,
-           s->online_stereo ? "stereo" : "mono");
+           s->online_stereo ? "stereo" : "mono", s->online_ballistix_camera);
     printf("settings (%s): save states %d\n", when, s->save_states);
     for (at = 0, i = 0; i < NUM_CONTROLS && at < sizeof(line); i++) {
         at += (size_t)snprintf(line + at, sizeof(line) - at, "%s%s %s", i ? ", " : "", control_file_id(i), controls_key_id(s->keys[i]));
