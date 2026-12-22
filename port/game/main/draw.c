@@ -662,13 +662,12 @@ void draw_viewport(s32 layer, s32 x, s32 y, s32 w, s32 h, s32 fill, u32 colour) 
         }
         BackPixels = NULL;
         fill_rect(key + 1, x - extra, y, w + extra * 2, h, colour);
-    } else if (extra > 0) {
-        uint32_t side = 0;
-
-        remaster_back_colour(&side);
+    } else if (extra > 0 && !remaster_fills_sides()) {
+        /* (the remaster's arenas start each picture as their light's colour, all of it. Filled with the same colour here, the sides
+           came out a shade off the middle's: a fill is lit as the game's drawing is, and an empty picture isn't) */
         /* A level that fills all of a 4:3 screen doesn't clear what's behind it, so past its sides, where it can leave gaps, old pictures would stay, and what's blended there would build up. */
-        fill_rect(KEY_BACK, x - extra, y, extra, h, side);
-        fill_rect(KEY_BACK, x + w, y, extra, h, side);
+        fill_rect(KEY_BACK, x - extra, y, extra, h, 0);
+        fill_rect(KEY_BACK, x + w, y, extra, h, 0);
     }
 }
 

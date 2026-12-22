@@ -36,6 +36,18 @@ static SVECTOR HeroPoints[REMASTER_POSE_SLOTS][HERO_POINTS];
 static int NumHeroPoints[REMASTER_POSE_SLOTS];
 static const struct subengine *HeroPointsOf[REMASTER_POSE_SLOTS];
 
+/* Which model bank an object of the game's is drawn from, or -1 for none. The game keeps other things in the same place for some
+   objects, and in Oxide Ride's fight one that points into the middle of a bank's entry: the subtraction of the two pointers is then
+   any number at all (it was written to, and the game crashed) */
+static int bank_of(const struct subengine *sub) {
+    uintptr_t at = sub != NULL ? (uintptr_t)sub->u6C.dbase : 0, from = (uintptr_t)&HeroModelBank[0];
+
+    if (at < from || at >= (uintptr_t)&HeroModelBank[DB_COUNT] || (at - from) % sizeof(HeroModelBank[0]) != 0) {
+        return -1;
+    }
+    return (int)((at - from) / sizeof(HeroModelBank[0]));
+}
+
 static int pose_slot(const RemasterObject *o) {
     return o->player >= 0 && o->player < REMASTER_POSE_SLOTS - 1 ? o->player : REMASTER_POSE_SLOTS - 1;
 }
@@ -74,6 +86,14 @@ void remaster_filler(int on) {
     Filler = on;
 }
 
+/* The frame an arena's placed pieces were last drawn in */
+static unsigned PlacedAt;
+static unsigned frame_now(void);
+
+int remaster_fills_sides(void) {
+    return settings()->remaster && !launcher_open() && PlacedAt != 0 && PlacedAt + 1 >= frame_now();
+}
+
 int remaster_back_colour(uint32_t *colour) {
     if (!settings()->remaster || Lit == &Plain) {
         return 0;
@@ -85,6 +105,20 @@ int remaster_back_colour(uint32_t *colour) {
 void remaster_bank_loading(int bank) {
     if (settings()->remaster) {
         remaster_arena_want(bank);
+    }
+}
+
+void remaster_level_loaded(void) {
+    int bank;
+
+    if (!settings()->remaster || launcher_open()) {
+        return;
+    }
+    bank = remaster_arenas_wait(10000);
+    if (bank > 0) {
+        /* as if it had been drawn already, for the few frames until it is: the level's first picture has its light, and so its
+           pieces (look_ready), rather than the game's arena for a frame */
+        Drawn[bank] = 4;
     }
 }
 
@@ -203,7 +237,7 @@ static const uint8_t HeroOfModel[DB_COUNT] = {
 };
 
 /* Those where the hero rides or holds something that's in the same model (Pogo's stick, a tank, the mallet, a keg, a ball's car, a cart,
-   a fish, a dino): left as the game's, until the new models move (the plan's phase 4), as a stiff hero on its own there is no prop and the
+   a fish, a dino, a bear): left as the game's, until the new models move (the plan's phase 4), as a stiff hero on its own there is no prop and the
    wrong size */
 static const uint8_t Rides[DB_COUNT] = {
     [DB_CharsPogoCrash] = 1,
@@ -270,6 +304,22 @@ static const uint8_t Rides[DB_COUNT] = {
     [DB_CharsDinoRilla] = 1,
     [DB_CharsDinoBrio] = 1,
     [DB_CharsDinoKong] = 1,
+    [DB_CharsPolarCrash] = 1,
+    [DB_CharsPolarCoco] = 1,
+    [DB_CharsPolarCortex] = 1,
+    [DB_CharsPolarTiny] = 1,
+    [DB_CharsPolarDingo] = 1,
+    [DB_CharsPolarBrio] = 1,
+    [DB_CharsPolarKong] = 1,
+    [DB_CharsPolarRilla] = 1,
+    [DB_CharsPolar2Crash] = 1,
+    [DB_CharsPolar2Coco] = 1,
+    [DB_CharsPolar2Cortex] = 1,
+    [DB_CharsPolar2Tiny] = 1,
+    [DB_CharsPolar2Dingo] = 1,
+    [DB_CharsPolar2Brio] = 1,
+    [DB_CharsPolar2Kong] = 1,
+    [DB_CharsPolar2Rilla] = 1,
 };
 
 const RemasterObject *remaster_objects(int *count) {
@@ -319,6 +369,11 @@ static void warm_pictures(void) {
 static double DrawTime, StageTime[4];
 static int StageCount[4];
 static unsigned FrameNo = 1; /* the game's frames counted, for the models' trails */
+
+static unsigned frame_now(void) {
+    return FrameNo;
+}
+
 /* How much narrower and shorter than it is the game's camera draws the world: the PlayStation's dots weren't square, and the
    game's matrix has it in its rows (an arena's: x 0.8, y 0.5, z 1). The light's worked out in the world's own shape, so the
    view's put back to it (gfx_relight, light_point, faces_sun). From the first of a frame's models whose matrix is only that and
@@ -501,12 +556,11 @@ static const struct {
 };
 
 static int effect_of(const struct subengine *sub) {
-    int bank, i;
+    int bank = bank_of(sub), i;
 
-    if (sub == NULL || sub->u6C.dbase < &HeroModelBank[0] || sub->u6C.dbase >= &HeroModelBank[DB_COUNT] || !Effecting) {
+    if (bank < 0 || !Effecting) {
         return 0;
     }
-    bank = (int)(sub->u6C.dbase - HeroModelBank);
     for (i = 0; i < (int)SDL_arraysize(Effects); i++) {
         if (Effects[i].bank == bank && sub->entity >= Effects[i].first && sub->entity <= Effects[i].last) {
             return Effects[i].kind;
@@ -518,23 +572,25 @@ static int effect_of(const struct subengine *sub) {
 /* The hero the game's object is: only its own model, not what it rides or holds, which the game still draws. A player's in a game, a
    hero model of the bank wherever it's drawn (the adventure hub's), and a picked hero on the character select's stands */
 static int hero_of(const struct subengine *sub, int *player) {
-    int i;
+    int i, bank = bank_of(sub);
 
     if (sub == NULL) {
         return 0;
     }
-    if (sub->u6C.dbase >= &HeroModelBank[0] && sub->u6C.dbase < &HeroModelBank[DB_COUNT] && Rides[sub->u6C.dbase - HeroModelBank]) {
+    if (bank >= 0 && Rides[bank]) {
         return 0;
     }
     for (i = 0; i < 4; i++) {
-        if (Heroes[i].hero_sub == sub && (u32)(Heroes[i].hero_name - 1) < 8) {
+        /* (a player's object can be what they ride, by itself: Ballistix's craft, Oxide Ride's jet. It isn't the hero, whose model
+           is another object's) */
+        if (Heroes[i].hero_sub == sub && bank >= 0 && HeroOfModel[bank] != 0 && (u32)(Heroes[i].hero_name - 1) < 8) {
             *player = i;
             return Heroes[i].hero_name;
         }
     }
     *player = -1;
-    if (sub->u6C.dbase >= &HeroModelBank[0] && sub->u6C.dbase < &HeroModelBank[DB_COUNT] && HeroOfModel[sub->u6C.dbase - HeroModelBank] != 0) {
-        return HeroOfModel[sub->u6C.dbase - HeroModelBank];
+    if (bank >= 0 && HeroOfModel[bank] != 0) {
+        return HeroOfModel[bank];
     }
     if (overlay_loaded() == TITLES_ENTRY) {
         for (i = 0; i < 4; i++) {
@@ -1521,8 +1577,94 @@ static void paint_tint(const RemasterObject *o, const RemasterFit *fit, float ti
 /* (Jungle Bash's haze, its look's: the floor's far edge is about 7,400 from the eye, the ziggurat 8,500, the walls behind it 10,000 and
    more) */
 
+/* An arena's sky ("sky=N"): its picture on the inside of a cube round the eye, turned as the model it's on is and moved by nothing.
+   Each side is N copies of the picture across, in cells of half a copy. Where its corners were is kept for the pictures between
+   two steps. The cells behind the eye, or partly, are left out: those are never in the picture. */
+#define SKY_CELLS 16
+static void draw_sky(const RemasterObject *o, const RemasterMesh *m, const RemasterFit *fit, int prop, uint64_t name) {
+    static float was[6][SKY_CELLS + 1][SKY_CELLS + 1][3];
+    static unsigned was_frame;
+    static uint64_t was_name;
+    static const signed char Flat[3][3] = { { 0, 0, -127 }, { 0, 0, -127 }, { 0, 0, -127 } };
+    static const float FAR_OFF = 16000;
+    int cells = (int)fit->sky * 2, had = was_name == name && was_frame + 1 == FrameNo, side, i, j, k, t;
+    const GfxTex *tex = m->nimages > 0 ? picture_of(16 + remaster_prop_pictures(prop), 0, &m->images[0]) : NULL;
+    float cx, cy, distance;
+    uint32_t rgba = 0xFF000000u, colour[3];
+
+    cells = cells < 2 ? 2 : cells > SKY_CELLS ? SKY_CELLS : cells;
+    if (tex == NULL) {
+        return;
+    }
+    view_get_projection(&cx, &cy, &distance);
+    for (i = 0; i < 3; i++) {
+        int level = (int)(128 * fit->shade * fit->tint[i]);
+
+        rgba |= (uint32_t)(level < 0 ? 0 : level > 255 ? 255 : level) << (i * 8);
+    }
+    colour[0] = colour[1] = colour[2] = rgba;
+    gfx_unlit(1);
+    for (side = 0; side < 6; side++) {
+        ViewPoint at[SKY_CELLS + 1][SKY_CELLS + 1];
+        float now[SKY_CELLS + 1][SKY_CELLS + 1][3];
+        int axis = side / 2;
+
+        for (j = 0; j <= cells; j++) {
+            for (i = 0; i <= cells; i++) {
+                float d[3], v[3];
+                ViewPoint *p = &at[j][i];
+
+                d[axis] = side & 1 ? 1.0f : -1.0f;
+                d[(axis + 1) % 3] = (float)i * 2 / (float)cells - 1;
+                d[(axis + 2) % 3] = (float)j * 2 / (float)cells - 1;
+                for (k = 0; k < 3; k++) {
+                    v[k] = ((float)o->view.m[k][0] * d[0] + (float)o->view.m[k][1] * d[1] + (float)o->view.m[k][2] * d[2]) / 4096 * FAR_OFF;
+                    p->view[k] = (int32_t)v[k];
+                }
+                p->sx = p->sy = 0;
+                p->sz = 0;
+                p->w = v[2] < 1 ? 0 : v[2];
+                p->x = cx + (v[2] < 1 ? 0 : distance * v[0] / v[2]);
+                p->y = cy + (v[2] < 1 ? 0 : distance * v[1] / v[2]);
+                now[j][i][0] = p->x;
+                now[j][i][1] = p->y;
+                now[j][i][2] = p->w;
+            }
+        }
+        for (j = 0; j < cells; j++) {
+            for (i = 0; i < cells; i++) {
+                for (t = 0; t < 2; t++) {
+                    static const int Corner[2][3][2] = { { { 0, 0 }, { 1, 0 }, { 0, 1 } }, { { 1, 0 }, { 1, 1 }, { 0, 1 } } };
+                    ViewPoint q[3];
+                    float uv[6], from[9];
+                    int seen = 1, moved = had;
+
+                    for (k = 0; k < 3; k++) {
+                        int x = i + Corner[t][k][0], y = j + Corner[t][k][1];
+
+                        q[k] = at[y][x];
+                        seen &= q[k].w > FAR_OFF / 50;
+                        moved &= was[side][y][x][2] > FAR_OFF / 50;
+                        memcpy(&from[k * 3], was[side][y][x], sizeof(float) * 3);
+                        uv[k * 2] = (float)((i & 1) + Corner[t][k][0]) * 0.5f * (float)tex->w;
+                        uv[k * 2 + 1] = (float)((j & 1) + Corner[t][k][1]) * 0.5f * (float)tex->h;
+                    }
+                    if (seen) {
+                        draw_remaster_tri(o->layer + o->ot_len, q, colour, Flat, tex, uv, name, side * 1024 + (j * cells + i) * 2 + t, 0, 0,
+                                          moved ? from : NULL);
+                    }
+                }
+            }
+        }
+        memcpy(was[side], now, sizeof(now));
+    }
+    gfx_unlit(0);
+    was_frame = FrameNo;
+    was_name = name;
+}
+
 static void draw_placed(const RemasterObject *o) {
-    int bank = (int)(o->sub->u6C.dbase - HeroModelBank), i;
+    int bank = bank_of(o->sub), i, sky = -1;
 
     /* the game's own arena covers the whole picture, so the game never clears it, and each picture starts as the last: where
        these pieces leave a gap (under the stone head, between the floor's end and its steps), the last picture showed through,
@@ -1536,6 +1678,7 @@ static void draw_placed(const RemasterObject *o) {
         }
         gfx_clear(gaps ? 255 : Lit->clear[0], gaps ? 0 : Lit->clear[1], gaps ? 255 : Lit->clear[2]);
     }
+    PlacedAt = FrameNo;
     /* and what's far off is in the arena's haze: none on the floor, most on what's behind it */
     gfx_haze(Lit->haze_from, Lit->haze_to, Lit->haze_much, Lit->haze[0], Lit->haze[1], Lit->haze[2]);
     for (i = o->prop; i >= 0; i = remaster_prop_next(bank, o->entity, Drawn, i)) {
@@ -1546,6 +1689,10 @@ static void draw_placed(const RemasterObject *o) {
         int j;
 
         if (m == NULL) {
+            continue;
+        }
+        if (fit->sky > 0) {
+            sky = i; /* after the rest: at one place in the frame's order, what's put there last is drawn first */
             continue;
         }
         for (j = 0; j < 3; j++) {
@@ -1597,6 +1744,10 @@ static void draw_placed(const RemasterObject *o) {
             draw_lamp(o, fit, &f, i,
                       ((uint64_t)(uintptr_t)o->sub + (uint64_t)i * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D4C414D5021ULL);
         }
+    }
+    if (sky >= 0) {
+        draw_sky(o, remaster_prop_index(sky), remaster_prop_fit(sky), sky,
+                 ((uint64_t)(uintptr_t)o->sub + (uint64_t)sky * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D534B595921ULL);
     }
 }
 
@@ -1817,8 +1968,8 @@ static void draw_new(const RemasterObject *o) {
         RemasterPosed posed;
 
         if (HeroPointsOf[slot] == o->sub && NumHeroPoints[slot] > 0 &&
-            o->sub->u6C.dbase >= &HeroModelBank[0] && o->sub->u6C.dbase < &HeroModelBank[DB_COUNT] &&
-            remaster_pose(slot, o->hero, (int)(o->sub->u6C.dbase - HeroModelBank), m, HeroPoints[slot], NumHeroPoints[slot], &posed)) {
+            bank_of(o->sub) >= 0 &&
+            remaster_pose(slot, o->hero, bank_of(o->sub), m, HeroPoints[slot], NumHeroPoints[slot], &posed)) {
             RemasterMesh moved = *m;
 
             moved.pos = (float *)posed.pos;
@@ -1916,10 +2067,10 @@ static int hidden(const struct subengine *sub) {
             list = list != NULL ? list + 1 : NULL;
         }
     }
-    if (NumHidden == 0 || sub == NULL || sub->u6C.dbase < &HeroModelBank[0] || sub->u6C.dbase >= &HeroModelBank[DB_COUNT]) {
+    bank = bank_of(sub);
+    if (NumHidden == 0 || bank < 0) {
         return 0;
     }
-    bank = (int)(sub->u6C.dbase - HeroModelBank);
     for (i = 0; i < NumHidden; i++) {
         if (HideBank[i] == bank && (HideEntity[i] < 0 || HideEntity[i] == sub->entity)) {
             return 1;
@@ -1950,14 +2101,12 @@ static int blob_left_out(const struct subengine *sub) {
 
 /* Whether it's a part of an arena that the arena's placed pieces stand in for, and nothing is drawn in its place (model.h, hides) */
 static int left_out(const struct subengine *sub) {
-    int prop;
+    int prop, bank = bank_of(sub);
 
-    if (sub == NULL || !settings()->remaster || launcher_open() || sub->u6C.dbase < &HeroModelBank[0] ||
-        sub->u6C.dbase >= &HeroModelBank[DB_COUNT]) {
+    if (bank < 0 || !settings()->remaster || launcher_open()) {
         return 0;
     }
-    return remaster_prop_mesh((int)(sub->u6C.dbase - HeroModelBank), sub->entity, Drawn, &prop) != NULL && remaster_prop_fit(prop)->hides &&
-           look_ready((int)(sub->u6C.dbase - HeroModelBank));
+    return remaster_prop_mesh(bank, sub->entity, Drawn, &prop) != NULL && remaster_prop_fit(prop)->hides && look_ready(bank);
 }
 
 /* Whether the remaster's look is on in the game being drawn */
@@ -2064,12 +2213,12 @@ const uint32_t *remaster_face(int hero, int tw, int th, int *w, int *h) {
 }
 
 void remaster_owner(const struct subengine *sub) {
-    int player = 0, hero;
+    int player = 0, hero, bank = bank_of(sub);
 
     snoop(sub);
     Hiding = hidden(sub) || blob_left_out(sub) || left_out(sub);
-    if (sub != NULL && sub->u6C.dbase >= &HeroModelBank[0] && sub->u6C.dbase < &HeroModelBank[DB_COUNT]) {
-        Drawn[sub->u6C.dbase - HeroModelBank] = 2;
+    if (bank >= 0) {
+        Drawn[bank] = 2;
     }
     if (Taking != NULL) {
         RemasterObject *o = Taking;
@@ -2097,14 +2246,13 @@ void remaster_owner(const struct subengine *sub) {
         o->verts = 0;
         o->effect = 0;
         Taking = o;
-    } else if (hero == 0 && sub != NULL && !launcher_open() && Count < MAX_OBJECTS && sub->u6C.dbase >= &HeroModelBank[0] &&
-               sub->u6C.dbase < &HeroModelBank[DB_COUNT]) {
+    } else if (hero == 0 && sub != NULL && !launcher_open() && Count < MAX_OBJECTS && bank >= 0) {
         /* one of the props swapped (remaster/props.txt) */
         int prop;
 
-        if (remaster_prop_mesh((int)(sub->u6C.dbase - HeroModelBank), sub->entity, Drawn, &prop) != NULL &&
+        if (remaster_prop_mesh(bank, sub->entity, Drawn, &prop) != NULL &&
             !remaster_prop_fit(prop)->hides &&
-            (!remaster_prop_fit(prop)->placed || look_ready((int)(sub->u6C.dbase - HeroModelBank)))) {
+            (!remaster_prop_fit(prop)->placed || look_ready(bank))) {
             RemasterObject *o = &Objects[Count++];
 
             o->sub = sub;

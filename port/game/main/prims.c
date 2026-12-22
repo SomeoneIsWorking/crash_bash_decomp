@@ -2784,9 +2784,11 @@ void draw_map_scene(map_enviroment *scene) {
         }
         sub = sub->next;
     }
-    remaster_filler(1);
-    wide_scenery_draw(scene, pv);
-    remaster_filler(0);
+    if (!remaster_fills_sides()) {
+        remaster_filler(1);
+        wide_scenery_draw(scene, pv);
+        remaster_filler(0);
+    }
     GfxSetSceneBg(&RenderState, scene);
 }
 
@@ -2879,6 +2881,9 @@ void mapscene_init(map_enviroment *env, obj_dbase *db) {
     }
     env->flags = 3;
     textureset_clear(&db->textures);
+    if (db >= &HeroModelBank[0] && db < &HeroModelBank[DB_COUNT]) {
+        remaster_bank_loading((int)(db - HeroModelBank)); /* the port's: the level's arena, whose new pieces are read from here */
+    }
     load_file_cb(db->textureFile, map_loaded_textureset, env);
 }
 

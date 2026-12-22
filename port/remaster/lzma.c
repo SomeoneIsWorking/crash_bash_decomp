@@ -146,10 +146,19 @@ static void probs_init(Prob *p, size_t n) {
     }
 }
 
+/* What one stream's unpacking keeps: the caller's, so several threads can each unpack one */
+typedef struct {
+    Prob literals[0x300 << 8]; /* lc + lp at most 8: no stream here needs more (3 and 0 are the usual) */
+    Models m;
+} Work;
 
-size_t lzma_raw(const uint8_t props[5], const uint8_t *in, size_t in_size, uint8_t *out, size_t out_size) {
-    static Prob literals[0x300 << 8]; /* lc + lp at most 8: no stream here needs more (3 and 0 are the usual) */
-    static Models m;
+size_t lzma_work_size(void) {
+    return sizeof(Work);
+}
+
+size_t lzma_raw(const uint8_t props[5], const uint8_t *in, size_t in_size, uint8_t *out, size_t out_size, void *work) {
+    Work *w = work;
+    Prob *literals = w->literals;
     unsigned lc, lp, pb, state = 0;
     uint32_t rep0 = 0, rep1 = 0, rep2 = 0, rep3 = 0;
     size_t pos = 0;
@@ -167,7 +176,7 @@ size_t lzma_raw(const uint8_t props[5], const uint8_t *in, size_t in_size, uint8
         return 0;
     }
     probs_init(literals, (size_t)0x300 << (lc + lp));
-    probs_init((Prob *)&m, sizeof(m) / sizeof(Prob));
+    probs_init((Prob *)&w->m, sizeof(w->m) / sizeof(Prob));
     r.in = in;
     r.in_end = in + in_size;
     range_init(&r);
@@ -176,7 +185,7 @@ size_t lzma_raw(const uint8_t props[5], const uint8_t *in, size_t in_size, uint8
         unsigned pos_state = (unsigned)pos & ((1u << pb) - 1);
         unsigned len;
 
-        if (bit(&r, &m.is_match[(state << 4) + pos_state]) == 0) {
+        if (bit(&r, &w->m.is_match[(state << 4) + pos_state]) == 0) {
             unsigned prev = pos > 0 ? out[pos - 1] : 0;
             unsigned lit_state = (((unsigned)pos & ((1u << lp) - 1)) << lc) + (prev >> (8 - lc));
             Prob *probs = &literals[(size_t)0x300 * lit_state];
@@ -203,12 +212,12 @@ size_t lzma_raw(const uint8_t props[5], const uint8_t *in, size_t in_size, uint8
             state = state < 4 ? 0 : state < 10 ? state - 3 : state - 6;
             continue;
         }
-        if (bit(&r, &m.is_rep[state]) != 0) {
+        if (bit(&r, &w->m.is_rep[state]) != 0) {
             if (pos == 0) {
                 return 0;
             }
-            if (bit(&r, &m.is_rep_g0[state]) == 0) {
-                if (bit(&r, &m.is_rep0_long[(state << 4) + pos_state]) == 0) {
+            if (bit(&r, &w->m.is_rep_g0[state]) == 0) {
+                if (bit(&r, &w->m.is_rep0_long[(state << 4) + pos_state]) == 0) {
                     if (rep0 >= pos) {
                         return 0;
                     }
@@ -220,10 +229,10 @@ size_t lzma_raw(const uint8_t props[5], const uint8_t *in, size_t in_size, uint8
             } else {
                 uint32_t dist;
 
-                if (bit(&r, &m.is_rep_g1[state]) == 0) {
+                if (bit(&r, &w->m.is_rep_g1[state]) == 0) {
                     dist = rep1;
                 } else {
-                    if (bit(&r, &m.is_rep_g2[state]) == 0) {
+                    if (bit(&r, &w->m.is_rep_g2[state]) == 0) {
                         dist = rep2;
                     } else {
                         dist = rep3;
@@ -234,7 +243,7 @@ size_t lzma_raw(const uint8_t props[5], const uint8_t *in, size_t in_size, uint8
                 rep1 = rep0;
                 rep0 = dist;
             }
-            len = len_decode(&r, &m.rep_len, pos_state);
+            len = len_decode(&r, &w->m.rep_len, pos_state);
             state = state < 7 ? 8 : 11;
             if (rep0 >= pos) {
                 return 0;
@@ -245,10 +254,10 @@ size_t lzma_raw(const uint8_t props[5], const uint8_t *in, size_t in_size, uint8
             rep3 = rep2;
             rep2 = rep1;
             rep1 = rep0;
-            len = len_decode(&r, &m.len, pos_state);
+            len = len_decode(&r, &w->m.len, pos_state);
             state = state < 7 ? 7 : 10;
             ls = len < LEN_TO_POS_STATES - 1 ? len : LEN_TO_POS_STATES - 1;
-            slot = tree(&r, m.pos_slot[ls], 6);
+            slot = tree(&r, w->m.pos_slot[ls], 6);
             if (slot < 4) {
                 rep0 = slot;
             } else {
@@ -256,10 +265,10 @@ size_t lzma_raw(const uint8_t props[5], const uint8_t *in, size_t in_size, uint8
                 uint32_t dist = (2 | (slot & 1)) << nbits;
 
                 if (slot < END_POS_MODEL) {
-                    dist += tree_reverse(&r, &m.pos_special[dist - slot], nbits);
+                    dist += tree_reverse(&r, &w->m.pos_special[dist - slot], nbits);
                 } else {
                     dist += direct_bits(&r, nbits - ALIGN_BITS) << ALIGN_BITS;
-                    dist += tree_reverse(&r, m.align, ALIGN_BITS);
+                    dist += tree_reverse(&r, w->m.align, ALIGN_BITS);
                 }
                 rep0 = dist;
             }

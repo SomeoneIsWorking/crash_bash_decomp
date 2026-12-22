@@ -48,8 +48,16 @@ int remaster_back_colour(uint32_t *colour);
    (wide_scenery_draw). An arena's placed pieces aren't drawn again on a copy: they reach the sides themselves, and N. Ballism's
    room, copied round its ring, was three times its 160,000 triangles. */
 void remaster_filler(int on);
+/* Whether an arena's placed pieces are what's on the screen (this frame's or the last's): they reach a wide screen's sides
+   themselves, so none of the port's own filling there is drawn. It copied the old scenery beside the new, and where the new covered
+   it, its shadows still fell on the arena's floor */
+int remaster_fills_sides(void);
 /* The game is loading a model bank (dbase_asload_with_anims): an arena's pieces are read from then, to be there when it's drawn */
 void remaster_bank_loading(int bank);
+/* The level's loaded, and is to be drawn from now (LevelLoadStep): waits here, ten seconds at most, for its arena's pieces if they
+   aren't read yet, under the last picture of the loading screen, so the arena isn't seen to change. Time is all it takes: the
+   game's steps are the same */
+void remaster_level_loaded(void);
 /* draw.c's draw_end_frame: the frame is done */
 void remaster_frame_end(void);
 /* This frame's snapshot so far */
@@ -83,11 +91,16 @@ static inline int remaster_back_colour(uint32_t *colour) {
     (void)colour;
     return 0;
 }
+static inline int remaster_fills_sides(void) {
+    return 0;
+}
 static inline void remaster_filler(int on) {
     (void)on;
 }
 static inline void remaster_bank_loading(int bank) {
     (void)bank;
+}
+static inline void remaster_level_loaded(void) {
 }
 static inline int remaster_take_verts(const struct DrawFace *faces, const SVECTOR *v, const uint8_t *runs) {
     (void)faces;

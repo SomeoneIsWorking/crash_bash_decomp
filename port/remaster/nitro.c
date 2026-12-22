@@ -185,21 +185,101 @@ static int pak_open_io(Pak *k, SDL_IOStream *io, uint8_t *bytes) {
     return ok;
 }
 
+/* Work shared among several threads: a file's packed blocks, each on its own, and a picture's rows. They're most of what reading a
+   model takes, and an arena has a hundred. One job at a time (whoever reads holds model.c's lock): its parts are done by the
+   reader and the others together, and the reader waits for the last. work: lzma_work_size() bytes, a thread's own, or NULL. */
+#define MAX_HELPERS 6
+static void (*JobPart)(void *job, int part, void *work);
+static void *Job;
+static int JobParts;
+static SDL_AtomicInt NextPart;
+static SDL_Semaphore *JobStart, *JobDone;
+
+static void job_parts(void *work) {
+    int i;
+
+    while ((i = SDL_AddAtomicInt(&NextPart, 1)) < JobParts) {
+        JobPart(Job, i, work);
+    }
+}
+
+static int SDLCALL helper(void *unused) {
+    void *work = malloc(lzma_work_size());
+
+    (void)unused;
+    for (;;) {
+        SDL_WaitSemaphore(JobStart);
+        job_parts(work);
+        SDL_SignalSemaphore(JobDone);
+    }
+    return 0;
+}
+
+static void share_out(void (*part)(void *job, int part, void *work), void *job, int parts) {
+    static void *work;
+    static int helpers = -1;
+    int i, others;
+
+    if (work == NULL) {
+        work = malloc(lzma_work_size());
+    }
+    if (helpers < 0) {
+        int want = SDL_GetNumLogicalCPUCores() / 2 - 1;
+
+        JobStart = SDL_CreateSemaphore(0);
+        JobDone = SDL_CreateSemaphore(0);
+        want = want > MAX_HELPERS ? MAX_HELPERS : want;
+        for (helpers = 0; JobStart != NULL && JobDone != NULL && helpers < want; helpers++) {
+            SDL_Thread *t = SDL_CreateThread(helper, "remaster helper", NULL);
+
+            if (t == NULL) {
+                break;
+            }
+            SDL_DetachThread(t);
+        }
+    }
+    JobPart = part;
+    Job = job;
+    JobParts = parts;
+    SDL_SetAtomicInt(&NextPart, 0);
+    others = parts - 1 < helpers ? parts - 1 : helpers;
+    for (i = 0; i < others; i++) {
+        SDL_SignalSemaphore(JobStart);
+    }
+    job_parts(work);
+    for (i = 0; i < others; i++) {
+        SDL_WaitSemaphore(JobDone);
+    }
+}
+
+typedef struct {
+    const uint8_t *in; /* five bytes of properties, then the stream, len bytes */
+    uint32_t len, size;
+    uint8_t *out;
+    int bad;
+} Block;
+
+static void unpack_block(void *blocks, int part, void *work) {
+    Block *b = (Block *)blocks + part;
+
+    b->bad = work == NULL || lzma_raw(b->in, b->in + 5, b->len, b->out, b->size, work) != b->size;
+}
+
 /* A file of the archive, whole: NULL if it can't be read */
 static uint8_t *pak_read(Pak *k, const PakFile *f) {
     uint32_t blocks = (f->size + PAK_BLOCK - 1) / PAK_BLOCK, b;
     uint8_t *out, *packed = NULL;
-    int shift;
+    Block *list = NULL;
+    size_t used = 0, room = 0;
+    int shift, n_list = 0, i;
 
     if (f->comp == 0xFFFFFFFFu) {
         return read_at(k->io, f->offset, f->size);
     }
     out = malloc((size_t)f->size + 1);
-    packed = malloc(PAK_BLOCK * 2 + 16);
-    if (out == NULL || packed == NULL) {
-        free(out);
-        free(packed);
-        return NULL;
+    list = malloc(sizeof(*list) * ((size_t)blocks + 1));
+    if (out == NULL || list == NULL) {
+        goto broken;
     }
     shift = f->size <= 127 * k->sector ? 7 : f->size <= 32767 * k->sector ? 15 : 31;
     for (b = 0; b < blocks; b++) {
@@ -225,14 +305,43 @@ static uint8_t *pak_read(Pak *k, const PakFile *f) {
             goto broken;
         }
         len = pre_n == 4 ? rd32(pre) : (uint32_t)(pre[0] | pre[1] << 8);
-        if (f->comp >> 28 != 2 || len > PAK_BLOCK * 2 || SDL_ReadIO(k->io, packed, len + 5) != len + 5 ||
-            lzma_raw(packed, packed + 5, len, out + (size_t)b * PAK_BLOCK, n) != n) {
+        if (f->comp >> 28 != 2 || len > PAK_BLOCK * 2) {
             goto broken; /* only LZMA is read: the drivers' archives have nothing else */
         }
+        if (used + len + 5 > room) {
+            uint8_t *more;
+
+            room = (used + len + 5) * 2;
+            more = realloc(packed, room);
+            if (more == NULL) {
+                goto broken;
+            }
+            packed = more;
+        }
+        if (SDL_ReadIO(k->io, packed + used, len + 5) != len + 5) {
+            goto broken;
+        }
+        list[n_list].len = len;
+        list[n_list].size = n;
+        list[n_list++].out = out + (size_t)b * PAK_BLOCK;
+        used += len + 5;
     }
+    /* (where each is, once they've stopped moving) */
+    for (i = 0, used = 0; i < n_list; i++) {
+        list[i].in = packed + used;
+        used += list[i].len + 5;
+    }
+    share_out(unpack_block, list, n_list);
+    for (i = 0; i < n_list; i++) {
+        if (list[i].bad) {
+            goto broken;
+        }
+    }
+    free(list);
     free(packed);
     return out;
 broken:
+    free(list);
     free(packed);
     free(out);
     return NULL;
@@ -542,6 +651,54 @@ static void value_block(const uint8_t *blk, uint32_t out[16]) {
     }
 }
 
+/* A picture's blocks, eight rows of them a part (share_out) */
+typedef struct {
+    const uint8_t *data;
+    uint32_t *rgba;
+    int w, h, bw, aw, bpb, normal;
+} PictureRows;
+
+static void picture_row(void *rows, int part, void *work) {
+    const PictureRows *r = rows;
+    int x, y;
+
+    (void)work;
+    for (y = part * 8; y < part * 8 + 8 && y * 4 < r->h; y++) {
+        for (x = 0; x < r->bw; x++) {
+            const uint8_t *blk = r->data + (size_t)(((y >> 3) * (r->aw / 8) + (x >> 3)) * 64 + morton(x & 7, y & 7)) * (size_t)r->bpb;
+            uint32_t px[16];
+            int i;
+
+            if (r->normal && r->bpb == 16) {
+                uint32_t ny[16], nx[16];
+
+                value_block(blk, ny);
+                value_block(blk + 8, nx);
+                for (i = 0; i < 16; i++) {
+                    px[i] = nx[i] | ny[i] << 8 | 0xFFFF0000u;
+                }
+            } else {
+                bc1_block(blk + r->bpb - 8, px, r->bpb == 8);
+                if (r->bpb == 16) {
+                    uint32_t a[16];
+
+                    value_block(blk, a);
+                    for (i = 0; i < 16; i++) {
+                        px[i] = (px[i] & 0xFFFFFF) | a[i] << 24;
+                    }
+                }
+            }
+            for (i = 0; i < 16; i++) {
+                int px_x = x * 4 + (i & 3), px_y = y * 4 + (i >> 2);
+
+                if (px_x < r->w && px_y < r->h) {
+                    r->rgba[(size_t)px_y * r->w + px_x] = px[i];
+                }
+            }
+        }
+    }
+}
+
 /* An igImage2's top level, as RGBA: BC1 or BC3 (told apart by its size), in 8 by 8 tiles of blocks, each in Morton order. A normal
    map's (normal) 16 bytes a block are two blocks of values, as BC5's: its y, up the picture, then its x, 128 for none of either; it
    comes back with x in red and y in green */
@@ -549,7 +706,7 @@ static uint32_t *read_picture(const uint8_t *file, size_t size, int *w_out, int 
     Igz g;
     uint32_t o, *rgba = NULL;
     const uint8_t *data;
-    int w, h, bw, bh, aw, ah, bpb, x, y;
+    int w, h, bw, bh, aw, ah, bpb;
 
     if (!igz_open(&g, file, size)) {
         return NULL;
@@ -569,39 +726,10 @@ static uint32_t *read_picture(const uint8_t *file, size_t size, int *w_out, int 
     if (data != NULL) {
         rgba = malloc(sizeof(uint32_t) * (size_t)w * (size_t)h);
     }
-    for (y = 0; rgba != NULL && y < bh; y++) {
-        for (x = 0; x < bw; x++) {
-            const uint8_t *blk = data + (size_t)(((y >> 3) * (aw / 8) + (x >> 3)) * 64 + morton(x & 7, y & 7)) * (size_t)bpb;
-            uint32_t px[16];
-            int i;
+    if (rgba != NULL) {
+        PictureRows r = { data, rgba, w, h, bw, aw, bpb, normal };
 
-            if (normal && bpb == 16) {
-                uint32_t ny[16], nx[16];
-
-                value_block(blk, ny);
-                value_block(blk + 8, nx);
-                for (i = 0; i < 16; i++) {
-                    px[i] = nx[i] | ny[i] << 8 | 0xFFFF0000u;
-                }
-            } else {
-                bc1_block(blk + bpb - 8, px, bpb == 8);
-                if (bpb == 16) {
-                    uint32_t a[16];
-
-                    value_block(blk, a);
-                    for (i = 0; i < 16; i++) {
-                        px[i] = (px[i] & 0xFFFFFF) | a[i] << 24;
-                    }
-                }
-            }
-            for (i = 0; i < 16; i++) {
-                int px_x = x * 4 + (i & 3), px_y = y * 4 + (i >> 2);
-
-                if (px_x < w && px_y < h) {
-                    rgba[(size_t)px_y * w + px_x] = px[i];
-                }
-            }
-        }
+        share_out(picture_row, &r, (bh + 7) / 8);
     }
     /* a BC1 picture with only a few see-through texels has none: they're its black ones (a leaf's picture is see-through all round) */
     if (rgba != NULL && bpb == 8) {
@@ -1098,7 +1226,7 @@ static int read_call(const Igz *g, uint64_t call, RemasterMesh *m, int image, in
     vdat = igz_at(g, s1_64(g, vb + 40), (uint64_t)nv * stride);
     idat = igz_at(g, s1_64(g, ib + 40), (uint64_t)ni * (wide ? 4 : 2));
     if (vdat == NULL || idat == NULL || nv == 0 || stride == 0 || stride > 256 || pos_t < 0 || ni < 3 ||
-        m->ntri + (int)(ni / 3) > REMASTER_MAX_TRIS || !remaster_mesh_reserve(m, m->nvert + (int)nv, m->ntri + (int)(ni / 3))) {
+        m->ntri + (int)(ni / 3) > (m->nbones > 0 ? REMASTER_MAX_TRIS : REMASTER_READ_TRIS) || !remaster_mesh_reserve(m, m->nvert + (int)nv, m->ntri + (int)(ni / 3))) {
         return 0;
     }
     /* its bones: a run of the model's list (the call says from where and how many) */
@@ -1296,6 +1424,7 @@ static Sources *sources_in(const char *dir) {
             return NULL;
         }
     }
+    nitro_close();
     free_sources(list);
     SDL_free(listed);
     listed = SDL_strdup(dir);
@@ -1336,6 +1465,67 @@ static int open_source(Pak *k, const Sources *l, int i) {
     bytes = f != NULL ? pak_read(&outer, f) : NULL;
     pak_close(&outer);
     return bytes != NULL && pak_open_bytes(k, bytes, size);
+}
+
+/* The archives last read from, kept open: an arena's hundred models are in a handful of them, and opening one reads its whole table.
+   Let go of once an arena is read (nitro_close): one inside another is in memory whole. Two are used at once at most. */
+#define KEPT_PAKS 6
+static struct {
+    char *name; /* NULL: none */
+    int used;
+    Pak pak;
+} Kept[KEPT_PAKS];
+
+static void made_free(void);
+
+void nitro_close(void) {
+    int i;
+
+    made_free();
+    for (i = 0; i < KEPT_PAKS; i++) {
+        if (Kept[i].name != NULL) {
+            SDL_free(Kept[i].name);
+            Kept[i].name = NULL;
+            pak_close(&Kept[i].pak);
+        }
+    }
+}
+
+/* The archive of this name (no letter case), open, or NULL; not to be closed */
+static Pak *kept_source(const Sources *l, const char *archive) {
+    static int uses;
+    int i, k, old = 0;
+
+    for (k = 0; k < KEPT_PAKS; k++) {
+        if (Kept[k].name != NULL && SDL_strcasecmp(Kept[k].name, archive) == 0) {
+            Kept[k].used = ++uses;
+            return &Kept[k].pak;
+        }
+        if (Kept[k].name == NULL || (Kept[old].name != NULL && Kept[k].used < Kept[old].used)) {
+            old = k;
+        }
+    }
+    for (i = 0; i < l->n; i++) {
+        if (SDL_strcasecmp(base_name(l->s[i].inner != NULL ? l->s[i].inner : l->s[i].path), archive) == 0) {
+            if (Kept[old].name != NULL) {
+                made_free(); /* (some are known by its place) */
+                SDL_free(Kept[old].name);
+                Kept[old].name = NULL;
+                pak_close(&Kept[old].pak);
+            }
+            if (!open_source(&Kept[old].pak, l, i)) {
+                return NULL;
+            }
+            Kept[old].name = SDL_strdup(archive);
+            Kept[old].used = ++uses;
+            if (Kept[old].name == NULL) {
+                pak_close(&Kept[old].pak);
+                return NULL;
+            }
+            return &Kept[old].pak;
+        }
+    }
+    return NULL;
 }
 
 /* A model file's level of detail, from its name's end: "lod", maybe "_", a digit, then "_stripped.igz" or ".igz", any letter case
@@ -1443,12 +1633,108 @@ static uint32_t *find_picture(Pak *mats, Pak *also, const char *name, int *w, in
     return rgba;
 }
 
+/* The pictures lately made for models, as they are in them: a level's models share their textures, and an arena's hundred models had
+   the same one read, unpacked and made small a dozen times. Only a prop's (a hero's are kept larger). Let go of with the archives
+   they're from (nitro_close, or one of them giving way to another). */
+typedef struct {
+    char *key; /* the picture's, its normal map's and its gloss's names, and what's made of it */
+    int index; /* 0 if it was made (im), -1 or -2 if not (add_picture) */
+    RemasterImage im;
+} MadePicture;
+static MadePicture *Made;
+static int NumMade, MadeRoom;
+
+static void made_free(void) {
+    int i;
+
+    for (i = 0; i < NumMade; i++) {
+        SDL_free(Made[i].key);
+        free(Made[i].im.rgba);
+        free(Made[i].im.surface);
+    }
+    free(Made);
+    Made = NULL;
+    NumMade = MadeRoom = 0;
+}
+
+static int copy_image(RemasterImage *to, const RemasterImage *from) {
+    size_t n = sizeof(uint32_t) * (size_t)from->w * (size_t)from->h, ns = sizeof(uint32_t) * (size_t)from->sw * (size_t)from->sh;
+
+    *to = *from;
+    to->rgba = malloc(n);
+    to->surface = from->surface != NULL ? malloc(ns) : NULL;
+    if (to->rgba == NULL || (from->surface != NULL && to->surface == NULL)) {
+        free(to->rgba);
+        free(to->surface);
+        memset(to, 0, sizeof(*to));
+        return 0;
+    }
+    memcpy(to->rgba, from->rgba, n);
+    if (from->surface != NULL) {
+        memcpy(to->surface, from->surface, ns);
+    }
+    return 1;
+}
+
+static void made_keep(const char *key, const RemasterMesh *m, int index) {
+    MadePicture *p;
+
+    if (NumMade == MadeRoom) {
+        MadePicture *more = realloc(Made, sizeof(*Made) * (size_t)(MadeRoom + 64));
+
+        if (more == NULL) {
+            return;
+        }
+        Made = more;
+        MadeRoom += 64;
+    }
+    p = &Made[NumMade];
+    memset(p, 0, sizeof(*p));
+    p->index = index < 0 ? index : 0;
+    if (index >= 0 && !copy_image(&p->im, &m->images[index])) {
+        return;
+    }
+    p->key = SDL_strdup(key);
+    if (p->key != NULL) {
+        NumMade++;
+    } else {
+        free(p->im.rgba);
+        free(p->im.surface);
+    }
+}
+
+/* A picture made before, put in m: its index there, -1 or -2 (add_picture), or -3 if it isn't kept */
+static int made_find(const char *key, RemasterMesh *m) {
+    int i;
+
+    for (i = 0; i < NumMade; i++) {
+        if (strcmp(Made[i].key, key) == 0) {
+            RemasterImage *grown, im;
+
+            if (Made[i].index < 0) {
+                return Made[i].index;
+            }
+            grown = realloc(m->images, sizeof(*grown) * (size_t)(m->nimages + 1));
+            if (grown == NULL) {
+                return -1;
+            }
+            m->images = grown;
+            if (!copy_image(&im, &Made[i].im)) {
+                return -1;
+            }
+            m->images[m->nimages] = im;
+            return m->nimages++;
+        }
+    }
+    return -3;
+}
+
 /* The picture's place in m's, read from mats (or also) the first time it's asked for; -1 if it isn't read. solid: its alpha isn't how
    much of it shows (Material), so it's whole. sharp: only if its edges are sharp (a decal's), or it's -2. normal, gloss: its
    material's normal map and composite (or NULL), for what its surface is like */
 static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, int solid, int sharp, const char *normal,
                        const char *gloss, char **seen_names, int *seen_index, int *nseen) {
-    char file[1024], key[1024];
+    char file[1024], key[1024], whole[3072] = "";
     const PakFile *f;
     uint8_t *b;
     uint32_t *rgba;
@@ -1459,6 +1745,15 @@ static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, 
         if (strcmp(seen_names[i], key) == 0) {
             return seen_index[i];
         }
+    }
+    if (m->max_side == 256) {
+        /* (the archive too: two levels' pictures can have one name) */
+        SDL_snprintf(whole, sizeof(whole), "%p %s|%s|%s", (void *)mats, key, normal != NULL ? normal : "", gloss != NULL ? gloss : "");
+        index = made_find(whole, m);
+        if (index != -3) {
+            goto seen;
+        }
+        index = -1;
     }
     SDL_snprintf(file, sizeof(file), "%s.igz", name);
     f = pak_find(mats, file);
@@ -1486,6 +1781,10 @@ static int add_picture(RemasterMesh *m, Pak *mats, Pak *also, const char *name, 
     }
     free(rgba);
     free(b);
+    if (whole[0] != '\0') {
+        made_keep(whole, m, index);
+    }
+seen:
     if (*nseen < 64) {
         seen_names[*nseen] = SDL_strdup(key);
         seen_index[*nseen] = index;
@@ -1741,82 +2040,57 @@ uint32_t *nitro_read_image(const char *archive, const char *file, const char *di
 
 uint32_t *nitro_read_picture(const char *archive, const char *file, const char *dir, int *w, int *h, int normal) {
     Sources *list = dir != NULL ? sources_in(dir) : NULL;
-    Pak k;
+    Pak *k = list != NULL ? kept_source(list, archive) : NULL;
     const PakFile *f;
     uint8_t *b;
     uint32_t *rgba = NULL;
-    int i, at = -1;
 
-    if (list == NULL) {
-        return NULL;
-    }
-    memset(&k, 0, sizeof(k));
-    for (i = 0; i < list->n && at < 0; i++) {
-        if (SDL_strcasecmp(base_name(list->s[i].inner != NULL ? list->s[i].inner : list->s[i].path), archive) == 0) {
-            at = i;
-        }
-    }
-    if (at >= 0 && open_source(&k, list, at)) {
-        f = pak_find(&k, file);
-        b = f != NULL ? pak_read(&k, f) : NULL;
+    if (k != NULL) {
+        f = pak_find(k, file);
+        b = f != NULL ? pak_read(k, f) : NULL;
         rgba = b != NULL ? read_picture(b, f->size, w, h, normal) : NULL;
         free(b);
-        pak_close(&k);
     }
     return rgba;
 }
 
 int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, const char *dir) {
     Sources *list;
-    Pak k;
+    Pak *k, *shared = NULL;
     const PakFile *f;
     uint8_t *model = NULL;
     Igz g;
     uint32_t md;
-    Pak shared;
-    int ok = 0, i, at = -1, have_shared = 0;
+    int ok = 0;
 
     memset(m, 0, sizeof(*m));
-    memset(&k, 0, sizeof(k));
-    memset(&shared, 0, sizeof(shared));
     memset(&g, 0, sizeof(g));
     list = dir != NULL ? sources_in(dir) : NULL;
     if (list == NULL) {
         return 0;
     }
-    for (i = 0; i < list->n && at < 0; i++) {
-        if (SDL_strcasecmp(base_name(list->s[i].inner != NULL ? list->s[i].inner : list->s[i].path), archive) == 0) {
-            at = i;
-        }
-    }
-    if (at < 0 || !open_source(&k, list, at)) {
+    k = kept_source(list, archive);
+    if (k == NULL) {
         remaster_note("remaster: no Nitro-Fueled archive %s for %s", archive, file);
         goto done;
     }
-    f = pak_find(&k, file);
-    model = f != NULL ? pak_read(&k, f) : NULL;
+    f = pak_find(k, file);
+    model = f != NULL ? pak_read(k, f) : NULL;
     if (model == NULL || !igz_open(&g, model, f->size) || !igz_first(&g, "igModelData", &md)) {
         remaster_note("remaster: %s has no model %s that can be read", archive, file);
         goto done;
     }
     /* a level's model has its materials and pictures in its own archive, or in the game's shared one */
-    for (i = 0; i < list->n && SDL_strcasecmp(archive, "permanent.pak") != 0; i++) {
-        if (SDL_strcasecmp(base_name(list->s[i].inner != NULL ? list->s[i].inner : list->s[i].path), "permanent.pak") == 0) {
-            have_shared = open_source(&shared, list, i);
-            break;
-        }
+    if (SDL_strcasecmp(archive, "permanent.pak") != 0) {
+        shared = kept_source(list, "permanent.pak");
     }
     m->max_side = 256;
     Describe = 1;
-    read_calls(&g, md, &k, have_shared ? &shared : NULL, m, f->path, 0);
+    read_calls(&g, md, k, shared, m, f->path, 0);
     Describe = 0;
     ok = remaster_mesh_finish(m);
 done:
     igz_free(&g);
     free(model);
-    pak_close(&k);
-    if (have_shared) {
-        pak_close(&shared);
-    }
     return ok;
 }

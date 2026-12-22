@@ -7,8 +7,12 @@
 #include <stdint.h>
 #include <SDL3/SDL_stdinc.h>
 
-/* the most a model may have: more is left out, as the frame's triangles are shared with the rest of the game (gfx.c, MAX_TRIS) */
+/* The most a model is drawn with, as the frame's triangles are shared with the rest of the game (gfx.c, MAX_TRIS). A hero's or a
+   glTF's past the first are left out. Nitro-Fueled's scenery is read up to the third (its largest have 170,000) and brought down to
+   the second, which on the screen is hard to tell from the whole (remaster_mesh_simplify) */
 #define REMASTER_MAX_TRIS 20000
+#define REMASTER_SCENERY_TRIS 10000
+#define REMASTER_READ_TRIS 400000
 
 typedef struct {
     int first, count; /* its triangles */
@@ -83,6 +87,9 @@ typedef struct {
                         is a splash of paint on sand is a weak colour taken all together */
     float paint_strength, paint_from[3];
     float shade;     /* "shade=N": times as bright (a plant of another game's brighter level, darkened to this one's) */
+    float sky;       /* "sky=N": a sheet's picture (ground=) as the sky instead: all round the eye, N copies to a quarter turn, turning
+                        with the view and never nearer, so it fills a screen of any shape; its box is only read. Behind everything
+                        in its view, with no light nor haze on it but its tint and shade. */
     int back;        /* "back": the piece is drawn before everything of the game's in its view, whatever its distance. The game
                         draws by an order, not by depth, and puts a floor first in it: a piece that is really behind or
                         under such a floor (a sea bed under a track, a ground under a platform) would be drawn over it */
@@ -143,6 +150,9 @@ int remaster_arena_count(void);
 const RemasterLook *remaster_arena_look(int index);
 /* The game is loading this model bank: if it's an arena's, its pieces are the next to be read */
 void remaster_arena_want(int bank);
+/* Until every arena asked for is read, so many milliseconds at most: the bank of the one asked for last, or 0 if none has been since
+   the last time this was called */
+int remaster_arenas_wait(int ms);
 /* An arena by its model bank, as the game draws it: whether its placed pieces are read and stand in for the game's. Asked of one
    that isn't read yet, it's the next to be (and under CRASHBASH_REMASTER_WAIT, a test's, this waits for it) */
 int remaster_arena(int bank);
@@ -175,6 +185,9 @@ void remaster_mesh_image_surface(RemasterMesh *m, int image, const uint32_t *nor
 void remaster_mesh_face_normals(RemasterMesh *m, int from_vert);
 /* Done: its extent worked out; 0 if it has nothing to draw */
 int remaster_mesh_finish(RemasterMesh *m);
+/* The model brought down to so many triangles, or a few more if it can't be without tearing or folding (simplify.c); its extent stays
+   the whole model's. Not one that's posed by bones */
+void remaster_mesh_simplify(RemasterMesh *m, int most);
 /* Everything it holds freed, and emptied */
 void remaster_mesh_free(RemasterMesh *m);
 

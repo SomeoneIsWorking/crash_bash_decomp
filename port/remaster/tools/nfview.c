@@ -448,6 +448,13 @@ int main(int argc, char **argv) {
 
         /* "hero N": a hero's driver, as the game reads it (1 to 8) */
         if (strcmp(Archives[i], "hero") == 0 ? nitro_read_hero(&m, atoi(Files[i]), nitro) : nitro_read_model(&m, Archives[i], Files[i], nitro)) {
+            /* NFVIEW_MOST=N: brought down to so many triangles, as the game's "most=N" */
+            if (getenv("NFVIEW_MOST") != NULL) {
+                Uint64 from = SDL_GetTicks();
+
+                remaster_mesh_simplify(&m, atoi(getenv("NFVIEW_MOST")));
+                printf("%d: simplified in %d ms\n", i, (int)(SDL_GetTicks() - from));
+            }
             draw(&m, x0, y0, yaw * 3.14159265f / 180, pitch * 3.14159265f / 180);
             printf("%d: %s %s: %d triangles, %d pictures, %.2f wide, %.2f tall, %.2f deep\n", i, Archives[i], Files[i], m.ntri, m.nimages,
                    m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2]);

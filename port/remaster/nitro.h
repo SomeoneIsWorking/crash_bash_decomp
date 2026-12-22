@@ -18,5 +18,7 @@ int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, con
 uint32_t *nitro_read_image(const char *archive, const char *file, const char *dir, int *w, int *h);
 /* The same, or with normal a normal map read as one: red and green its x and y, 128 for none */
 uint32_t *nitro_read_picture(const char *archive, const char *file, const char *dir, int *w, int *h, int normal);
+/* Lets go of the archives kept open between reads (each read opens those it needs): once the models wanted now are all read */
+void nitro_close(void);
 
 #endif

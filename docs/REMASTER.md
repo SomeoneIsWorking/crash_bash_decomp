@@ -532,13 +532,27 @@ its own, lamps and fires, real shadows. What had to change first, for 52 more ar
 - **`back`**: a placed piece drawn before everything of the game's in its view. The game draws by an order, not by depth, and a
   placed piece is drawn in the turn of the model it's placed on: a sea bed, or rocks under a track the game still draws, came
   out over it.
-- **The port's wide-screen copies carry no pieces.** For a wide screen the port draws the game's scenery again at the sides
-  (`wide_scenery_draw`), and each copy of a model with placed pieces drew all of them again: N. Ballism's room, copied round
-  its ring, went past the frame's 320,000 triangles and ran at a third of its speed. `remaster_filler` marks those copies, and
-  a placed piece isn't drawn on one. (The copies themselves are still drawn where the game's model is.)
-- **The picture's first colour** is the look's over the whole width (`remaster_back_colour`, in `draw_viewport`): the game
-  fills only the 4:3 middle with its own, and past that the port put black, so on a wide screen an open arena had black sides
-  beside a 4:3 sky.
+- **The port's own filling of a wide screen's sides is off** where an arena's placed pieces are drawn (`remaster_fills_sides`):
+  `wide_scenery_draw`'s copies of the old scenery, Oxide's haze carried on past its ends (`wide_scenery_mark`) and
+  `draw_viewport`'s side fills. The new pieces reach the sides themselves. The copies stood beside the new arena, and where it
+  covered them their shadows still fell on its floor: Desert Fox's basin and three pogo floors were in the shade of scenery
+  nobody could see, on a wide screen only (two pogo floors had been lit by eye in that shade, and are dimmed since). Until the
+  pieces are drawn (and in Oxide's ship, which has none) the filling is as ever, with no pieces on its copies (`remaster_filler`).
+- **The picture's first colour** is the look's over the whole width (`remaster_back_colour`, in `draw_viewport`), where the game
+  fills it.
+- **`sky=N`**: a sheet's picture as a sky, on a cube round the eye that turns with the view and never comes nearer, N copies to a
+  quarter turn, with no light or haze on it (`draw_sky`). It fills a screen of any shape. It's put in the frame's order after
+  the model's other pieces, as at one place in it what's put last is drawn first.
+- **Scenery is brought down to 10,000 triangles** (`REMASTER_SCENERY_TRIS`, or a line's `most=N`) by `simplify.c`, which
+  collapses the edges that change the shape least, onto points the model has, keeping its pictures' seams. A model used to stop
+  at 20,000 and leave out whichever of its parts would go past that: a lava pillar of 166,676 triangles was drawn as 2,048 of
+  them. At 10,000 it's hard to tell from the whole, and the arenas draw fewer than before.
+- **Reading an arena** takes 0.4 to 2.7 s (it was 1.1 to 10.6): the archives stay open between models (`kept_source`), packed
+  blocks and pictures are shared out among up to seven threads (`share_out`), and a picture several models have is made once
+  (`Made`). It starts as the level's map is loaded (`mapscene_init`), and the level's load waits for the end of it
+  (`remaster_level_loaded`, ten seconds at most), so an arena isn't seen to change. Before, the load never told the reader (it
+  goes another way than the heroes' models), so reading began when the arena was already on the screen. Papu's level waits
+  about a second more under its loading screen; the others tried were read before theirs ended.
 
 Two things to know when placing. Pieces go on a scenery model the game draws before its floor (the arena's main model, a
 backdrop), never on one drawn after (a front skirt): there a ground sheet covers the game's own tiles. And the haze goes by the
@@ -557,12 +571,11 @@ What plays is the game's own, or stands exactly where the game has it; what's ar
 - **Crash Dash** (161, 167, 168, 169 and 184, 182, 185, 183). Towers by night (Dot Dash), a canyon, a toxic works with goo
   below, a whirlpool among rocks with a wrecked ship, the sea's bed, a lava cave, a nest among peaks. The track itself (kerb,
   arrows, line, island), the animated models and the liquids (whirlpool, lava) are the game's. Splash Dash's whirlpool is a
-  see-through bowl 15,000 across that ends at the 4:3 sides: rocks inside it showed through it as a pale band, so they stand
-  on its rim, and its two side edges still show faintly on a wide screen.
+  see-through bowl 15,000 across: rocks inside it showed through it as a pale band, so they stand on its rim.
 - **Ballistix** (106 to 113). A station deck, the sea's bed and a court afloat at sunset, a lab hall, a disc above patchwork
   fields. Floors, goal strips and bumpers are new, in the game's own boxes. The game's are the moving arrows on Crashball's
-  floor, N. Ballism's launchers and Sky Balls' jets. The game's see-through floor with its mirrored craft is gone: the new
-  floors are solid.
+  floor, N. Ballism's launchers and Sky Balls' jets. The game's floors have no
+  mirror to speak of: a faint shade under each craft and the ball, over black.
 - **Polar Push** (127, 131, 132, 134 and 147, 152, 151, 150). Sea, sky walls, icebergs, floes with braziers and penguins, an
   ice cave with lit crystals, a glacier valley. **Every floor is still the game's**: a rounded square, a melting disc and a
   plateau, which tilt and melt, and a sheet can't follow that. So are the aurora, the storm and its lightning.
@@ -575,23 +588,29 @@ What plays is the game's own, or stands exactly where the game has it; what's ar
   (round, and a sheet is a rectangle).
 - **The bosses** (43, 50, 141, 92). Papu's lava pit, a stone slab on each of his 49 tiles; the Komodo brothers' yard on a moon;
   the Bearminator's round deck on a sea among icebergs; a rock on each of Oxide Ride's asteroids. The bosses, their machines
-  and shots are the game's. Oxide Ride's stars end at the game's own backdrop's width (a placed box can't reach past 32767
-  from its frame's origin), so on a wide screen the game's purple glow shows beside them.
+  and shots are the game's. Oxide Ride has a second half, in an arena
+  in his ship: that's all the game's, with no pieces laid out for it.
 
 In all of them the heroes that ride or hold something (a pogo stick, a kart, a bear, a tank, a mount, a jet, Ballistix's craft)
 are the game's models, as are the balls, shots, pickups and effects. Water and lava sheets are still pictures. Round floors
 (Polar Push, Mallet Mash, Keg Kaboom, Dragon Drop, the Bearminator's) are the game's or a stepped circle of sheets, for want
-of a round sheet. A few big models log "draw call N isn't as expected: left out" and draw without those parts (a building
-kit, a crashed boat, a lava pillar, a station dome, a hut). What the helpers who laid the families out asked for, and isn't
-made: a sky (unlit, no haze, at any shape of screen), a round or cut-out ground sheet, a moving picture for water and lava, a
+of a round sheet. What the helpers who laid the families out asked for, and isn't
+made: a round or cut-out ground sheet, a moving picture for water and lava, a
 piece that glows unlit, `tilt=` and `roll=` on a model with a box.
 
+What the heroes ride was missing for a while and nobody had noticed: the bear cubs of Polar Push and the Bearminator, Ballistix's
+craft and Oxide Ride's jet were taken for the hero and a standing one drawn there. A player's object counts as a hero only if its
+model is a hero's (`hero_of`), and the bears' models are in `Rides`. Compare a level with the plain game's shot of it (`plain.sh`),
+not only with what's expected of the new one.
+
 Timed at the user's settings (`timeall.sh`: 600 and 1500 frames, one run after another, 15.0 s for the 900 at full speed; a
-crystal arena 900 and 1500 frames of `--level-flags 80`, 10.0 s for the 600; a run's start differs by up to half a second): 48
-of the 52 are within 0.4 s of full speed. Under it are Crashball (16.0 s, 133,000 triangles in its busiest snooped frame), Beach
-Ball (16.3 s, 141,000), Manic Panic's crystal arena (10.6 s) and Ring Ding's (10.5 s): 5 to 9%, as Jungle Bash is, to
-be dialled down with it. All 52 were looked at in 16:9, 21:9 and 4:3 shots; with the remaster off the picture is the same to
-the pixel (Jungle Bash, and N. Ballism for the change to the wide-screen copies). None of it has been played by hand.
+crystal arena 900 and 1500 frames of `--level-flags 80`, 10.0 s for the 600; a run's start differs by up to half a second):
+all 52 were within 0.4 s of full speed but four, and those are since they were simplified (Crashball 15.0 s, Beach Ball 15.2 s, the
+crystal arenas of Manic Panic and Ring Ding 10.2 s). Jungle Bash is 15.5 s. All 52 were looked at in 16:9 shots as they are now; the
+21:9 ones are from just before the rides were put back, and the 4:3 ones from before all of this; with the remaster off the picture is the same to the pixel (Jungle Bash, N. Ballism, Splash Dash). The
+play tests' bosses (four wins) and modes (39) pass with it on: `PLAYTEST_FLAGS="--remaster --widescreen"`. That found a crash still
+shots couldn't: half way through Oxide Ride an object points into the middle of a model bank's entry, and `remaster_owner` wrote
+to an index worked out from it, with the look off too (`bank_of` checks it now). None of it has been played by hand.
 
 The props' table (`REMASTER_MAX_PROPS`) holds 8,000; the built-in lines make about 5,600, a line of a range of models one for
 each. A line past the table's end isn't read, and the log says so once.

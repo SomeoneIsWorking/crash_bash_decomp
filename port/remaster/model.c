@@ -685,6 +685,7 @@ typedef struct {
     float ground;      /* "ground=N": the file is a ground's picture, and the piece a floor of it, N copies across, with a rim "rim=W"
                           wide, coloured "tint=R,G,B" (ground_mesh) */
     float rim, tint[3];
+    int most;          /* "most=N": drawn with so many triangles at most (0: REMASTER_SCENERY_TRIS), for one put in many places or far off */
     int built_in;      /* one of the built-in lines, not the player's: a model's placed pieces are all of the one or of the other */
     int group;         /* the arena it's for (line_group), or 0 */
     int off;           /* a placed piece of a model one of whose pieces wasn't read: none is drawn, and the model stays the game's */
@@ -2213,15 +2214,15 @@ static const char *const BuiltIn[] = {
     "look 71 60 45 1.5,1.15,0.65 7000 11500 0.5 0.62,0.78,0.8 11,20,13 1,1,1",
     /* each square of the floor: a slab that takes the colour the game paints its square */
     "71 20481-20544 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
-    "ground=1 paint=2.2,1.5 box=-240,240,-8,0,-240,240",
+    "ground=1 paint=1.2,1.5 box=-240,240,-8,0,-240,240",
     "71 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
-    "ground=6.55 shade=1.1 box=-2294,2294,0,8,-2294,-2064",
+    "ground=6.55 shade=0.6 box=-2294,2294,0,8,-2294,-2064",
     "71 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
-    "ground=6.55 shade=1.1 box=-2294,2294,0,8,2064,2294",
+    "ground=6.55 shade=0.6 box=-2294,2294,0,8,2064,2294",
     "71 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
-    "ground=0.329 shade=1.1 box=-2294,-2064,0,8,-2064,2064",
+    "ground=0.329 shade=0.6 box=-2294,-2064,0,8,-2064,2064",
     "71 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
-    "ground=0.329 shade=1.1 box=2064,2294,0,8,-2064,2064",
+    "ground=0.329 shade=0.6 box=2064,2294,0,8,-2064,2064",
     "71 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
     "ground=8.67 tint=170,215,140 shade=0.62 box=-6500,6500,136,144,-6500,-2700",
     "71 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
@@ -2646,7 +2647,7 @@ static const char *const BuiltIn[] = {
     "look 73 30 60 1.15,0.72,0.45 7000 12500 0.6 0.42,0.22,0.26 60,30,40 1,0.94,0.92",
     /* each square of the floor: a slab that takes the colour the game paints its square */
     "73 20481-20544 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
-    "ground=1 paint=2,3,142,106,78 tint=255,225,170 box=-240,240,-8,0,-240,240",
+    "ground=1 paint=1.35,3,142,106,78 tint=255,225,170 box=-240,240,-8,0,-240,240",
     "73 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_Dirt01_C`tga,111.igz "
     "ground=2.97 shade=0.5 box=-2080,2080,-16,-8,-2080,2080",
     "73 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
@@ -3199,10 +3200,10 @@ static const char *const BuiltIn[] = {
     "whole turn=150 box=-5138,-3922,601,4001,-3889,-2673",
     "169 20489 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Intro_Pillar.igz "
     "whole turn=210 box=5380,6960,601,3501,-4971,-3391",
-    "169 20489 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Pillar_01.igz "
-    "whole box=-4919,-3741,601,1701,-7558,-6404",
-    "169 20489 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Pillar_01.igz "
-    "whole turn=45 box=5634,6706,601,1601,-7817,-6745",
+    "169 20489 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Intro_Pillar.igz "
+    "whole box=-4919,-3741,601,2601,-7558,-6404",
+    "169 20489 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Intro_Pillar.igz "
+    "whole turn=45 box=5634,6706,601,2501,-7817,-6745",
     "169 20489 h100_hub_chunk_glacier_park.pak models/Levels/Crash2/Snow/C2_Dead_Tree01.igz "
     "whole turn=45 tint=150,90,70 box=-7859,-6234,601,3578,-12610,-10985",
     "169 20489 h100_hub_chunk_glacier_park.pak models/Levels/Crash2/Snow/C2_Dead_Tree01.igz "
@@ -4190,7 +4191,7 @@ static const char *const BuiltIn[] = {
     "whole box=-6050,-5150,-1777,-548,1485,2325",
     /* Tilt Panic's crystal arena: to here */
     /* Polar Panic (model bank 131): its pieces, from here */
-    "look 131 50 -40 0.45,0.6,0.9 9000 22000 0.5 0.02,0.05,0.12 1,3,8 0.85,0.92,1.05 0.55,0.68,0.85",
+    "look 131 50 -40 0.45,0.6,0.9 9000 22000 0.5 0.02,0.05,0.12 0,0,0 0.85,0.92,1.05 0.55,0.68,0.85",
     "131 20482 a135_rampage_ruins.pak ColorMap,textures@!levels!Octane!T111_Crash_Cove!T111_Waterfall!T111_Waterfall_water_C`tga,111.igz "
     "ground=20 tint=40,85,150 shade=0.55 box=-22051,21949,-754,-746,-11329,7471",
     "131 20495 - -",
@@ -6976,17 +6977,17 @@ static const char *const BuiltIn[] = {
     "43 20542 - -",
     "43 20531 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_Platform01.igz "
     "box=-1650,1800,0,273,3150,4400",
-    "43 20536 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Pillar_01.igz "
+    "43 20536 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Intro_Pillar.igz "
     "box=-525,525,0,715,-525,525",
-    "43 20537 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Pillar_01.igz "
+    "43 20537 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Intro_Pillar.igz "
     "box=-372,372,0,715,-372,372",
-    "43 20538 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Pillar_01.igz "
+    "43 20538 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Intro_Pillar.igz "
     "box=-525,525,0,715,-525,525",
-    "43 20539 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Pillar_01.igz "
+    "43 20539 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Intro_Pillar.igz "
     "box=-525,525,0,715,-525,525",
-    "43 20540 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Pillar_01.igz "
+    "43 20540 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Intro_Pillar.igz "
     "box=-372,372,0,715,-372,372",
-    "43 20541 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Pillar_01.igz "
+    "43 20541 t113_mystery_caves.pak models/Levels/Octane/T113_Mystery_Caves/T113_Mystery_Caves_assets/Mystery_Caves_Lava_Ruins_Intro_Pillar.igz "
     "box=-525,525,0,715,-525,525",
     /* the temple round it */
     "43 20531 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_Ziggurat01.igz "
@@ -7321,17 +7322,7 @@ static const char *const BuiltIn[] = {
     "look 92 55 40 1.25,1.12,1 12000 40000 0 0.1,0.05,0.2 3,1,8 1,1,1 1,1,1",
     /* the stars, a far planet of magma, and far rocks */
     "92 8223 a214_temple_turmoil.pak ColorMap,textures@!levels!Octane!Global!Skybox!T121_Slide_Coliseum!T121_Stars`tga,101.igz "
-    "ground=4 tilt=90 shade=1.0 back box=-32000,0,-21005,-20995,11100,32100",
-    "92 8223 a214_temple_turmoil.pak ColorMap,textures@!levels!Octane!Global!Skybox!T121_Slide_Coliseum!T121_Stars`tga,101.igz "
-    "ground=4 tilt=90 shade=1.0 back box=-32000,0,-5,5,11100,32100",
-    "92 8223 a214_temple_turmoil.pak ColorMap,textures@!levels!Octane!Global!Skybox!T121_Slide_Coliseum!T121_Stars`tga,101.igz "
-    "ground=4 tilt=90 shade=1.0 back box=-32000,0,20995,21005,11100,32100",
-    "92 8223 a214_temple_turmoil.pak ColorMap,textures@!levels!Octane!Global!Skybox!T121_Slide_Coliseum!T121_Stars`tga,101.igz "
-    "ground=4 tilt=90 shade=1.0 back box=0,32000,-21005,-20995,11100,32100",
-    "92 8223 a214_temple_turmoil.pak ColorMap,textures@!levels!Octane!Global!Skybox!T121_Slide_Coliseum!T121_Stars`tga,101.igz "
-    "ground=4 tilt=90 shade=1.0 back box=0,32000,-5,5,11100,32100",
-    "92 8223 a214_temple_turmoil.pak ColorMap,textures@!levels!Octane!Global!Skybox!T121_Slide_Coliseum!T121_Stars`tga,101.igz "
-    "ground=4 tilt=90 shade=1.0 back box=0,32000,20995,21005,11100,32100",
+    "ground=1 sky=4 back box=0,8000,0,10,0,8000",
     "92 8223 t223_deep_sea_driving.pak models/Levels/Octane/T223_Deep_Sea_Driving/T223_Deep_Sea_Driving_Assets/T223_Deep_Sea_Driving_Magma_sphere.igz "
     "whole back tint=255,170,200 shade=1.5 box=6721,12279,3500,8700,18214,23786",
     "92 8223 t255_hyper_spaceway.pak models/Levels/Octane/T255_Hyper_Spaceway/T255_asteroide.igz "
@@ -8110,6 +8101,10 @@ static void add_prop(const char *line) {
             p->crops = sscanf(word + 5, "%f,%f,%f,%f", &p->crop[0], &p->crop[1], &p->crop[2], &p->crop[3]) == 4;
         } else if (strncmp(word, "fringe=", 7) == 0) {
             p->fringe = atoi(word + 7);
+        } else if (strncmp(word, "most=", 5) == 0) {
+            p->most = atoi(word + 5);
+        } else if (strncmp(word, "sky=", 4) == 0) {
+            p->fit.sky = (float)atoi(word + 4);
         } else if (strcmp(word, "back") == 0) {
             p->fit.back = 1;
         } else if (strncmp(word, "sway=", 5) == 0) {
@@ -8133,7 +8128,7 @@ static void add_prop(const char *line) {
     }
     /* (a ground's tint is in its points' colours already: ground_mesh) */
     for (i = 0; i < 3; i++) {
-        p->fit.tint[i] = p->ground ? 1 : p->tint[i] / 255;
+        p->fit.tint[i] = p->ground && p->fit.sky <= 0 ? 1 : p->tint[i] / 255;
     }
     p->group = line_group(bank, p->fit.with);
     if (AddingGroup >= 0 && p->group != AddingGroup) {
@@ -8156,7 +8151,7 @@ static void add_prop(const char *line) {
     for (i = 0; i < NumProps && !p->ground && p->wander == 0 && p->bend == 0; i++) {
         if (!Props[i].ground && SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0 && Props[i].turn == p->turn &&
             Props[i].crops == p->crops && memcmp(Props[i].crop, p->crop, sizeof(p->crop)) == 0 && Props[i].fringe == p->fringe &&
-            Props[i].wander == p->wander && Props[i].bend == p->bend) {
+            Props[i].wander == p->wander && Props[i].bend == p->bend && Props[i].most == p->most) {
             p->same = Props[i].same;
             turned_extent(&Props[p->same].mesh, &p->fit);
             NumProps++;
@@ -8194,6 +8189,14 @@ static void add_prop(const char *line) {
         i = nitro_read_model(&p->mesh, archive, file, nitro_folder());
     }
     if (i) {
+        int whole = p->mesh.ntri, most = p->most > 0 ? p->most : REMASTER_SCENERY_TRIS;
+
+        if (whole > most) {
+            Uint64 from = SDL_GetTicks();
+
+            remaster_mesh_simplify(&p->mesh, most);
+            remaster_note("remaster: %s simplified from %d triangles to %d in %d ms", file, whole, p->mesh.ntri, (int)(SDL_GetTicks() - from));
+        }
         if (p->turn != 0) {
             turn_mesh(&p->mesh, p->turn);
         }
@@ -8367,6 +8370,9 @@ static void load_built_in(int group) {
     AddingBuiltIn = 0;
     AddingGroup = -1;
     whole_models_free();
+    reader_in();
+    nitro_close();
+    reader_out();
     pieces_off();
 }
 
@@ -8477,6 +8483,37 @@ void remaster_arena_want(int bank) {
     if (bank > 0 && bank < (int)SDL_arraysize(WantBank)) {
         SDL_SetAtomicInt(&WantBank[bank], SDL_AddAtomicInt(&WantTick, 1) + 1);
     }
+}
+
+int remaster_arenas_wait(int ms) {
+    static int last; /* the latest asked for when it was last here */
+    Uint64 from = SDL_GetTicks();
+    int i, latest, bank;
+
+    for (;;) {
+        int waiting = !remaster_models_ready();
+
+        bank = latest = 0;
+        for (i = 0; !waiting && i < NumArenas; i++) {
+            int tick = SDL_GetAtomicInt(&WantBank[Arenas[i].bank]);
+
+            waiting |= tick > 0 && !SDL_GetAtomicInt(&ArenaRead[i]);
+            if (tick > latest) {
+                latest = tick;
+                bank = Arenas[i].bank;
+            }
+        }
+        if (!waiting || SDL_GetTicks() - from >= (Uint64)ms) {
+            break;
+        }
+        SDL_Delay(2);
+    }
+    if (SDL_GetTicks() - from > 20) {
+        SDL_Log("remaster: a level's load waited %d ms for its arena", (int)(SDL_GetTicks() - from));
+    }
+    i = latest > last;
+    last = latest;
+    return i ? bank : 0;
 }
 
 int remaster_arena(int bank) {

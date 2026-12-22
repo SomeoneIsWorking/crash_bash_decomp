@@ -8,6 +8,7 @@
  * To place more: WIDE_LIST=1 prints a level's file number and pieces, WIDE_EXTRA="piece,cx,cz,dx,dy,dz,turn[,placed[,face]];..." tries some without a
  * rebuild, in place of the table, WIDE_HIDE="piece,piece" hides some, and
  * WIDE_RING="floor,wall,walls,y,tile,inner,outer,top,sides,floor_colour,wall_colour" tries a ring. */
+#include "../../remaster/remaster.h"
 #include <math.h>
 #include <stdio.h>
 #include "common.h"
@@ -583,7 +584,7 @@ void wide_scenery_mark(const subengine *mark) {
     s32 side, col, row, layer, face = 0;
     s16 pa[4] = { 0, 0, OXIDE_HAZE_Z, 0 }, pb[4] = { 8192, 8192, OXIDE_HAZE_Z, 0 };
 
-    if (gfx_view_extra() <= 0 || mark->entity != OXIDE_HAZE || mark->u6C.dbase == NULL || (s32)(mark->u6C.dbase->file - DatIndex) != FILE_OXIDE) {
+    if (gfx_view_extra() <= 0 || remaster_fills_sides() || mark->entity != OXIDE_HAZE || mark->u6C.dbase == NULL || (s32)(mark->u6C.dbase->file - DatIndex) != FILE_OXIDE) {
         return;
     }
     project_point(pa, &a);

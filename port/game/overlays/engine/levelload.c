@@ -1,5 +1,6 @@
 #include "../../../platform/settings.h"
 #include "../../../platform/savestate.h"
+#include "../../../remaster/remaster.h"
 #include "common.h"
 #include "bash/main.h"
 #include "bash/engine.h"
@@ -392,6 +393,7 @@ static void LevelLoadStep(void) {
         if (GameMode != 0x28) {
             music_request(-1);
         }
+        remaster_level_loaded(); /* the port's: its arena's new pieces are there from its first picture */
         LevelLoadStage = 9;
         break;
     case 9:

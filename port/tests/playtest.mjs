@@ -209,7 +209,8 @@ function run(exe, args, logfile, { timeout = 0, env = {}, here = false } = {}) {
     const p = new Promise(resolve => {
         const log = fs.openSync(logfile, 'w');
 
-        child = spawn(path.resolve(ROOT, exe), args, { cwd: ROOT, stdio: ['ignore', log, log], env: { ...process.env, ...env } });
+        /* PLAYTEST_FLAGS="--remaster --widescreen": any test with those as well */
+        child = spawn(path.resolve(ROOT, exe), [...args, ...(process.env.PLAYTEST_FLAGS ?? '').split(' ').filter(Boolean)], { cwd: ROOT, stdio: ['ignore', log, log], env: { ...process.env, ...env } });
         const timer = timeout ? setTimeout(() => child.kill(), timeout * 1000) : null;
         const done = code => {
             clearTimeout(timer);

@@ -146,8 +146,7 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 ## Open leads
 
 - **Remaster, the arenas' wants (2026-12-22):** what the layouts of the other minigames wanted and isn't made (REMASTER.md,
-  The other minigames): a sky word (unlit, no haze, any shape of screen; Oxide Ride's stars end at the 4:3 backdrop's width,
-  as a placed box can't reach past 32767), a round or cut-out ground sheet (the round floors stay the game's), a moving
+  The other minigames): Oxide's ship (the second half of his fight, all the game's own: no pieces are laid out for it), a round or cut-out ground sheet (the round floors stay the game's), a moving
   picture for water and lava, a piece that glows unlit, `tilt=`/`roll=` on a model with a box, and the haze going by the
   depth of pieces behind a floor of the game's (Dante's crystal arena has no haze for it). Riding and holding heroes are
   the game's models in every one of these levels, which is most of what a player looks at there.
@@ -726,6 +725,13 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-22 (later): the user's word, fix what looked wrong in the new arenas. Missing parts were a 20,000-triangle limit:
+  scenery is simplified to 10,000 now (`simplify.c`), which put the four slow arenas at full speed. Arenas popped in because
+  the level's map load never told the reader; it does now, reading is 4 to 7 times faster, and the load waits for it. Oxide
+  Ride has a `sky=`. The port's own wide-screen filling is off where an arena's pieces are drawn. Found on the way: the
+  rides (bears, Ballistix's craft, the jet) had been replaced by standing heroes, and Oxide Ride crashed half way through
+  (`bank_of`), with the look off too. Gotcha: compare with the plain game's shot, and play a level through, not only its
+  start (`PLAYTEST_FLAGS="--remaster --widescreen"` with `playtest.mjs bosses` and `modes`: all pass).
 - 2026-12-22 (night): the user's next goal, "when bash levels are done do all the other mini games": 52 more arenas (Pogo,
   Crash Dash, Ballistix, Polar Push, Tank Wars, Medieval, the four bosses, with their crystal arenas), 61 in all. First the
   groundwork: a light is a `look` line, an arena is read when the game loads its bank, `paint=` (a piece takes the colour
