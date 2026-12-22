@@ -71,7 +71,10 @@ that sway, and the crate's explosion drawn with Nitro-Fueled's fire and smoke. S
 same standard since 2026-12-22 (the user's word: all the bash levels; REMASTER.md, Snow, Space and Drain Bash), each with a
 light of its own (`Looks`), lamps (`lamp=`), the game's parts left out (a line with `-`) and its pieces read in their own turn
 after the start (`remaster_arena`); their lists come from `scratch/nf/snow.py`, `space.py`, `drain.py` through `arena2c.py`,
-and `lvshot.sh MODE empty.txt NAME` shoots a level from the built-in lines. Next there: the user's word on all of it, by
+and `lvshot.sh MODE empty.txt NAME` shoots a level from the built-in lines. The four levels' crystal arenas (model banks 37,
+39, 35, 41: Adventure's gem and crystal challenges) are laid out too (REMASTER.md, The crystal arenas): the jungle's is the
+day's lines under a night look (`mirror.py`, and a look's `piece`), the others places of their own (`snowy.py`, `egypt.py`,
+`works.py`; `chshot.sh LEVEL 2 NAME` shoots a challenge), and so is the Tie-Breaker's (mode 32, bank 42, `tiebreak.py`). Next there: the user's word on all of it, by
 playing (none of the last day's work has been played by hand, only seen in shots); `scratch/nf/edge.py` and `tobuiltin.py`
 write the arena's lines, and `shot.sh LIST NAME [wide]` beside them shoots the game with a list. Not done: the shafts of light,
 a crate's pieces and the pickups' sparkles are the game's; leaves drifting and dust in the light; heroes that ride or hold
@@ -710,6 +713,17 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-22 (later): the same goal's other half, the four Bash levels' crystal arenas (banks 37, 39, 35, 41). The jungle's is
+  the day's arena model for model, so it takes the day's lines (`mirror.py`) under a night look, with `piece` (a look's
+  multiplier on placed pieces' light) to dim them. The other three are their own places in the game (igloos, Egypt, a
+  factory): Nitro-Fueled has no igloo and nothing Egyptian, so they are a snow village at sundown, desert ruins at nightfall
+  and a works (`snowy.py`, `egypt.py`, `works.py`). The Tie-Breaker (mode 32, the crate game for two) has a crate arena as well,
+  bank 42, and is laid out too (`tiebreak.py`; its stars stay the game's). All nine arenas looked at in 4:3, 16:9 and 21:9
+  shots, timed (all at the game's speed) and the plain game compared to the pixel; not played by hand. Gotchas: a run
+  timed against another started with it tells nothing (they fall out of step; time one after another); four runs at once
+  under `CRASHBASH_REMASTER_WAIT` take long enough to hit a 200 s timeout, now that eight arenas are read; a picture's path
+  in a line has every folder (`T151_Metal_Plate_Ground!T151_Metal_Plate_Ground_03_C`), and a wrong one leaves the whole
+  entity the game's, with a line in the log; `colpic.py ARCHIVE NAME OUT` takes a plain part of the name, not a glob.
 - 2026-12-22: the user's goal: all the bash levels to Jungle Bash's standard. Snow Bash (a rink at night under a moon, pines,
   a lit cabin, lamp posts), Space Bash (a panel on each of the floor's tiles, towers, a glowing sign, dusk) and Drain Bash (a
   grate, goo barrels lit green, a valve for the hatch, pipes, brick walls) are placed Nitro-Fueled pieces in `BuiltIn`

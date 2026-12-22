@@ -455,10 +455,62 @@ and ground), which add nothing to a frame. Jungle Bash's own picture differs fro
 their shadows fall (the wind goes by the clock, and the reader now starts half a second later): 55 of the ziggurat's
 56,000 pixels differ, as between two runs of one build.
 
-The lists are written by scripts in `scratch/nf/` (not committed, as the jungle's): `snow.py`, `space.py`, `drain.py` write a
-props list, `arena2c.py BANK NAME LIST` puts it between that arena's two marks in `BuiltIn`, `lvshot.sh MODE LIST NAME` shoots
+The lists are written by scripts in `scratch/nf/` (not committed, as the jungle's): `snow.py`, `space.py`, `drain.py` (and `snowy.py`, `egypt.py`, `works.py` for
+the crystal arenas, `mirror.py` for the jungle's, `tiebreak.py` for the Tie-Breaker's) write a props list, `arena2c.py BANK NAME LIST` puts it between that arena's two marks in `BuiltIn`, `lvshot.sh MODE LIST NAME` shoots
 a level (an empty list for the built-in lines), `worldbox.py DUMPDIR REF` prints where each of an arena's models stands in one
 model's frame, from a `CRASHBASH_REMASTER_DUMP` of it (Space and Drain Bash's models each have a place of their own).
+
+### The crystal arenas and the Tie-Breaker
+
+Each Bash level has a second arena, for its gem and crystal challenges in Adventure (`DB_ArenaCrate...Crystalarena`, the
+crate arena's model bank and one: 37, 39, 35, 41), and in the game each is a place of its own. They are laid out to the same
+standard (2026-12-22: the goal was all the bash levels, and these are half of them), each with its own row in `Looks`:
+
+- **Jungle Bash's** (37) is the same arena by night in the game too, model for model (its floor is a little longer at the
+  back, and two of its stones change places). So its lines are the day's, by `mirror.py 36 37 OUT 20482=20488 20488=20482`,
+  and its look does the rest: a moon for a sun, and `piece`, a new member of a look that an arena's placed pieces' light is
+  multiplied by (1 everywhere else), so a night is the day's pieces dimmed and the torches carry it. Reading it takes a
+  second: every model is the day's. Its two crates of its own (8194 and 8202) are Nitro's.
+- **Snow Bash's** (39) is igloos in the game, and Nitro-Fueled has none: it's a village in the snow as the sun goes down
+  (`snowy.py`), Polar Pass's thatched houses where the three igloos stand, watch towers for the striped poles, a brazier
+  with a fire and a lamp at each corner, statues, the bear in its ice, and Snow Bash's pines, drifts and hills. The floor is
+  packed snow, not ice.
+- **Space Bash's** (35) is Egyptian in the game, and Nitro-Fueled has nothing Egyptian: it's ruins in a desert at nightfall
+  (`egypt.py`), a stone slab on each of the 64 tiles (they shake and drop as before, over a pit of the same stone), a kerb
+  of sandstone blocks, Tiger Temple's stepped pyramid in sandstone at the back with Barin Ruins' fish statues and two fire
+  bowls before it, a fire bowl on a block at each corner, pillars, a dinosaur's skull and ribs, dunes, cactus and cliffs.
+- **Drain Bash's** (41) is a factory floor in the game: a works (`works.py`), dark plates for the floor with a hot one in
+  the middle (where the game paints a question mark) and yellow and black round the edge, N. Gin Labs' orange pipes along
+  three sides, a caged light on a pedestal at each corner, desks, windows of goo in the walls (two lit), a wheel hatch,
+  Assembly Lane's boilers and pipes up walls of riveted plate. Its crates are Drain Bash's wooden ones.
+
+The Tie-Breaker (mode 32, `DB_ArenaCrateTiebreakerArena`, bank 42) is the crate game for two on a chequered stone floor
+among the stars, and is laid out as well (`tiebreak.py`): Papu's Pyramid's ground tile 64 times, every other one tinted
+purple, the Lost Ruins' low broken wall round it, a carved post at each corner with a fire bowl on it, and a wall's face
+under the front. The stars are two great turning models of the game's (8193 and 8194) and stay: they are all there is to
+see past the wall.
+
+`Arenas` in `model.c` and `blob_left_out`'s in `remaster.c` hold all nine, so each is read in its turn (the one being drawn
+first) and its blob shadows are left out. Reading all nine behind the game takes 47 s in all on the user's PC (the heroes
+and what's shared 1.6 s, then 10.1, 6.7, 7.0 and 3.0 s for the four crate arenas, 0.8, 6.0, 6.7 and 5.2 s for their crystal
+arenas, and the Tie-Breaker's next to nothing: its models are the others'), so an arena reached before its turn is the
+game's own until its pieces arrive.
+A challenge is started for a shot by `chshot.sh LEVEL CHOICE NAME [FRAME]` (`--challenge LEVEL 2`, by way of the warp room:
+frame 4000 with `--turbo` is a few seconds in); `LIST=` gives it a test list, `DUMP=` a folder for the game's models.
+
+Timed at the user's settings, one run after another, 2400 and 3000 frames of a crystal challenge (the level starts near frame
+1400; 10.0 s is full speed for the 600 between, and the two runs' starts differ by up to half a second): 10.0 s in the
+jungle's, 10.0 s in the village, 9.5 s in the ruins, 10.1 s in the works; the Tie-Breaker, 600 and 1500 frames, 15.0 s for
+the 900. So all five hold the game's speed. The snooped frames, at most: 191,000 triangles in the jungle's, 165,000 in the
+village, 135,000 in the ruins, 137,000 in the works and 78,000 in the Tie-Breaker. With the remaster off the picture is still
+the same to the pixel, and Snow Bash's own is as it was. The village was also run as a player has it, no wait for the
+reader and at the game's speed (the user's build): its pieces were there, lit as in the test shots. All nine arenas were looked at in 4:3 (a 1200 by 900
+window, widescreen off) and 21:9 (2100 by 900) as well as 16:9: nothing is cut off or bare at the sides, but for the flat
+colour beside Space Bash's towers, as at 16:9.
+
+What isn't Nitro-Fueled's in them: the penguin in Snow Bash's (the game's, as in Snow Bash), and the far backdrops, which are
+left out for the haze as in the other arenas. The village and the ruins aren't the game's igloos and Egypt, for want of
+either in Nitro-Fueled.
 
 ## Nitro-Fueled's files
 
@@ -503,8 +555,8 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
   those too (`pack_template_map`'s other kinds), with what's ridden to be left to the game. The pose takes no twist of an arm
   or a leg about its own length, nor the hands' and feet's own turns, and nothing of the face.
 - The new models are heroes, props and an arena's placed pieces, only what `draw_verts` draws, each in the place of one of the
-  game's. The four crate arenas are laid out (Jungle, Snow, Space and Drain Bash); their crystal arenas and every other arena
-  are the game's own, relit. The new effects are a torch's
+  game's. The four Bash levels' arenas are laid out, each one's crate arena and its crystal arena, and the Tie-Breaker's;
+  every other arena is the game's own, relit. The new effects are a torch's
   fire (Fire, its light and the glow) and the crate games' explosions (The game's effects); every other effect (a crate's
   pieces, a pickup's sparkle, the shafts of light) is still the game's.
 - Nitro-Fueled's own moves aren't read (they're a kart's): Havok's, in `anims/Drivers/Driver<Name>.hka`, with the skeleton again in

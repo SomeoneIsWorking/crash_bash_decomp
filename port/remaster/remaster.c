@@ -68,22 +68,39 @@ typedef struct {
     float haze_from, haze_to, haze_much, haze[3]; /* gfx_haze, over an arena's placed pieces */
     uint8_t clear[3];                     /* what the picture starts as where no piece is */
     float figure[3];                      /* a hero's, a crate's and a fruit's light times this: they keep their colours at night */
+    float piece[3];                       /* and an arena's placed pieces' times this: a night is the day's pieces, dimmed */
 } Look;
 /* (The sky's and the ground's light is the same in all four: each arena's pieces were chosen and tinted by eye under it, and
    an arena's own mood is its sun, its haze, its lamps and the tints on its lines. A night sky here would want them all
    looked at again.) */
 static const Look Looks[] = {
     { 36, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      60, 45, { 1.5f, 1.15f, 0.65f }, 7000, 11500, 0.5f, { 0.62f, 0.78f, 0.80f }, { 11, 20, 13 }, { 1, 1, 1 } },
+      60, 45, { 1.5f, 1.15f, 0.65f }, 7000, 11500, 0.5f, { 0.62f, 0.78f, 0.80f }, { 11, 20, 13 }, { 1, 1, 1 }, { 1, 1, 1 } },
     /* Snow Bash (DB_ArenaCrateSnowArena): night, a moon on the snow, and the snow's own light on what stands in it */
     { 38, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      48, -50, { 0.40f, 0.62f, 1.05f }, 7000, 12500, 0.6f, { 0.05f, 0.10f, 0.30f }, { 4, 8, 26 }, { 0.88f, 0.95f, 1.10f } },
+      48, -50, { 0.40f, 0.62f, 1.05f }, 7000, 12500, 0.6f, { 0.05f, 0.10f, 0.30f }, { 4, 8, 26 }, { 0.88f, 0.95f, 1.10f }, { 1, 1, 1 } },
     /* Space Bash (DB_ArenaCrateSpaceArena): a city's roof at dusk */
     { 34, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      64, 35, { 0.95f, 0.72f, 0.80f }, 7000, 13000, 0.5f, { 0.50f, 0.28f, 0.62f }, { 52, 26, 84 }, { 0.96f, 0.90f, 0.95f } },
+      64, 35, { 0.95f, 0.72f, 0.80f }, 7000, 13000, 0.5f, { 0.50f, 0.28f, 0.62f }, { 52, 26, 84 }, { 0.96f, 0.90f, 0.95f }, { 1, 1, 1 } },
     /* Drain Bash (DB_ArenaCrateDrainArena): a drain's room, lit from above */
     { 40, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      72, 20, { 0.55f, 0.75f, 0.95f }, 6500, 12000, 0.55f, { 0.04f, 0.10f, 0.18f }, { 3, 7, 14 }, { 0.85f, 0.84f, 0.84f } },
+      72, 20, { 0.55f, 0.75f, 0.95f }, 6500, 12000, 0.55f, { 0.04f, 0.10f, 0.18f }, { 3, 7, 14 }, { 0.85f, 0.84f, 0.84f }, { 1, 1, 1 } },
+    /* The crystal arenas, each a place of its own. Jungle Bash's (DB_ArenaCrateJungleCrystalarena) is the same arena at night:
+       the day's pieces dimmed, under a moon, by its torches */
+    { 37, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
+      55, -40, { 0.40f, 0.55f, 0.78f }, 6500, 11000, 0.6f, { 0.03f, 0.09f, 0.10f }, { 2, 6, 7 }, { 0.80f, 0.88f, 0.95f }, { 0.60f, 0.72f, 0.76f } },
+    /* Snow Bash's (igloos in the game): a village in the snow as the sun goes down, by its braziers */
+    { 39, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
+      30, 60, { 1.05f, 0.62f, 0.42f }, 7000, 12500, 0.6f, { 0.30f, 0.16f, 0.30f }, { 30, 16, 44 }, { 1.0f, 0.92f, 0.95f }, { 0.80f, 0.78f, 0.92f } },
+    /* Space Bash's (Egyptian in the game): ruins in a desert at nightfall, by their fires */
+    { 35, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
+      40, -60, { 0.70f, 0.55f, 0.75f }, 7000, 13000, 0.55f, { 0.10f, 0.08f, 0.24f }, { 8, 8, 30 }, { 0.95f, 0.90f, 0.95f }, { 0.72f, 0.68f, 0.80f } },
+    /* Drain Bash's (a factory floor in the game): a works, hot and dim */
+    { 41, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
+      70, 0, { 0.90f, 0.70f, 0.50f }, 6500, 12000, 0.55f, { 0.16f, 0.08f, 0.04f }, { 12, 6, 4 }, { 0.95f, 0.90f, 0.85f }, { 0.85f, 0.78f, 0.70f } },
+    /* the Tie-Breaker's (DB_ArenaCrateTiebreakerArena): a stone floor among the stars, which stay the game's */
+    { 42, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
+      60, 30, { 0.75f, 0.65f, 0.95f }, 9000, 16000, 0.2f, { 0.12f, 0.05f, 0.25f }, { 20, 8, 40 }, { 0.95f, 0.90f, 1.0f }, { 0.90f, 0.85f, 1.0f } },
 };
 static const Look *Lit = &Looks[0];
 
@@ -844,7 +861,7 @@ static void light_point(const RemasterObject *o, const RemasterMesh *m, const Fi
         }
     }
     for (i = 0; i < 3; i++) {
-        out[i] = col[i] * f->shade * f->tint[i] * (f->stands ? 0.58f + 0.42f * foot * (2 - foot) : 1) * (f->each ? 1 : Lit->figure[i]);
+        out[i] = col[i] * f->shade * f->tint[i] * (f->stands ? 0.58f + 0.42f * foot * (2 - foot) : 1) * (f->each ? Lit->piece[i] : Lit->figure[i]);
     }
 }
 
@@ -1900,7 +1917,8 @@ static int hidden(const struct subengine *sub) {
    crate and a fruit (the powerups' 8193, one model for all), left out in an arena whose pieces are the remaster's (the user's
    word: hide them). In the game's other arenas it stays: what's not swapped there casts nothing else. */
 static int blob_left_out(const struct subengine *sub) {
-    static const int Arenas[] = { 36, 38, 34, 40 }; /* Jungle, Snow, Space and Drain Bash's (model.c, BuiltIn) */
+    static const int Arenas[] = { 36, 38, 34, 40, 37, 39, 35, 41, 42 }; /* the four Bash levels', their crystal arenas' and the Tie-Breaker's
+                                                                       (model.c, BuiltIn) */
     int i;
 
     if (sub == NULL || sub->u6C.dbase != &HeroModelBank[23] || sub->entity != 8193 || !settings()->remaster || launcher_open() ||

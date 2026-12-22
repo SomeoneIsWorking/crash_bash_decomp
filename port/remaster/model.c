@@ -698,7 +698,8 @@ static int NumProps;
    then each arena's pieces, the arena the game is drawing first. The game reads only as many as the reader has finished (Ready),
    which the reader never changes again. */
 static SDL_AtomicInt Ready;
-static const int Arenas[] = { 36, 38, 34, 40 }; /* Jungle, Snow, Space and Drain Bash's model banks */
+static const int Arenas[] = { 36, 38, 34, 40, 37, 39, 35, 41, 42 }; /* Jungle, Snow, Space and Drain Bash's model banks, then
+                                                                      their crystal arenas' and the Tie-Breaker's */
 static SDL_AtomicInt ArenaRead[SDL_arraysize(Arenas)], Wanted;
 /* One thread in the archives at a time: the reader holds this for each model it reads, and lets the game's thread in first */
 static SDL_Mutex *Reading;
@@ -1328,6 +1329,831 @@ static const char *const BuiltIn[] = {
     "24 8200 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz with=40",
     "24 8212 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz with=40",
     /* Drain Bash: to here */
+    /* Jungle Bash's crystal arena (model bank 37): its pieces, from here */
+    "24 8211 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz with=37",
+    "37 20488 t212_jungle_boogie.pak models/Levels/Octane/T211_Inferno_Island/Polish/T211_Alien_Fern_01.igz whole shade=0.55",
+    "37 20482 t212_jungle_boogie.pak models/Levels/Octane/T211_Inferno_Island/Polish/T211_Alien_Fern_01.igz whole shade=0.55",
+    "37 20485 a214_temple_turmoil.pak models/Levels/Octane/T211_Inferno_Island/Polish/T211_Blue_Bush_01.igz whole shade=0.8",
+    "37 20486 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz whole",
+    "37 20484 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz whole",
+    "37 20492 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_Dirt01_C`tga,111.igz "
+    "ground=6 rim=182 tint=255,172,104 shade=1.3 box=-2311,2366,0,188,-3300,1353",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=0.59 tint=170,215,140 shade=0.74 roll=-28 box=-2475,-2204,135,145,-4600,3300",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.75 tint=170,215,140 shade=0.74 roll=-48 box=-3113,-2306,491,501,-4600,3300",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.24 tint=170,215,140 shade=0.74 roll=-24 box=-3504,-2935,899,909,-4600,3300",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=4.22 tint=170,215,140 shade=0.74 roll=-9 box=-5391,-3448,1158,1168,-4600,3300",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=0.59 tint=170,215,140 shade=0.74 roll=28 box=2254,2525,135,145,-4600,3300",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.75 tint=170,215,140 shade=0.74 roll=48 box=2356,3163,491,501,-4600,3300",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.24 tint=170,215,140 shade=0.74 roll=24 box=2985,3554,899,909,-4600,3300",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=4.22 tint=170,215,140 shade=0.74 roll=9 box=3498,5441,1158,1168,-4600,3300",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=28 box=-5200,-1250,135,145,1335,1606",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=48 box=-5200,-1250,491,501,1437,2244",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=24 box=-5200,-1250,899,909,2066,2635",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=28 box=1250,5200,135,145,1335,1606",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=48 box=1250,5200,491,501,1437,2244",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.59 tint=170,215,140 shade=0.74 tilt=24 box=1250,5200,899,909,2066,2635",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=22.61 tint=170,215,140 shade=0.74 tilt=6 box=-5200,5200,907,917,2497,3402",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=22.61 tint=170,215,140 shade=0.74 tilt=-3 box=-5200,5200,207,217,-4629,-3229",
+    "37 20481 t113_mystery_caves.pak models/Levels/Crash1/temple/Crash_Ziggurat01.igz shade=0.9 turn=90 whole box=-1250,1250,60,2520,1400,3280",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=5.65 tint=170,215,140 shade=0.74 shade=0.7 box=-1300,1300,55,65,1340,3400",
+    "37 20481 a214_temple_turmoil.pak models/Levels/Octane/A214_Temple_Turmoil/A214_Temple_Turmoil_terrain.igz "
+    "crop=-215,-181,-17,17 shade=0.45 tilt=90 box=-1400,1400,565,575,2755,3825",
+    "37 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=90 box=-1350,-1200,30,440,1330,1770",
+    "37 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=90 box=-1350,-1200,30,850,1740,2180",
+    "37 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=90 box=-1350,-1200,30,1060,2150,3420",
+    "37 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=270 box=1200,1350,30,440,1330,1770",
+    "37 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=270 box=1200,1350,30,850,1740,2180",
+    "37 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz shade=0.85 turn=270 box=1200,1350,30,1060,2150,3420",
+    "37 20481 t111_crash_cove.pak models/Levels/Crash1/L107_HogWild/L107_VillageIdol01.igz whole turn=60 box=-3250,-2650,800,2400,1250,1850",
+    "37 20481 t111_crash_cove.pak models/Levels/Crash1/L107_HogWild/L107_VillageIdol01.igz whole turn=120 box=2700,3300,800,2400,1250,1850",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=-2760,-2440,230,1000,-2660,-2340",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=2490,2810,230,1000,-2660,-2340",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=-2760,-2440,230,1000,-860,-540",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=2490,2810,230,1000,-860,-540",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=-2760,-2440,230,1000,840,1160",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=2490,2810,230,1000,840,1160",
+    "37 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_Temple_Wall_Blue.igz "
+    "shade=0.7 turn=90 box=-3900,-1300,850,2420,2700,3050",
+    "37 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_Temple_Wall_Blue.igz "
+    "shade=0.7 turn=90 box=1300,3900,850,2420,2700,3050",
+    "37 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_wall_Blue.igz "
+    "shade=0.7 turn=180 box=-3550,-3270,880,1805,-3150,-1050",
+    "37 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_StoneFace.igz "
+    "shade=0.7 turn=135 whole box=-4000,-3000,880,2410,-500,500",
+    "37 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_StoneFace.igz "
+    "shade=0.7 turn=45 whole box=3000,4000,880,2410,-3100,-2100",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof01.igz shade=0.7 turn=45 whole box=3000,3700,880,1990,-1350,-650",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof03.igz shade=0.7 turn=45 whole box=3050,3750,880,1990,-550,150",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/temple/ZiggRoof01.igz shade=0.7 turn=45 whole box=3100,3800,880,1990,250,950",
+    "37 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "shade=0.7 turn=90 box=-2700,-1000,180,680,-4050,-3690",
+    "37 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "shade=0.7 turn=270 box=500,2400,180,740,-4050,-3650",
+    "37 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "shade=0.75 turn=90 box=-5400,-100,300,2050,3100,4200",
+    "37 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "shade=0.75 turn=90 box=100,5400,300,2050,3100,4200",
+    "37 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "shade=0.75 turn=180 box=-6200,-4900,800,2890,-3000,3300",
+    "37 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "shade=0.75 box=4900,6200,800,2890,-3000,3300",
+    "37 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=-7104,-4704,-816,1344,-2340,300",
+    "37 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=-5104,-2704,-816,1344,-2340,300",
+    "37 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=2696,5096,-816,1344,-2340,300",
+    "37 20483 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_TreeLeaves_M.igz shade=0.7 box=4696,7096,-816,1344,-2340,300",
+    "37 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole sway=0.3 box=-6900,-4100,1196,2876,665,3465",
+    "37 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole sway=0.3 box=-4860,-2830,1055,2273,2208,4238",
+    "37 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole sway=0.3 box=-4460,-2090,1890,3312,343,2713",
+    "37 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole sway=0.3 box=2058,4470,2064,3511,1201,3613",
+    "37 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole sway=0.3 box=-718,1530,2194,3542,-3720,-1472",
+    "37 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole sway=0.3 box=-2745,-452,2007,3382,-1348,944",
+    "37 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole sway=0.3 box=-4160,-1901,2262,3617,-1919,339",
+    "37 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole sway=0.3 box=-835,1413,2679,4027,1258,3506",
+    "37 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole sway=0.3 box=1915,4165,2401,3751,-611,1639",
+    "37 20487 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_Canopy.igz "
+    "shade=0.8 whole sway=0.3 box=1199,3449,2441,3791,-1553,697",
+    "37 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz "
+    "shade=0.7 whole box=-4700,-1140,1521,3340,-1100,-900",
+    "37 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz shade=0.7 whole box=1500,3752,926,2100,-500,-300",
+    "37 20491 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Vine_01.igz "
+    "shade=0.7 whole box=-1429,2546,2119,4148,1800,1900",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=0.73 tint=170,215,140 shade=0.74 fringe=5 wander=0.74 bend=0.547 leaves box=-2318,-1980,8,196,-3400,1500",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=0.73 tint=170,215,140 shade=0.74 fringe=-5 wander=0.74 bend=0.547 leaves box=2035,2373,8,196,-3400,1500",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=10.54 tint=170,215,140 shade=0.74 fringe=-5 wander=0.74 bend=0.547 leaves turn=90 box=-2400,2450,8,196,1022,1360",
+    "37 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=10.54 tint=170,215,140 shade=0.74 fringe=5 wander=0.4 turn=90 tilt=-3 box=-2400,2450,172,182,-3250,-3010",
+    "37 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomBig01.igz whole turn=45 box=-2260,-1980,131,671,1308,1588",
+    "37 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomSmall02.igz whole turn=165 box=-1980,-1780,143,423,1303,1503",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=60 box=-2336,-2146,82,242,-2565,-2375",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=345 box=-2356,-2146,92,332,-1485,-1275",
+    "37 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole roll=-46 turn=0 box=-2326,-2106,56,96,-70,310",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=120 box=-2341,-2151,87,247,765,955",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=285 box=2201,2411,92,332,-2705,-2495",
+    "37 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole roll=46 turn=180 box=2156,2376,50,90,-2040,-1660",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=75 box=2201,2391,82,242,-275,-85",
+    "37 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole roll=46 turn=180 box=2161,2381,56,96,570,950",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=90 box=-1515,-1325,87,247,1193,1383",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=300 box=875,1085,92,332,1188,1398",
+    "37 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole tilt=46 turn=90 box=-520,-140,50,90,1143,1363",
+    "37 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole tilt=-3 turn=270 box=-1440,-1060,151,191,-3409,-3189",
+    "37 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole tilt=-3 turn=270 box=610,990,151,191,-3409,-3189",
+    "37 20481 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_PalmTreeShort01.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=15 box=-3061,-2421,402,1202,-3270,-2630",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_PalmTree01.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=330 box=-3321,-2421,553,1703,-2150,-1250",
+    "37 20481 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_PalmTreeShort02.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=75 box=-2970,-2412,360,1134,-339,219",
+    "37 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_PalmTree01_Exotic.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=165 box=-3506,-2356,641,1501,-155,995",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_PalmTree01.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=240 box=2434,3378,526,1734,-2472,-1528",
+    "37 20481 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_PalmTreeShort02.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=240 box=2386,3006,295,1155,-1810,-1190",
+    "37 20481 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_PalmTreeShort01.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=60 box=2482,3090,396,1156,-104,504",
+    "37 20481 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_PalmTreeShort01.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=15 box=2300,2812,156,796,1494,2006",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_PalmTreeTall01.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=30 box=-2280,-1520,547,2747,1493,2253",
+    "37 20481 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_PalmTreeShort02.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=255 box=-2659,-2101,271,1045,1374,1932",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_PalmTree01.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=240 box=1305,2295,455,1720,1338,2328",
+    "37 20481 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_PalmTreeShort01.igz "
+    "whole leaves sway=0.5 shade=0.68 turn=60 box=1900,2540,291,1091,1363,2003",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/TreeTrunkRoots01.igz whole turn=15 box=-2831,-2271,154,534,-1330,-770",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/TreeTrunkRoots01.igz whole turn=105 box=2228,2844,62,480,1002,1618",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Crash1/L105_Upstream/Platform_LogMoss.igz whole turn=270 box=-2020,-1120,137,777,1123,2023",
+    "37 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Totem01.igz whole shade=0.85 turn=120 box=-2761,-2461,257,1067,520,820",
+    "37 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Totem01.igz whole shade=0.85 turn=0 box=2311,2581,122,851,-1885,-1615",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern03.igz "
+    "whole leaves roll=-14 turn=120 box=-2686,-2098,118,550,-2177,-1589",
+    "37 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves roll=-46 turn=240 box=-3192,-2747,756,1021,-1062,-617",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves roll=-28 turn=315 box=-2519,-2173,164,400,365,711",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=-16 turn=240 box=-2925,-2460,352,656,-586,-121",
+    "37 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz "
+    "whole leaves roll=-46 turn=30 box=-3243,-2709,763,1078,-2758,-2224",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=-23 turn=120 box=-2952,-2523,426,733,-2352,-1923",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
+    "whole leaves roll=-13 turn=45 box=-2784,-2302,175,617,-3430,-2949",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves roll=-28 turn=120 box=-2530,-2152,164,423,1154,1532",
+    "37 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=-46 turn=135 box=-2782,-2253,254,567,17,546",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=-23 turn=0 box=-2763,-2359,234,523,-1683,-1280",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=-23 turn=45 box=-3018,-2646,540,806,584,956",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=-23 turn=210 box=-3213,-2694,651,1022,-1538,-1018",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=-28 turn=240 box=-2526,-2178,164,387,-627,-278",
+    "37 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=-46 turn=90 box=-3169,-2764,752,991,-726,-321",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=-13 turn=150 box=-3190,-2750,658,1062,-3393,-2952",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=-28 turn=135 box=-2571,-2135,164,439,-2942,-2507",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=-14 turn=15 box=-2612,-2214,134,419,-381,17",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=-23 turn=105 box=-3149,-2710,637,951,815,1254",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=-14 turn=225 box=-2563,-2206,136,391,-2387,-2031",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=23 turn=330 box=2399,2821,225,526,-1370,-948",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=23 turn=15 box=2783,3166,635,909,231,614",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=23 turn=15 box=2623,3109,498,845,-3165,-2679",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=28 turn=0 box=2279,2655,164,405,-2235,-1859",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=46 turn=75 box=2735,3208,697,996,550,1024",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=28 turn=60 box=2275,2645,164,401,-3257,-2887",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern03.igz "
+    "whole leaves roll=23 turn=150 box=2316,2916,201,642,-613,-14",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=28 turn=105 box=2186,2618,164,437,-83,349",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=28 turn=225 box=2208,2638,164,436,300,730",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=28 turn=300 box=2184,2632,164,450,-1665,-1217",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=23 turn=330 box=2826,3188,676,934,-1546,-1184",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole leaves roll=9 turn=165 box=2897,3194,748,977,-765,-468",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern03.igz "
+    "whole leaves roll=9 turn=0 box=2905,3179,748,959,-3282,-3008",
+    "37 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole leaves roll=23 turn=240 box=2765,3120,605,925,-591,-236",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=16 turn=285 box=2517,2858,311,575,-1939,-1599",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves roll=28 turn=240 box=2274,2625,164,388,-2931,-2580",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves roll=23 turn=75 box=2720,3106,567,843,-334,53",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves roll=46 turn=210 box=2504,2925,411,677,342,763",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=16 turn=240 box=2489,2943,320,617,-3454,-3000",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole leaves shade=0.85 roll=16 turn=300 box=2759,3131,591,834,-1833,-1461",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole leaves roll=14 turn=255 box=2202,2619,132,430,-1142,-725",
+    "37 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole leaves roll=46 turn=105 box=2621,3068,556,820,-1187,-740",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves tilt=14 turn=255 box=-234,213,129,448,1184,1631",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves tilt=14 turn=150 box=239,736,125,481,1138,1635",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=210 box=1736,2161,175,444,1262,1686",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern03.igz "
+    "whole leaves tilt=23 turn=225 box=-2842,-2327,593,972,1686,2201",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=120 box=-893,-488,164,420,1258,1663",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves tilt=28 turn=120 box=1148,1531,176,421,1284,1667",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=30 box=-1248,-786,164,455,1192,1653",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=240 box=665,1031,164,395,1292,1658",
+    "37 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole leaves tilt=23 turn=15 box=2139,2495,621,942,1766,2122",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves tilt=23 turn=330 box=-2403,-2020,524,797,1669,2052",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole leaves tilt=14 turn=285 box=1433,1841,132,424,1227,1634",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=28 turn=30 box=-610,-187,164,431,1262,1684",
+    "37 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole leaves tilt=46 turn=345 box=-1814,-1371,662,926,1706,2149",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves tilt=28 turn=135 box=2042,2370,164,374,1247,1575",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves tilt=-3 turn=120 box=914,1290,169,409,-3507,-3131",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/T133_HighResGrass_01.igz "
+    "whole leaves shade=0.75 tilt=-3 turn=15 box=-2,571,169,296,-3611,-3038",
+    "37 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/T133_HighResGrass_01.igz "
+    "whole leaves shade=0.75 tilt=-3 turn=285 box=-1055,-580,168,273,-3550,-3076",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole leaves tilt=-3 turn=0 box=2007,2418,169,432,-3535,-3124",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=-3 turn=225 box=-684,-283,170,423,-3546,-3145",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves tilt=-3 turn=135 box=1176,1540,170,419,-3521,-3157",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole leaves tilt=-3 turn=60 box=-1739,-1274,169,462,-3552,-3088",
+    "37 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole leaves tilt=-3 turn=240 box=1681,2098,169,454,-3525,-3109",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.83 tint=210,165,75 turn=122 box=-2007,-1827,3,19,-2900,-2746",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.79 tint=210,165,75 turn=112 box=-1967,-1769,3,19,-2435,-2287",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.76 tint=190,185,85 turn=163 box=-2116,-2012,3,19,-1558,-1408",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.76 tint=210,165,75 turn=244 box=-1839,-1677,3,19,-1024,-896",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.88 tint=210,165,75 turn=57 box=-1980,-1818,3,19,124,264",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.73 tint=205,125,65 turn=171 box=-1525,-1415,3,19,810,990",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.91 tint=210,165,75 turn=22 box=-641,-513,3,19,889,1059",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.75 tint=190,185,85 turn=300 box=220,412,3,19,797,957",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.92 tint=160,98,58 turn=98 box=1817,1999,3,19,695,803",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.72 tint=160,98,58 turn=161 box=1928,2062,3,19,-342,-156",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.88 tint=145,170,85 turn=294 box=1727,1879,3,19,-1280,-1162",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.77 tint=205,125,65 turn=72 box=1992,2170,3,19,-2161,-2035",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.89 tint=145,170,85 turn=317 box=1604,1770,3,19,-2882,-2712",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "leaves shade=0.89 tint=190,185,85 turn=168 box=-321,-223,3,19,-483,-331",
+    "37 20490 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Rock_Stack_3.igz whole shade=0.8",
+    "37 20493 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Rock_Stack_4.igz whole shade=0.8",
+    "37 20494 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Boogie_Rock_Stack_3.igz whole shade=0.8 turn=120",
+    /* its own Nitro and TNT crates */
+    "37 8194 permanent.pak models/Levels/Crash1/crates/Crash_Crate_Nitro.igz tint=120,150,120",
+    "37 8202 permanent.pak models/Levels/Crash1/crates/Crash_Crate_Nitro.igz",
+    /* Jungle Bash's crystal arena: to here */
+    /* Snow Bash's crystal arena (model bank 39): its pieces, from here */
+    /* the snow the game is played on, and the snow about it, rising a little to each side and away */
+    "39 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=5 tint=215,232,255 shade=0.62 box=-2043,2040,2,12,-2033,2067",
+    "39 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=4.31 tint=225,238,255 shade=0.45 roll=-6 box=-7628,-2028,300,310,-5500,8200",
+    "39 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=4.31 tint=225,238,255 shade=0.45 roll=6 box=2025,7625,300,310,-5500,8200",
+    "39 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=11.85 tint=225,238,255 shade=0.45 tilt=7 box=-7700,7700,348,358,2046,7646",
+    "39 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Snow_Lumpy01_C`tga,111.igz "
+    "ground=11.85 tint=225,238,255 shade=0.45 box=-7700,7700,7,17,-5500,-2033",
+    /* drifts along the snow on every side */
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=270 shade=0.75 box=-2758,-1628,20,215,-2133,-1004",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=90 shade=0.75 box=1580,2800,20,230,-2229,-1008",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=-2182,-1040,23,220,1976,2458",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=90 shade=0.75 box=-2682,-1704,21,190,-1285,-306",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=270 shade=0.75 box=1632,2748,20,213,-1349,-234",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz whole shade=0.75 box=-1386,-230,23,222,1973,2461",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=270 shade=0.75 box=-2803,-1583,20,230,-540,679",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=90 shade=0.75 box=1691,2689,21,193,-437,560",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=-488,504,24,195,2007,2427",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=90 shade=0.75 box=-2794,-1592,20,227,241,1442",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=270 shade=0.75 box=1671,2709,21,200,350,1388",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz whole shade=0.75 box=266,1295,23,201,2000,2434",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=270 shade=0.75 box=-2702,-1684,21,196,1186,2204",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=90 shade=0.75 box=1588,2792,20,227,1053,2257",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=1187,2099,24,181,2024,2410",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=-1855,-1145,7,130,-2323,-2023",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=-555,155,7,130,-2323,-2023",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile_long.igz "
+    "whole turn=180 shade=0.75 box=945,1655,7,130,-2323,-2023",
+    /* the houses, where the game's three igloos are */
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Viking_house03_blue.igz whole box=-4088,-2412,85,1462,758,1982",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Viking_house06_blue.igz whole box=3202,4898,171,1497,2,1238",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Viking_house02_red.igz whole box=1565,3135,102,1836,2302,4398",
+    /* watch towers, where its striped poles are, and a sign */
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Hut.igz whole box=4421,5079,197,2747,1535,2265",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Hut.igz whole turn=90 box=-5625,-4807,233,3089,2963,3781",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_PolarWoodenArrow_01.igz whole turn=90 box=2816,4228,265,796,3594,5006",
+    /* braziers at the corners, lit */
+    "39 20481 t143_polar_pass.pak models/Levels/Crash1/village/GameEnts/Village_Hazard_FireBrazier.igz "
+    "whole turn=270 fire lamp=255,150,50,0.95,3.4,0,0,10 box=-2814,-2026,36,812,-2724,-1936",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash1/village/GameEnts/Village_Hazard_FireBrazier.igz "
+    "whole turn=90 fire lamp=255,150,50,0.95,3.4,0,0,10 box=2026,2814,37,812,-2724,-1936",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash1/village/GameEnts/Village_Hazard_FireBrazier.igz "
+    "whole turn=270 fire lamp=255,150,50,0.95,3.4,0,0,10 box=-2814,-2026,40,815,2026,2814",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash1/village/GameEnts/Village_Hazard_FireBrazier.igz "
+    "whole turn=90 fire lamp=255,150,50,0.95,3.4,0,0,10 box=2026,2814,37,812,1986,2774",
+    /* statues, the bear in its ice, and ice broken up at the front */
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Totem_Statue.igz whole box=-3262,-2638,57,1332,-1562,-1038",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Totem_Statue02.igz whole box=2774,3326,72,1245,-2783,-2317",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_WalrusStatue.igz whole turn=180 box=-524,124,83,1358,2726,3374",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Polar_Pass_BearInIce.igz whole box=-2661,-1139,132,1866,2906,4294",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Polar_Pass_IceJump_01.igz whole box=3004,3496,126,463,-1189,-711",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Polar_Pass_IceJump_01.igz "
+    "whole turn=90 box=-4613,-3987,232,661,-2213,-1587",
+    /* pines behind and to the sides */
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole turn=270 sway=0.25 box=-4757,-3643,147,2493,-257,857",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole sway=0.25 box=-3057,-1943,22,2368,2360,3440",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=90 sway=0.25 box=-3957,-3043,89,2027,2143,3057",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=270 sway=0.25 box=2541,3359,40,1774,-2109,-1291",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole turn=90 sway=0.25 box=4670,5930,251,2903,2870,4130",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=180 sway=0.25 box=4922,6078,280,2728,430,1570",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole turn=90 sway=0.25 box=70,1330,231,2883,4070,5330",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=270 sway=0.25 box=-1278,-122,239,2687,4122,5278",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=180 sway=0.25 box=-5550,-4250,227,2981,4059,5341",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole sway=0.25 box=-6154,-4846,267,3021,666,1934",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=270 sway=0.25 box=-5726,-4474,229,2881,-2126,-874",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole sway=0.25 box=4619,5781,248,2696,-1464,-336",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree03.igz whole turn=90 sway=0.25 box=5115,5885,276,2826,-2685,-1915",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole turn=90 sway=0.25 box=-4378,-3022,260,3116,4322,5678",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree02.igz whole turn=270 sway=0.25 box=3222,4578,285,3141,4522,5878",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree03.igz whole turn=180 sway=0.25 box=-4254,-3546,115,2461,-3240,-2560",
+    /* snow heaped about, rocks, and hills behind */
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowPile.igz whole shade=0.75 box=-3052,-2348,69,375,-3020,-2380",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowPile.igz "
+    "whole turn=90 shade=0.75 box=2363,3137,73,410,-2287,-1513",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile02.igz "
+    "whole turn=180 shade=0.75 box=3074,3926,152,489,1328,2472",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowPile.igz "
+    "whole turn=90 shade=0.75 box=-4070,-3130,160,568,-1070,-130",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile02.igz "
+    "whole turn=180 shade=0.75 box=-988,-212,78,384,2180,3220",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowPile.igz whole shade=0.75 box=454,1346,124,511,2694,3506",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Snowpile.igz whole turn=270 shade=0.75 box=-2935,-2065,50,315,-135,735",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Snowpile.igz whole turn=90 shade=0.75 box=2131,3069,60,345,1031,1969",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowPile.igz "
+    "whole turn=270 shade=0.75 box=-4887,-3713,229,739,1713,2887",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_Snowpile02.igz "
+    "whole turn=180 shade=0.75 box=4009,4991,255,643,-1059,259",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Snow_Rock04.igz whole turn=180 box=2339,2661,47,384,-3132,-2768",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Snow_Rock04.igz whole turn=180 box=-3485,-3115,129,517,-3309,-2891",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Snow_Rock01.igz whole turn=90 box=3732,4468,217,523,-2668,-1932",
+    "39 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_SnowBlocks01.igz "
+    "whole turn=90 shade=0.7 box=813,1387,68,303,2313,2887",
+    "39 20481 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Barrel.igz whole turn=90 box=-1325,-1075,55,310,2375,2625",
+    "39 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_logpile_01.igz "
+    "whole turn=90 box=1331,1669,57,271,2331,2669",
+    "39 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Snowmound_01.igz "
+    "whole shade=0.55 box=-7133,-3267,108,1638,3618,8182",
+    "39 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Snowmound_01.igz "
+    "whole turn=90 shade=0.55 box=-2586,2586,144,1878,4014,9186",
+    "39 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Snowmound_01.igz "
+    "whole shade=0.55 box=3267,7133,169,1699,4118,8682",
+    "39 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Snowmound_01.igz "
+    "whole shade=0.55 box=-8475,-5125,187,1513,-478,3478",
+    "39 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Snowmound_01.igz "
+    "whole turn=90 shade=0.55 box=4922,8878,198,1524,-178,3778",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole shade=0.6 box=-10478,-3523,275,6905,6423,12577",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole turn=180 shade=0.6 box=-5512,2513,297,7947,6950,14050",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole shade=0.6 box=862,8138,306,7242,6781,13219",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole turn=90 shade=0.6 box=6290,12710,202,6322,5290,11710",
+    "39 20481 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole shade=0.6 box=-13710,-7290,301,6421,3660,9340",
+    /* the game's own poles, sign, ice and backdrop: these stand in for them */
+    "39 20482-20486 - -",
+    /* the plain crate here: the stone one, frosted */
+    "24 8211 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz with=39 tint=185,215,255",
+    /* Snow Bash's crystal arena: to here */
+    /* Space Bash's crystal arena (model bank 35): its pieces, from here */
+    /* the floor: a stone slab on each of its tiles, and the pit under them */
+    "35 20481-20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=1 tint=255,232,190 shade=1 box=-261,261,0,8,-261,261",
+    "35 20552 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=4 tint=120,95,70 shade=0.5 box=-2071,2041,-1700,-1690,-2092,2046",
+    "35 20552 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=4 tilt=90 tint=200,165,120 shade=0.6 box=-2071,2041,-855,-845,1196,2896",
+    "35 20552 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=4 roll=-90 tint=180,150,110 shade=0.6 box=-2921,-1221,-855,-845,-2092,2046",
+    "35 20552 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=4 roll=90 tint=180,150,110 shade=0.6 box=1191,2891,-855,-845,-2092,2046",
+    /* sand all round it */
+    "35 20552 a234_desert_storm.pak ColorMap,textures@!levels!Crash3!Desert!C3_DesertSand02_C`tga,111.igz "
+    "ground=2.86 tint=255,232,196 shade=0.7 box=-9500,-2071,-12,-4,-6500,9500",
+    "35 20552 a234_desert_storm.pak ColorMap,textures@!levels!Crash3!Desert!C3_DesertSand02_C`tga,111.igz "
+    "ground=2.87 tint=255,232,196 shade=0.7 box=2041,9500,-12,-4,-6500,9500",
+    "35 20552 a234_desert_storm.pak ColorMap,textures@!levels!Crash3!Desert!C3_DesertSand02_C`tga,111.igz "
+    "ground=1.58 tint=255,232,196 shade=0.7 box=-2071,2041,-12,-4,-6500,-2092",
+    "35 20552 a234_desert_storm.pak ColorMap,textures@!levels!Crash3!Desert!C3_DesertSand02_C`tga,111.igz "
+    "ground=1.58 tint=255,232,196 shade=0.7 box=-2071,2041,-12,-4,2046,9500",
+    /* a kerb of stone round the floor */
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=-2061,-1396,-40,150,2054,2338",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=-1991,-1466,-40,110,-2354,-2130",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=-2364,-2078,-40,150,-2080,-1415",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=2048,2334,-40,150,-2080,-1415",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=-1376,-710,-40,150,2054,2338",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=-1306,-780,-40,110,-2354,-2130",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=-2364,-2078,-40,150,-1390,-725",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=2048,2334,-40,150,-1390,-725",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=-690,-25,-40,150,2054,2338",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=-620,-95,-40,110,-2354,-2130",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=-2364,-2078,-40,150,-700,-35",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=2048,2334,-40,150,-700,-35",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=-5,660,-40,150,2054,2338",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=65,590,-40,110,-2354,-2130",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=-2364,-2078,-40,150,-11,654",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=2048,2334,-40,150,-11,654",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=680,1346,-40,150,2054,2338",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=750,1276,-40,110,-2354,-2130",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=-2364,-2078,-40,150,679,1344",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=2048,2334,-40,150,679,1344",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=1366,2031,-40,150,2054,2338",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole turn=90 box=1436,1961,-40,110,-2354,-2130",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=-2364,-2078,-40,150,1369,2034",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Stone_BlockA.igz whole box=2048,2334,-40,150,1369,2034",
+    /* the pyramid at the back, and the statues and fires before it */
+    "35 20552 a135_rampage_ruins.pak models/Levels/Octane/T132_Tiger_Temple/T132_Pyramid.igz "
+    "whole tint=255,205,140 shade=0.8 box=-2810,2810,-60,3240,2602,9398",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Statue_fishHead_nolava.igz whole box=-1966,-1034,0,1500,2409,3391",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Statue_fishHead_nolava.igz whole box=1034,1966,0,1500,2409,3391",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_pillar_squareBlock_med.igz whole box=-858,-442,0,520,2542,2958",
+    "35 20552 t133_papus_pyramid.pak models/Levels/Crash1/L111_TempleRuins/Papus_Pyramid_cauldron.igz "
+    "whole fire lamp=255,140,40,0.9,3,0,0,10 box=-828,-472,500,750,2572,2928",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_pillar_squareBlock_med.igz whole box=442,858,0,520,2542,2958",
+    "35 20552 t133_papus_pyramid.pak models/Levels/Crash1/L111_TempleRuins/Papus_Pyramid_cauldron.igz "
+    "whole fire lamp=255,140,40,0.9,3,0,0,10 box=472,828,500,750,2572,2928",
+    /* fires at the corners of the floor */
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_pillar_squareBlock_med.igz whole box=-2577,-2225,0,440,-2598,-2246",
+    "35 20552 t133_papus_pyramid.pak models/Levels/Crash1/L111_TempleRuins/Papus_Pyramid_cauldron.igz "
+    "whole fire lamp=255,140,40,0.9,3.2,0,0,10 box=-2558,-2244,425,645,-2579,-2265",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_pillar_squareBlock_med.igz whole box=2195,2547,0,440,-2598,-2246",
+    "35 20552 t133_papus_pyramid.pak models/Levels/Crash1/L111_TempleRuins/Papus_Pyramid_cauldron.igz "
+    "whole fire lamp=255,140,40,0.9,3.2,0,0,10 box=2214,2528,425,645,-2579,-2265",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_pillar_squareBlock_med.igz whole box=-2577,-2225,0,440,2200,2552",
+    "35 20552 t133_papus_pyramid.pak models/Levels/Crash1/L111_TempleRuins/Papus_Pyramid_cauldron.igz "
+    "whole fire lamp=255,140,40,0.9,3.2,0,0,10 box=-2558,-2244,425,645,2219,2533",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_pillar_squareBlock_med.igz whole box=2195,2547,0,440,2200,2552",
+    "35 20552 t133_papus_pyramid.pak models/Levels/Crash1/L111_TempleRuins/Papus_Pyramid_cauldron.igz "
+    "whole fire lamp=255,140,40,0.9,3.2,0,0,10 box=2214,2528,425,645,2219,2533",
+    /* pillars on the right, bones on the left */
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/A224_Frozen_Frenzy/A224_statue_shortpillarA.igz whole box=2990,3610,0,1150,390,1010",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/A224_Frozen_Frenzy/A224_statue_shortpillarA.igz whole box=2990,3610,0,1150,1990,2610",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Pillar_CylindarBlock_med.igz whole box=3751,4049,0,520,-849,-551",
+    "35 20552 a224_frozen_frenzy.pak models/Levels/Octane/T222_Barin_Ruins/T222_Pillar_CylindarBlock_med.igz whole box=-2929,-2471,0,800,3071,3529",
+    "35 20552 t113_mystery_caves.pak models/Levels/Crash3/Prehistoric/C3_DinoFossil_Skull_A.igz whole turn=90 box=-3821,-2779,-40,760,-224,424",
+    "35 20552 t113_mystery_caves.pak models/Levels/Crash3/Prehistoric/C3_DinoFossil_Spine_A.igz whole box=-4240,-3560,-80,1020,1113,2287",
+    /* dunes, rocks and what grows here */
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole tint=255,232,196 shade=0.7 box=-7264,-3336,-40,230,-1064,2864",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole tint=255,232,196 shade=0.7 box=-6373,-3027,-40,190,-4973,-1627",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole tint=255,232,196 shade=0.7 box=3509,7291,-40,220,409,4191",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole tint=255,232,196 shade=0.7 box=3400,6600,-40,180,-5000,-1800",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole tint=255,232,196 shade=0.7 box=-6036,-1964,-40,240,2864,6936",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole tint=255,232,196 shade=0.7 box=2164,6236,-40,240,3064,7136",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole tint=255,232,196 shade=0.7 box=-10554,-4446,-40,380,446,6554",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole tint=255,232,196 shade=0.7 box=4546,10654,-40,380,246,6354",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder01.igz whole turn=180 box=-3101,-2699,-30,490,-2425,-2175",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder03.igz whole turn=90 box=-2766,-2434,-30,270,2325,2675",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder01.igz whole box=4068,4532,-30,570,1856,2144",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder03.igz whole box=2548,2852,-30,230,-2644,-2356",
+    "35 20552 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T231_CliffSmallStack_01.igz whole turn=270 box=-5293,-4107,-30,670,2355,3445",
+    "35 20552 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T231_CliffSmallStack_01.igz whole turn=180 box=4133,5067,-30,570,-2008,-992",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder03.igz whole box=-3740,-3460,-30,210,-1033,-767",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder01.igz whole turn=180 box=-5509,-4891,-30,770,108,492",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_01.igz whole sway=0.1 box=-3057,-2543,-30,970,1176,1424",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_03.igz whole turn=90 sway=0.1 box=-4522,-4078,-30,1170,-1790,-1210",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_01.igz whole turn=180 sway=0.1 box=3917,4483,-30,1070,664,936",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_03.igz whole turn=270 sway=0.1 box=2533,2867,-30,870,3282,3718",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_01.igz whole sway=0.1 box=-2557,-2043,-30,970,3776,4024",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_03.igz whole turn=270 sway=0.1 box=4859,5341,-30,1270,3286,3914",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=90 leaves sway=0.4 box=-2801,-2399,-30,230,-808,-392",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=180 leaves sway=0.4 box=-3339,-2861,-30,270,2068,2532",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=90 leaves sway=0.4 box=2449,2851,-30,230,92,508",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole leaves sway=0.4 box=3461,3939,-30,270,-2432,-1968",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=180 leaves sway=0.4 box=-2092,-1708,-30,210,2714,3086",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=180 leaves sway=0.4 box=2092,2508,-30,230,2499,2901",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole leaves sway=0.4 box=-4639,-4161,-30,270,368,832",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=270 leaves sway=0.4 box=4468,4932,-30,270,1061,1539",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz "
+    "whole turn=270 leaves sway=0.4 box=-2801,-2399,-30,230,-3108,-2692",
+    "35 20552 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole leaves sway=0.4 box=1308,1692,-30,210,-2886,-2514",
+    "35 20552 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T231_Cliff_01.igz whole shade=0.7 box=-8842,-5558,-100,2500,3086,7314",
+    "35 20552 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T231_Cliff_01.igz whole turn=180 shade=0.7 box=5484,8516,-100,2300,2649,6551",
+    "35 20552 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T231_Cliff_01.igz "
+    "whole turn=90 shade=0.7 box=-9989,-6411,-100,2100,-789,1989",
+    "35 20552 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T231_Cliff_01.igz whole turn=270 shade=0.7 box=6374,9626,-100,1900,-863,1663",
+    "35 20552 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T_231_Cliff_02.igz whole shade=0.6 box=-6941,-4259,-200,4000,6250,10150",
+    "35 20552 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T_231_Cliff_02.igz whole shade=0.6 box=4523,7077,-200,3800,6543,10257",
+    "35 20552 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T_231_Cliff_02.igz whole shade=0.6 box=-10650,-8350,-200,3400,2829,6171",
+    "35 20552 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T_231_Cliff_02.igz whole shade=0.6 box=8450,10750,-200,3400,3529,6871",
+    /* the game's own pit, temple, backdrop and sands: these stand in for them */
+    "35 20546-20551 - -",
+    /* the plain crate here: the stone one, in sandstone */
+    "24 8211 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz with=35 tint=255,215,150",
+    /* Space Bash's crystal arena: to here */
+    /* Drain Bash's crystal arena (model bank 41): its pieces, from here */
+    /* the floor: plates, a hot one in the middle, and yellow and black round its edge */
+    "41 20481 t151_ngin_labs.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground!T151_Metal_Plate_Ground_03_C`tga,111.igz "
+    "ground=4 tint=205,215,240 shade=0.9 box=-2023,2073,-4,4,-2040,2054",
+    "41 20481 t151_ngin_labs.pak ColorMap,textures@!levels!Crash1!factory!C1_PlatesMetal_Hot_C`tga,111.igz "
+    "ground=1 tint=150,95,75 shade=0.6 box=-760,810,4,8,-775,790",
+    "41 20481 t151_ngin_labs.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=0.5 tint=255,205,40 shade=0.9 box=-2197,-2023,2,10,-2230,2247",
+    "41 20481 t151_ngin_labs.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=0.5 tint=255,205,40 shade=0.9 box=2073,2232,2,10,-2230,2247",
+    "41 20481 t151_ngin_labs.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=12.6 tint=255,205,40 shade=0.9 box=-2023,2073,2,10,-2230,-2040",
+    "41 20481 t151_ngin_labs.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=12.6 tint=255,205,40 shade=0.9 box=-2023,2073,2,10,2054,2247",
+    /* the floor of the works round it, and its walls */
+    "41 20481 t151_ngin_labs.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground!T151_Metal_Plate_Ground_03_C`tga,111.igz "
+    "ground=9 tint=120,105,100 shade=0.6 box=-5200,5300,-40,-32,-3600,5600",
+    "41 20481 t151_ngin_labs.pak ColorMap,textures@!levels!Crash1!factory!C1_PlatesMetal_02_C`tga,111.igz "
+    "ground=5 tilt=90 tint=205,120,70 shade=0.6 box=-5200,5300,2195,2205,3360,7840",
+    "41 20481 t151_ngin_labs.pak ColorMap,textures@!levels!Crash1!factory!C1_PlatesMetal_02_C`tga,111.igz "
+    "ground=4 roll=-90 tint=185,105,60 shade=0.6 box=-7440,-2960,2195,2205,-3600,5600",
+    "41 20481 t151_ngin_labs.pak ColorMap,textures@!levels!Crash1!factory!C1_PlatesMetal_02_C`tga,111.igz "
+    "ground=4 roll=90 tint=185,105,60 shade=0.6 box=3060,7540,2195,2205,-3600,5600",
+    /* lights at the corners of the floor */
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/L118_GeneratorRoom/NGin_Labs_generator_01.igz whole box=-2681,-2193,-30,490,2243,2731",
+    "41 20481 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Sconces_Light.igz "
+    "whole lamp=255,190,110,0.5,3,0,0,170 box=-2583,-2291,490,640,2408,2566",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/L118_GeneratorRoom/NGin_Labs_generator_01.igz whole box=2228,2716,-30,490,2243,2731",
+    "41 20481 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Sconces_Light.igz "
+    "whole lamp=255,190,110,0.5,3,0,0,170 box=2326,2618,490,640,2408,2566",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/L118_GeneratorRoom/NGin_Labs_generator_01.igz whole box=-2681,-2193,-30,490,-2624,-2136",
+    "41 20481 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Sconces_Light.igz "
+    "whole lamp=255,190,110,0.5,3,0,0,170 box=-2583,-2291,490,640,-2459,-2301",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/L118_GeneratorRoom/NGin_Labs_generator_01.igz whole box=2228,2716,-30,490,-2624,-2136",
+    "41 20481 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Sconces_Light.igz "
+    "whole lamp=255,190,110,0.5,3,0,0,170 box=2326,2618,490,640,-2459,-2301",
+    /* the pipes round the floor */
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_CortexPowerPipe_02.igz whole box=-2637,-2237,30,430,-2254,34",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_CortexPowerPipe_02.igz whole box=2272,2672,30,430,-2254,34",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_CortexPowerPipe_02.igz whole turn=90 box=-2254,34,30,430,2287,2687",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_CortexPowerPipe_02.igz whole box=-2637,-2237,30,430,-14,2274",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_CortexPowerPipe_02.igz whole box=2272,2672,30,430,-14,2274",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_CortexPowerPipe_02.igz whole turn=90 box=-14,2274,30,430,2287,2687",
+    /* the desks by it */
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/castle/C1_Castle_Computer02.igz whole box=-1711,-889,-30,820,2868,3432",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/castle/C1_Castle_Computer01.igz whole turn=270 box=3045,3455,-30,770,216,784",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/castle/C1_Castle_Computer01.igz whole turn=90 box=-3455,-3045,-30,770,-984,-416",
+    /* the windows of goo in the walls, lit, the hatch at the back, and the boilers */
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash2/L221_PistonItAway/PIST_Gauge.igz "
+    "whole lamp=90,255,80,0.5,1.4,300,0,600 box=-5368,-4532,500,2400,750,2750",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash2/L221_PistonItAway/PIST_Gauge.igz whole box=-5368,-4532,500,2400,-1500,500",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash2/L221_PistonItAway/PIST_Gauge.igz "
+    "whole turn=180 lamp=90,255,80,0.5,1.4,-300,0,600 box=4632,5468,500,2400,1100,3100",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash2/L221_PistonItAway/PIST_Gauge.igz whole turn=180 box=4632,5468,500,2400,-1200,800",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_Factory_Hatch01.igz whole turn=90 box=-150,2350,700,3200,5009,5791",
+    "41 20481 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_MachineSet_04.igz "
+    "whole box=-3222,-1378,-40,2660,3786,5214",
+    "41 20481 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_MachineSet_04.igz "
+    "whole turn=180 box=2715,4285,-40,2260,3792,5008",
+    /* pipes up the walls, and machines about */
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash2/L221_PistonItAway/PIST_Pipes03Hot.igz whole box=-4946,-4254,-40,3860,2893,4707",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash2/L221_PistonItAway/PIST_Pipes03Hot.igz whole turn=180 box=4422,5078,-40,3660,3039,4761",
+    "41 20481 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Pipe_Curve.igz "
+    "whole turn=90 box=-1215,215,900,3700,4919,5481",
+    "41 20481 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Pipe_Curve.igz "
+    "whole turn=270 box=1836,3164,900,3500,4939,5461",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_Factory_Generator02.igz whole turn=90 box=-3687,-3113,-40,910,-2363,-1837",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_Factory_Generator02.igz whole turn=270 box=3213,3787,-40,910,-1963,-1437",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_Factory_Generator02.igz whole box=-3791,-3209,-40,1010,2583,3217",
+    "41 20481 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_Factory_Platform_Pipe01.igz whole turn=180 box=3258,3942,-40,1060,2094,3106",
+    "41 20481 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_TeslaCoil10.igz whole box=-3558,-3042,-40,720,608,1192",
+    "41 20481 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_TeslaCoil10.igz whole box=562,1038,-40,660,2981,3519",
+    "41 20481 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Drums.igz whole box=-4607,-3593,-40,760,-3406,-2594",
+    "41 20481 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Drums.igz "
+    "whole turn=90 box=3894,4706,-40,760,-3507,-2493",
+    /* the game's own pipes, hatches, vat and backdrop: these stand in for them */
+    "41 20482-20492 - -",
+    /* the crates here: wood */
+    "24 8200 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz with=41",
+    "24 8212 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz with=41",
+    /* Drain Bash's crystal arena: to here */
+    /* The Tie-Breaker (model bank 42): its pieces, from here */
+    /* the floor: 64 stone tiles, every other one purple */
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-2041,-1531,-323,-219,-2022,-1520",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-2041,-1531,-323,-219,-1520,-1018",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-2041,-1531,-323,-219,-1018,-515",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-2041,-1531,-323,-219,-515,-13",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-2041,-1531,-323,-219,-13,489",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-2041,-1531,-323,-219,489,992",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-2041,-1531,-323,-219,992,1494",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-2041,-1531,-323,-219,1494,1996",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-1531,-1021,-323,-219,-2022,-1520",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-1531,-1021,-323,-219,-1520,-1018",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-1531,-1021,-323,-219,-1018,-515",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-1531,-1021,-323,-219,-515,-13",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-1531,-1021,-323,-219,-13,489",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-1531,-1021,-323,-219,489,992",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-1531,-1021,-323,-219,992,1494",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-1531,-1021,-323,-219,1494,1996",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-1021,-511,-323,-219,-2022,-1520",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-1021,-511,-323,-219,-1520,-1018",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-1021,-511,-323,-219,-1018,-515",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-1021,-511,-323,-219,-515,-13",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-1021,-511,-323,-219,-13,489",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-1021,-511,-323,-219,489,992",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-1021,-511,-323,-219,992,1494",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-1021,-511,-323,-219,1494,1996",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-511,0,-323,-219,-2022,-1520",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-511,0,-323,-219,-1520,-1018",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-511,0,-323,-219,-1018,-515",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-511,0,-323,-219,-515,-13",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-511,0,-323,-219,-13,489",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-511,0,-323,-219,489,992",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=-511,0,-323,-219,992,1494",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=-511,0,-323,-219,1494,1996",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=0,510,-323,-219,-2022,-1520",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=0,510,-323,-219,-1520,-1018",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=0,510,-323,-219,-1018,-515",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=0,510,-323,-219,-515,-13",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=0,510,-323,-219,-13,489",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=0,510,-323,-219,489,992",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=0,510,-323,-219,992,1494",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=0,510,-323,-219,1494,1996",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=510,1020,-323,-219,-2022,-1520",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=510,1020,-323,-219,-1520,-1018",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=510,1020,-323,-219,-1018,-515",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=510,1020,-323,-219,-515,-13",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=510,1020,-323,-219,-13,489",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=510,1020,-323,-219,489,992",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=510,1020,-323,-219,992,1494",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=510,1020,-323,-219,1494,1996",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=1020,1530,-323,-219,-2022,-1520",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=1020,1530,-323,-219,-1520,-1018",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=1020,1530,-323,-219,-1018,-515",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=1020,1530,-323,-219,-515,-13",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=1020,1530,-323,-219,-13,489",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=1020,1530,-323,-219,489,992",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=1020,1530,-323,-219,992,1494",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=1020,1530,-323,-219,1494,1996",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=1530,2040,-323,-219,-2022,-1520",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=1530,2040,-323,-219,-1520,-1018",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=1530,2040,-323,-219,-1018,-515",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=1530,2040,-323,-219,-515,-13",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=1530,2040,-323,-219,-13,489",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=1530,2040,-323,-219,489,992",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=255,240,215 box=1530,2040,-323,-219,992,1494",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_ground_tile_01.igz "
+    "whole tint=165,120,190 shade=0.85 box=1530,2040,-323,-219,1494,1996",
+    /* the wall round it, a post at each corner with a fire on it, and the face under the front */
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole box=-2345,-2037,-229,201,-2178,-714",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole turn=180 box=2036,2344,-229,201,-2178,-714",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole turn=90 box=-2168,-704,-229,201,1992,2300",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole turn=270 box=-2168,-704,-229,201,-2326,-2018",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_Temple_Wall_Blue.igz "
+    "whole turn=90 box=-2388,-732,-1529,-229,-2382,-2162",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole box=-2345,-2037,-229,201,-742,722",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole turn=180 box=2036,2344,-229,201,-742,722",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole turn=90 box=-732,732,-229,201,1992,2300",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole turn=270 box=-732,732,-229,201,-2326,-2018",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_Temple_Wall_Blue.igz "
+    "whole turn=90 box=-828,828,-1529,-229,-2382,-2162",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole box=-2345,-2037,-229,201,694,2158",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole turn=180 box=2036,2344,-229,201,694,2158",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole turn=90 box=704,2168,-229,201,1992,2300",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Blue_brick_trim_09.igz "
+    "whole turn=270 box=704,2168,-229,201,-2326,-2018",
+    "42 20481 h100_hub_chunk_lost_ruins.pak models/Levels/Octane/H130_Lost_Ruins/H130_Modular_Walls/H130_Big_Temple_Wall_Blue.igz "
+    "whole turn=90 box=732,2388,-1529,-229,-2382,-2162",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_pillar_01.igz "
+    "whole box=-2381,-2001,-229,721,1956,2336",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Crash1/L111_TempleRuins/Papus_Pyramid_cauldron.igz "
+    "whole fire lamp=255,150,60,0.9,3,0,0,10 box=-2355,-2027,706,936,1982,2310",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_pillar_01.igz "
+    "whole box=2000,2380,-229,721,1956,2336",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Crash1/L111_TempleRuins/Papus_Pyramid_cauldron.igz "
+    "whole fire lamp=255,150,60,0.9,3,0,0,10 box=2026,2354,706,936,1982,2310",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_pillar_01.igz "
+    "whole box=-2381,-2001,-229,721,-2362,-1982",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Crash1/L111_TempleRuins/Papus_Pyramid_cauldron.igz "
+    "whole fire lamp=255,150,60,0.9,3,0,0,10 box=-2355,-2027,706,936,-2336,-2008",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Octane/T133_Papus_Pyramid/Papus_Pyramid_Assets/Papus_Pyramid_pillar_01.igz "
+    "whole box=2000,2380,-229,721,-2362,-1982",
+    "42 20481 t133_papus_pyramid.pak models/Levels/Crash1/L111_TempleRuins/Papus_Pyramid_cauldron.igz "
+    "whole fire lamp=255,150,60,0.9,3,0,0,10 box=2026,2354,706,936,-2336,-2008",
+    /* the game's own floor and front: these stand in for them */
+    "42 20482-20483 - -",
+    /* the plain crate here: the stone one */
+    "24 8211 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz with=42",
+    /* The Tie-Breaker: to here */
 };
 
 /* Turned about its upright, as a prop's line asks: its points and normals, and its extent after */
