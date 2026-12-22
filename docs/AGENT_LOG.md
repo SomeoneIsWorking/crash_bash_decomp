@@ -144,6 +144,21 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 ## Open leads
 
+- **TODO, remaster: a QA pass (the user's word, 2026-12-22, after the riding heroes).** Every game, arena and hero looked at with it on,
+  by playing as well as in shots, and these put right:
+  - **Every model that's still the game's replaced**: Crash Dash's sludge barrels and track arrows (seen in the toxic arena, mode 24), Splash Dash's
+    middle machine and arrows, Oxide Ride's jet, the robot bears, the bears' reflections, the balls, shots, mines, pickups (the red shoes, arrows
+    and `!` crates of Pogo) and a crate's pieces. Start with a list by level: `CRASHBASH_REMASTER_SNOOP=1` names each bank and entity drawn,
+    and what has no line in `BuiltIn` is what's left. The warp rooms and menus are the game's too: ask if they're meant.
+  - **The sludge monster's eyes and mouth** (Crash Dash's toxic arenas, banks 167 and 182, entities 16384 to 17535). The game's has them; the goo's
+    `skin=` line is over all of its faces and hides them. They're faces of their own by picture: the eyes 4 (`1264_826`, mean colour 08A173 in
+    `fl.py`), the mouth 8 (`1263_825`, 007727), the body 200 (`1262_824`, 00A130). So the goo on the body only (`like=`), and new eyes and a mouth that go with it as it moves.
+  - **The animations look good**: every hero in every game, on foot, riding, holding, thrown, knocked down, winning and losing, watched moving and
+    not only in stills; the mounts' and creatures' moves too (does a bear's or a T. rex's run keep up with its speed). Known: the new tanks' guns don't
+    kick, and an arm or a leg takes no twist about its own length (REMASTER.md, Not yet).
+  - **The eyes**: Crash looks stoned (the user's word). Nothing moves a hero's face: `pose.c` has every bone of it go with the head, so the lids stay
+    half shut and the eyes stare ahead as the model rests. Its skeletons have what's needed (`Bone_L_lid1_up` to `lid3_up`, `lid1_low` to `lid3_low`, `Bone_L_surfPupil`,
+    and the right side's; some heroes' names to be checked): open the lids, blink now and then, and look where it's going. Look at all eight and the bosses.
 - **Remaster, the arenas' wants (2026-12-22):** what the layouts of the other minigames wanted and isn't made (REMASTER.md,
   The other minigames): a piece that glows unlit, `tilt=`/`roll=` on a model with a box, and the haze going by the
   depth of pieces behind a floor of the game's (Dante's crystal arena has no haze for it). Still the game's: Oxide Ride's jet, the bears' reflections, the
