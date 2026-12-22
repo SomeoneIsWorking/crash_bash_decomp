@@ -674,7 +674,11 @@ border is one line worked out the same way for both, on the same small cells (`C
   numbers and target, Desert Fox's pool.
 
 The lines are written by `scratch/nf/floors.py` (`-b` puts them in `BuiltIn`, all together after the arenas); `fl.py` lists a dumped model's
-faces by picture, and `fall.sh` shoots them. @@TIMES@@
+faces by picture, and `fall.sh` shoots them. Timed at the
+user's settings once each, 25 of the 26 (all but Metal Fox's crystal arena; the user's word: skip the rest): 22 within 0.3 s of full speed
+(15.0 s, 10.0 s a crystal arena). Tilt Panic took 17.8 s, its crystal arena 10.6 s and Splash Dash 16.5 s; not run again, so whether
+that's the floors isn't known. The play tests' bosses and modes pass with it on, and with it off the picture is the same to the
+pixel (modes 0, 18, 25 and 30). None of it played by hand.
 
 The props' table (`REMASTER_MAX_PROPS`) holds 8,000; the built-in lines make about 5,600, a line of a range of models one for
 each. A line past the table's end isn't read, and the log says so once.
