@@ -771,6 +771,15 @@ Not done: Oxide Ride's jet, the bears' reflections in the ice, the robot bears, 
 doesn't). The play tests' bosses (4) and modes (39) pass with it on, a hero pack still loads, and with the remaster off the picture is the same to the pixel (modes 0, 18, 25
 and 30). Linux compiles, not run. Not timed. Seen in shots, all eight heroes in each kind of game; none of it played by hand.
 
+### The eyes
+
+Nitro-Fueled's models rest with their eyelids half down, for that game's own moves to open, and nothing here did: Crash looked stoned (the user's
+word, 2026-12-22). `face.c` turns each lid about the middle of its eye by its three bones, and the ball about its own: each hero's are open as suits
+him (`Open`; Crash's most, his heavy brows lifted too), they blink every three seconds or so, each in his own time, and look about, first
+the way he's turning. A shut lid is a straight line across a round ball, so the ball draws in under it. The bosses blink too. By the
+game's count of frames, and only drawn. To see a face close up: `NFVIEW_FACE=UPPER,LOWER,SHUT,LEFT,UP[,IN,BROW] nfview OUT.png hero 1` (to 12).
+The boss fights (4) pass with it on, and with it off the picture is the same to the pixel in four games. The rest of a face is still.
+
 The props' table (`REMASTER_MAX_PROPS`) holds 8,000; the built-in lines make about 5,600, a line of a range of models one for
 each. A line past the table's end isn't read, and the log says so once.
 
@@ -813,7 +822,7 @@ Made with Vicarious Visions' Alchemy engine (`nitro.c` has the layouts, found by
 ## Not yet
 
 - The heroes' pose takes no twist of an arm
-  or a leg about its own length, nor the hands' and feet's own turns, and nothing of the face.
+  or a leg about its own length, nor the hands' and feet's own turns, and of the face only its eyes.
 - The new models are heroes, props and an arena's placed pieces, only what `draw_verts` draws, each in the place of one of the
   game's. Every level's arena is laid out, and its crystal arena (61 in all: The other
   minigames); the warp rooms and menus are the game's own. The new effects are a torch's

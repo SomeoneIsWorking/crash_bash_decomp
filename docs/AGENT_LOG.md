@@ -156,9 +156,7 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
   - **The animations look good**: every hero in every game, on foot, riding, holding, thrown, knocked down, winning and losing, watched moving and
     not only in stills; the mounts' and creatures' moves too (does a bear's or a T. rex's run keep up with its speed). Known: the new tanks' guns don't
     kick, and an arm or a leg takes no twist about its own length (REMASTER.md, Not yet).
-  - **The eyes**: Crash looks stoned (the user's word). Nothing moves a hero's face: `pose.c` has every bone of it go with the head, so the lids stay
-    half shut and the eyes stare ahead as the model rests. Its skeletons have what's needed (`Bone_L_lid1_up` to `lid3_up`, `lid1_low` to `lid3_low`, `Bone_L_surfPupil`,
-    and the right side's; some heroes' names to be checked): open the lids, blink now and then, and look where it's going. Look at all eight and the bosses.
+  - **The eyes**: done (2026-12-22; REMASTER.md, The eyes), to be looked at by playing. The rest of a face (jaw, brows but Crash's) still doesn't move.
 - **Remaster, the arenas' wants (2026-12-22):** what the layouts of the other minigames wanted and isn't made (REMASTER.md,
   The other minigames): a piece that glows unlit, `tilt=`/`roll=` on a model with a box, and the haze going by the
   depth of pieces behind a floor of the game's (Dante's crystal arena has no haze for it). Still the game's: Oxide Ride's jet, the bears' reflections, the
@@ -738,6 +736,8 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-22 (the eyes): the user's word, Crash looks stoned. Nitro-Fueled's models rest with their lids half down. They're open now, blink and look about,
+  the bosses' too (`face.c`; `nfview` with `NFVIEW_FACE=` and `scratch/nf/faces.sh` draw a face close up).
 - 2026-12-22 (riding heroes): the user's word, start riding heroes. The new heroes sit on and hold new things in every game: the game's riding
   models are taken apart by the hero packs' maps (`pack_ride_parts`), the hero's hips, feet and hands put where the game's are with its fingers
   closed, and the thing drawn from props lines that go with it (`ride`, `along=`, `tube=`, `cut=`, `coat=`, `whirl=`; REMASTER.md, What the heroes

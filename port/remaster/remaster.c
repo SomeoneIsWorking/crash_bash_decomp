@@ -2671,6 +2671,7 @@ static void draw_new(const RemasterObject *o) {
         int slot = pose_slot(o);
         RemasterPosed posed;
 
+        remaster_pose_facing(slot, atan2f(-(float)o->view.m[0][2], (float)o->view.m[2][2]));
         if (HeroPointsOf[slot] == o->sub && NumHeroPoints[slot] > 0 &&
             bank_of(o->sub) >= 0 &&
             remaster_pose(slot, o->hero, bank_of(o->sub), m, HeroPoints[slot], NumHeroPoints[slot], &posed)) {

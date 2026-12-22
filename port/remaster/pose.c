@@ -23,7 +23,9 @@
 #include "bash/herodef.h"
 #include "bash/heromake.h"
 #include "bash/packtemplate.h"
+#include "face.h"
 #include "model.h"
+#include "../platform/platform.h"
 #include "pose.h"
 
 enum { J_HIPS, J_CHEST, J_HEAD, J_SHOULDER, J_ELBOW = J_SHOULDER + 2, J_HAND = J_ELBOW + 2, J_FOOT = J_HAND + 2, J_KNEE = J_FOOT + 2,
@@ -43,6 +45,7 @@ typedef struct {
     int tried, ok, hero, bank, corners;
     int legless; /* (a boss's, or a hero's in a hatch or a cockpit) only its upper half is the game's, and is drawn */
     float (*curl)[4]; /* bones: a finger's joint's axis as it rests and how far it's closed on it (0: none), where it holds something */
+    float side, turning, shown; /* which way its head faced when it was last drawn, how fast that's turning, and when */
     int rides;   /* it rides something: its hips, hands and feet are where the game's are, not only its limbs' ways */
     int failed[8], nfailed; /* the counts of points it couldn't be posed from */
     const RemasterMesh *mesh;
@@ -930,6 +933,14 @@ static int pose_bear(Pose *p, const RemasterMesh *m, const SVECTOR *v, int n) {
     return 1;
 }
 
+static float Facing[REMASTER_POSE_SLOTS];
+
+void remaster_pose_facing(int slot, float facing) {
+    if (slot >= 0 && slot < REMASTER_POSE_SLOTS) {
+        Facing[slot] = facing;
+    }
+}
+
 int remaster_pose(int slot, int hero, int bank, const RemasterMesh *m, const SVECTOR *v, int n, RemasterPosed *out) {
     Pose *p;
     float now[JOINTS][3], trunk[3][3], was[3][3], is[3][3], yaw[3][3], head[3][3], a[3], b[3], up[3], across[3], to[3], l;
@@ -937,7 +948,10 @@ int remaster_pose(int slot, int hero, int bank, const RemasterMesh *m, const SVE
     uint8_t *driven;
     Move *mv;
     int j, k, i, s;
+    float seconds = (float)((double)(platform_vblanks() % 21600000) / 60.0);
+    RemasterEyes eyes;
 
+    memset(&eyes, 0, sizeof(eyes));
     if (slot < 0 || slot >= REMASTER_POSE_SLOTS || m == NULL || v == NULL || n <= 0) {
         return 0;
     }
@@ -1061,6 +1075,21 @@ int remaster_pose(int slot, int hero, int bank, const RemasterMesh *m, const SVE
         move_point(&mv[p->bone[B_PELVIS]], rest, to);
         move_set(&mv[p->bone[B_NECK]], head, rest, to);
         driven[p->bone[B_NECK]] = 1;
+        /* its eyes go ahead of its head: the way that's turning, eased */
+        {
+            float side = atan2f(sinf(atan2f(head[0][2], head[2][2]) + Facing[slot]), cosf(atan2f(head[0][2], head[2][2]) + Facing[slot])), by = side - p->side, t = seconds - p->shown;
+
+            by = by > 3.14159265f ? by - 6.2831853f : by < -3.14159265f ? by + 6.2831853f : by;
+            if (t > 0 && t < 0.5f) {
+                by = by / t / 3;
+                by = by < -1 ? -1 : by > 1 ? 1 : by;
+                p->turning += (by - p->turning) * (t * 8 < 1 ? t * 8 : 1);
+            } else if (t != 0) {
+                p->turning = 0;
+            }
+            p->side = side;
+            remaster_eyes_at(hero, slot, seconds, p->turning, 0, &eyes);
+        }
     }
     for (s = 0; s < 2; s++) {
         const float *shoulder = &m->bone_at[p->bone[B_UPPER + s] * 3], *elbow = &m->bone_at[p->bone[B_FORE + s] * 3];
@@ -1265,9 +1294,16 @@ int remaster_pose(int slot, int hero, int bank, const RemasterMesh *m, const SVE
             memcpy(mv[i].t, now[J_HIPS], sizeof(mv[i].t));
         } else if (!driven[i]) {
             const float *c = p->curl != NULL ? p->curl[i] : NULL;
+            float eye[3][3], mid[3], go[3];
 
             mv[i] = mv[m->bone_parent[i]];
-            if (c != NULL && c[3] != 0) {
+            if (remaster_eye_bone(m, i, &eyes, eye, mid, go)) {
+                float at[3], all[3][3], by[3] = { mid[0] + go[0], mid[1] + go[1], mid[2] + go[2] };
+
+                move_point(&mv[i], by, at);
+                mmul(mv[i].m, eye, all);
+                move_set(&mv[i], all, mid, at);
+            } else if (c != NULL && c[3] != 0) {
                 float cs = cosf(c[3]), sn = sinf(c[3]), r = 1 - cs, at[3], all[3][3];
                 const float bend[3][3] = { { cs + c[0] * c[0] * r, c[0] * c[1] * r - c[2] * sn, c[0] * c[2] * r + c[1] * sn },
                                            { c[1] * c[0] * r + c[2] * sn, cs + c[1] * c[1] * r, c[1] * c[2] * r - c[0] * sn },
@@ -1279,6 +1315,7 @@ int remaster_pose(int slot, int hero, int bank, const RemasterMesh *m, const SVE
             }
         }
     }
+    p->shown = seconds;
     free(driven);
     skin(p, m, p->bone[B_PELVIS]);
     out->pos = p->pos;

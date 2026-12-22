@@ -224,7 +224,7 @@ target_include_directories(crashbash PRIVATE ${cgltf_SOURCE_DIR})
 # The remaster layer, its own part, only with BASH_REMASTER (above): built as the game's C is, as it reads the game's own
 if(BASH_REMASTER)
   add_library(remaster OBJECT remaster/remaster.c remaster/skin.c remaster/model.c remaster/nitro.c remaster/simplify.c remaster/lzma.c remaster/pose.c
-              remaster/havok.c remaster/creature.c)
+              remaster/havok.c remaster/creature.c remaster/face.c)
   target_include_directories(remaster PRIVATE game/include ${cgltf_SOURCE_DIR})
   target_compile_options(remaster PRIVATE $<TARGET_PROPERTY:game,COMPILE_OPTIONS>)
   if(TARGET SDL3::SDL3-static)
@@ -235,7 +235,7 @@ if(BASH_REMASTER)
   target_sources(crashbash PRIVATE $<TARGET_OBJECTS:remaster>)
   # nfview (remaster/tools/nfview.c): Nitro-Fueled's models drawn to a PNG, to look at before one is swapped in. Not part of the
   # game, and built only by name: cmake --build --preset windows-clang --target nfview
-  add_executable(nfview EXCLUDE_FROM_ALL remaster/tools/nfview.c remaster/model.c remaster/nitro.c remaster/simplify.c remaster/lzma.c remaster/havok.c)
+  add_executable(nfview EXCLUDE_FROM_ALL remaster/tools/nfview.c remaster/face.c remaster/model.c remaster/nitro.c remaster/simplify.c remaster/lzma.c remaster/havok.c)
   target_include_directories(nfview PRIVATE ${cgltf_SOURCE_DIR})
   target_compile_options(nfview PRIVATE -Wall -Wextra)
   if(TARGET SDL3::SDL3-static)

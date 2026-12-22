@@ -21,6 +21,8 @@ typedef struct {
    have a map of where their joints are: bash/packtemplate.h), or bones the pose needs that the skeleton hasn't. slot: which hero
    on screen, 0 to REMASTER_POSE_SLOTS - 1, each with its own room. A boss's joints are lists of points instead (pose.c, Bosses). */
 int remaster_pose(int slot, int hero, int bank, const RemasterMesh *m, const SVECTOR *v, int n, RemasterPosed *out);
+/* Which way that slot's model is turned in the view, in radians, before it's posed: its eyes go ahead of a turn */
+void remaster_pose_facing(int slot, float facing);
 
 /* A hero's model of that bank where it rides or holds something, taken apart (packtemplate.h), if its new model can be posed as it: NULL
    if not (it's on foot, or can't be read), and the model stays the game's. Worked out the first time it's asked for */

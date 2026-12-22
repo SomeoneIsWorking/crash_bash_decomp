@@ -18,6 +18,7 @@
 #define CGLTF_IMPLEMENTATION
 #include "cgltf.h"
 #include "../../platform/folders.h"
+#include "../face.h"
 #include "../model.h"
 #include "../nitro.h"
 
@@ -413,6 +414,81 @@ static void list_pieces(const RemasterMesh *m) {
     free(tris);
 }
 
+/* NFVIEW_FACE=UPPER,LOWER,SHUT,LEFT,UP: only a hero's head, with its eyes so (face.h) */
+static void face(RemasterMesh *m) {
+    RemasterEyes e = { 0, 0, 0, 0, 0, 0, 0 };
+    float *pos = malloc(sizeof(float) * 3 * (size_t)m->nvert), eye = 0, lo[3], hi[3];
+    int v, k, i, b, n = 0, p;
+
+    for (b = 0; b < m->nbones; b++) {
+        eye = SDL_strcasecmp(m->bone_name[b], "Bone_L_eyeRoot") == 0 ? m->bone_at[b * 3 + 1] : eye;
+    }
+    if (pos == NULL || eye == 0 || sscanf(getenv("NFVIEW_FACE"), "%f,%f,%f,%f,%f,%f,%f", &e.upper, &e.lower, &e.shut, &e.left, &e.up, &e.in, &e.brow) < 1) {
+        free(pos);
+        return;
+    }
+    for (v = 0; v < m->nvert; v++) {
+        const float *q = &m->pos[v * 3];
+        float sum = 0, o[3] = { 0, 0, 0 };
+
+        for (i = 0; i < 4; i++) {
+            float w = (float)m->skin_share[v * 4 + i] / 255, turn[3][3], at[3], go[3];
+
+            if (w <= 0) {
+                continue;
+            }
+            sum += w;
+            if (remaster_eye_bone(m, m->skin_bone[v * 4 + i], &e, turn, at, go)) {
+                for (k = 0; k < 3; k++) {
+                    o[k] += w * (at[k] + go[k] + turn[k][0] * (q[0] - at[0]) + turn[k][1] * (q[1] - at[1]) + turn[k][2] * (q[2] - at[2]));
+                }
+            } else {
+                o[0] += w * q[0], o[1] += w * q[1], o[2] += w * q[2];
+            }
+        }
+        for (k = 0; k < 3; k++) {
+            pos[v * 3 + k] = sum > 0 ? o[k] / sum : q[k];
+        }
+    }
+    memcpy(m->pos, pos, sizeof(float) * 3 * (size_t)m->nvert);
+    free(pos);
+    eye -= m->min[1];
+    lo[0] = -0.17f * eye, hi[0] = 0.17f * eye, lo[1] = m->min[1] + eye * 0.86f, hi[1] = m->min[1] + eye * 1.14f, lo[2] = 0, hi[2] = 10;
+    for (p = 0; p < m->nparts; p++) {
+        int first = n, t;
+
+        for (t = m->parts[p].first; t < m->parts[p].first + m->parts[p].count; t++) {
+            int in = 1;
+
+            for (i = 0; i < 3; i++) {
+                for (k = 0; k < 3; k++) {
+                    float c = m->pos[m->tri[t * 3 + i] * 3 + k];
+
+                    in &= c >= lo[k] && c <= hi[k];
+                }
+            }
+            if (in) {
+                memmove(&m->tri[n++ * 3], &m->tri[t * 3], sizeof(uint32_t) * 3);
+            }
+        }
+        m->parts[p].first = first;
+        m->parts[p].count = n - first;
+    }
+    m->ntri = n;
+    /* (the rest of it is no part of the picture's size) */
+    for (v = 0; v < m->nvert && n > 0; v++) {
+        for (i = 0, k = 0; k < 3; k++) {
+            i |= m->pos[v * 3 + k] < lo[k] || m->pos[v * 3 + k] > hi[k];
+        }
+        if (i) {
+            memcpy(&m->pos[v * 3], &m->pos[m->tri[0] * 3], sizeof(float) * 3);
+        }
+    }
+    lo[2] = lo[0], hi[2] = hi[0];
+    memcpy(m->min, lo, sizeof(lo));
+    memcpy(m->max, hi, sizeof(hi));
+}
+
 int main(int argc, char **argv) {
     const char *out = NULL, *nitro = NULL;
     float yaw = 30, pitch = 25;
@@ -484,6 +560,9 @@ int main(int argc, char **argv) {
 
                 remaster_mesh_simplify(&m, atoi(getenv("NFVIEW_MOST")));
                 printf("%d: simplified in %d ms\n", i, (int)(SDL_GetTicks() - from));
+            }
+            if (getenv("NFVIEW_FACE") != NULL && m.nbones > 0) {
+                face(&m);
             }
             draw(&m, x0, y0, yaw * 3.14159265f / 180, pitch * 3.14159265f / 180);
             printf("%d: %s %s: %d triangles, %d pictures, %.2f wide, %.2f tall, %.2f deep\n", i, Archives[i], Files[i], m.ntri, m.nimages,
