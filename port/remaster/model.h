@@ -83,6 +83,9 @@ typedef struct {
                         is a splash of paint on sand is a weak colour taken all together */
     float paint_strength, paint_from[3];
     float shade;     /* "shade=N": times as bright (a plant of another game's brighter level, darkened to this one's) */
+    int back;        /* "back": the piece is drawn before everything of the game's in its view, whatever its distance. The game
+                        draws by an order, not by depth, and puts a floor first in it: a piece that is really behind or
+                        under such a floor (a sea bed under a track, a ground under a platform) would be drawn over it */
     float sway;      /* "sway=N": how much it sways in the wind, more the higher up it (1: a plant, which every piece with
                         "leaves" is but a fringe; 0: not at all) */
     float tint[3];   /* "tint=R,G,B": its colours times these, each of 255 (a leaf that game colours itself; 1 each: as it is) */

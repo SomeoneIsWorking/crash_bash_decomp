@@ -417,7 +417,8 @@ blobs, and crates that suit it. All of it seen in shots only, at 16:9; none of i
 
 What it took, beside the lists:
 
-- **A light for each arena** (`Looks` in remaster.c): the sky's and the ground's light on a point, what a metal shows, where
+- **A light for each arena** (a `look` line among the props' lines since 2026-12-22, `RemasterLook` in model.h; a table
+  in remaster.c before, see The other minigames): the sky's and the ground's light on a point, what a metal shows, where
   the sun stands and its colour (`gfx_sun_look`: the sun's colour is a uniform of the fragment shader now, `sc`, in the HLSL
   and the GLSL), the haze, what the picture starts as, and `figure`, which a hero's, a crate's and a fruit's light is
   multiplied by. The look is the arena's whose pieces are being drawn; everywhere else it's Jungle Bash's, as before. The
@@ -434,9 +435,10 @@ What it took, beside the lists:
 - **A line with `-` for its archive and file**: the game's model isn't drawn and nothing stands in its place (the game's cabin,
   towers, barrels: what the placed pieces stand in for). Off with the arena's pieces if one of them isn't read, so a
   player with only some of the archives has the game's arena whole.
-- **The arenas are read in turns.** The heroes, the player's lines and the lines no arena owns are read at the start, as
-  before; then each arena's lines (`line_group`: by the model's bank or its `with=`), on the same thread, the arena the
-  game is drawing first (`remaster_arena`). The game reads only as many props as are finished (`Ready`). Until an arena's
+- **An arena is read when it's wanted.** The heroes, the player's lines and the lines no arena owns are read at the start, as
+  before; then an arena's lines (`line_group`: by the model's bank or its `with=`), on the same thread, when the game
+  loads that arena's model bank or draws it (`remaster_arena_want`, `remaster_arena`; all of them in turn at the start
+  until 2026-12-22, when there were nine and not dozens). The game reads only as many props as are finished (`Ready`). Until an arena's
   are read, the game's own arena is drawn. The archives' reader is one thread's at a time: the reader holds a lock for
   each model, and the game's thread (a hero's icon) is let in between two (`remaster_reading`). An arena's pictures aren't
   put in the atlas ahead (`warm_pictures`): it hasn't room for four arenas', so they go in as the arena is first drawn.
@@ -464,7 +466,7 @@ model's frame, from a `CRASHBASH_REMASTER_DUMP` of it (Space and Drain Bash's mo
 
 Each Bash level has a second arena, for its gem and crystal challenges in Adventure (`DB_ArenaCrate...Crystalarena`, the
 crate arena's model bank and one: 37, 39, 35, 41), and in the game each is a place of its own. They are laid out to the same
-standard (2026-12-22: the goal was all the bash levels, and these are half of them), each with its own row in `Looks`:
+standard (2026-12-22: the goal was all the bash levels, and these are half of them), each with its own `look` line:
 
 - **Jungle Bash's** (37) is the same arena by night in the game too, model for model (its floor is a little longer at the
   back, and two of its stones change places). So its lines are the day's, by `mirror.py 36 37 OUT 20482=20488 20488=20482`,
@@ -511,6 +513,59 @@ colour beside Space Bash's towers, as at 16:9.
 What isn't Nitro-Fueled's in them: the penguin in Snow Bash's (the game's, as in Snow Bash), and the far backdrops, which are
 left out for the haze as in the other arenas. The village and the ruins aren't the game's igloos and Egypt, for want of
 either in Nitro-Fueled.
+
+### The other minigames
+
+The goal after the Bash levels (2026-12-22) was every other minigame, to the same standard: an arena of placed pieces, a light of
+its own, lamps and fires, real shadows. What had to change first, for 60 more arenas:
+
+- **An arena's light is data.** A `look` line in the props (`look BANK UP ROUND SR,SG,SB FROM TO MUCH HR,HG,HB CR,CG,CB FR,FG,FB
+  [PR,PG,PB]`: the sun's height and bearing and its colour, the haze's start, end, strength and colour, the picture's first
+  colour of 255, the figures' light and the placed pieces'), in place of a row in a table in `remaster.c`. An arena with no
+  `look` line draws none of its pieces.
+- **An arena is read when it's wanted**, not all of them in turn: the game says which model bank it is loading
+  (`remaster_bank_loading`, from `dbase_asload_with_anims`), and the reader's thread takes the bank wanted last. Reading
+  every arena at the start would be minutes.
+- **`paint=N[,S[,R,G,B]]`**: a placed piece takes the colour of the game's own face it stands for (the average of that quad's
+  picture under its palette now, `remaster_take_face`), N times, pushed S away from grey or from the colour R,G,B. Pogo's
+  squares are each a one-quad model whose palette is the player's colour, so the new floor shows who owns what.
+- **`back`**: a placed piece drawn before everything of the game's in its view. The game draws by an order, not by depth, and a
+  placed piece is drawn in the turn of the model it's placed on: a sea bed, or rocks under a track the game still draws, came
+  out over it.
+- **The picture's first colour** is the look's over the whole width (`remaster_back_colour`, in `draw_viewport`): the game
+  fills only the 4:3 middle with its own, and on a wide screen that was a pale band beside the new pieces (Splash Dash), or
+  black sides past a 4:3 sky.
+
+Two things to know when placing. Pieces go on a scenery model the game draws before its floor (the arena's main model, a
+backdrop), never on one drawn after (a front skirt): there a ground sheet covers the game's own tiles. And the haze goes by the
+depth of the placed pieces, also where a floor of the game's covers them: far rocks behind Dante's crystal track showed as pale
+shapes on it, so that arena has no haze and its far peaks are tinted pale instead.
+
+Each arena is a list made by a script in `scratch/nf/` (`arenalib.py`: `stand`, `sheet`, `ring`, `wall_x`, `wall_z`, `scatter`,
+`hide`; `pogo.py`, `dash.py`, `bx.py`, `po.py`, `tk.py`, `md.py`, `bs.py`), tried as a test list (`lv.sh MODE NAME LIST`,
+`CRYSTAL=1` for the crystal arena), and put in `BuiltIn` between two marks by `arena2c.py BANK NAME LIST`. `catalog.py` measures
+a model and draws it; `find.py` searches the archives' lists.
+
+What plays is the game's own, or stands exactly where the game has it; what's around it is new:
+
+- **Pogo** (banks 71 to 78). A hollow of earth with grass banks (Painter), a floodlit yard (Padlock), a beach (El Pogo Loco), a
+  roof (Pogo-a-Gogo). Every square is a new tile with `paint=`. Pogo-a-Gogo's pads and kerb are the game's.
+- **Crash Dash** (161, 167, 168, 169 and 184, 182, 185, 183). Towers by night (Dot Dash), a canyon, a toxic works with goo
+  below, a whirlpool among rocks with a wrecked ship, the sea's bed, a lava cave, a nest among peaks. The track itself (kerb,
+  arrows, line, island), the animated models and the liquids (whirlpool, lava) are the game's.
+- **Ballistix** (106 to 113). A station deck, the sea's bed and a court afloat at sunset, a lab hall, a disc above patchwork
+  fields. Floors, goal strips and bumpers are new, in the game's own boxes. The game's are the moving arrows on Crashball's
+  floor, N. Ballism's launchers and Sky Balls' jets. The game's see-through floor with its mirrored craft is gone: the new
+  floors are solid.
+- **Polar Push** (127, 131, 132, 134 and 147, 152, 151, 150). Sea, sky walls, icebergs, floes with braziers and penguins, an
+  ice cave with lit crystals, a glacier valley. **Every floor is still the game's**: a rounded square, a melting disc and a
+  plateau, which tilt and melt, and a sheet can't follow that. So are the aurora, the storm and its lightning.
+- **Tank Wars** (46 to 49 and 51 to 54). A swamp by night, a walled desert court with stone blocks in the game's boxes, a
+  village yard with split logs for the game's logs, a metal deck. The game's are Metal Fox's floor panels and rising blocks,
+  Desert Fox's basin, the totem and the crystal pillar.
+
+In all of them the heroes that ride or hold something (a pogo stick, a kart, a bear, a tank, Ballistix's craft) are the game's
+models, as are the balls, shots, pickups and effects.
 
 ## Nitro-Fueled's files
 

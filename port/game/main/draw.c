@@ -654,12 +654,21 @@ void draw_viewport(s32 layer, s32 x, s32 y, s32 w, s32 h, s32 fill, u32 colour) 
     gfx_mark(0, 0);
     gfx_set_clip(x, y, w, h);
     if (fill) {
+        uint32_t own;
+
+        /* (the remaster's: where an arena has a light of its own, the picture starts as that light's colour) */
+        if (whole && remaster_back_colour(&own)) {
+            colour = own;
+        }
         BackPixels = NULL;
         fill_rect(key + 1, x - extra, y, w + extra * 2, h, colour);
     } else if (extra > 0) {
+        uint32_t side = 0;
+
+        remaster_back_colour(&side);
         /* A level that fills all of a 4:3 screen doesn't clear what's behind it, so past its sides, where it can leave gaps, old pictures would stay, and what's blended there would build up. */
-        fill_rect(KEY_BACK, x - extra, y, extra, h, 0);
-        fill_rect(KEY_BACK, x + w, y, extra, h, 0);
+        fill_rect(KEY_BACK, x - extra, y, extra, h, side);
+        fill_rect(KEY_BACK, x + w, y, extra, h, side);
     }
 }
 

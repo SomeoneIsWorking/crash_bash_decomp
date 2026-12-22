@@ -68,6 +68,14 @@ static const RemasterLook *Lit = &Plain;
 /* Whether an arena's placed pieces can be drawn: once the light is that arena's (it's chosen at a frame's end, from what the
    frame drew). A piece's light is worked out once and kept (baked_piece), and one lit under another arena's sun, in the frame
    its pieces were first read, stayed dark on the faces that sun didn't reach (seen in Snow Bash, read behind the game) */
+int remaster_back_colour(uint32_t *colour) {
+    if (!settings()->remaster || Lit == &Plain) {
+        return 0;
+    }
+    *colour = (uint32_t)Lit->clear[0] | (uint32_t)Lit->clear[1] << 8 | (uint32_t)Lit->clear[2] << 16;
+    return 1;
+}
+
 void remaster_bank_loading(int bank) {
     if (settings()->remaster) {
         remaster_arena_want(bank);
@@ -733,6 +741,7 @@ typedef struct {
     float tc, ts, rc, rs; /* leant about the middle of its foot: tilted, its far edge up, then rolled, its right up */
     float shade;          /* times as bright */
     float tint[3];        /* and each colour times this */
+    int back;             /* drawn at the back of its view's order ("back") */
     float sway;           /* how much it sways in the wind (gfx_sway), more the higher up it */
     float height;         /* how tall it stands, for its place in the frame's order */
     int each;             /* a placed piece of an arena: each face has a place of its own in the frame's order, as the faces of
@@ -1105,7 +1114,8 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
     if (otz >= o->ot_len) {
         otz = o->ot_len - 1;
     }
-    layer = o->layer + (otz < 1 ? 1 : otz);
+    /* ("back": with the view's own fill, which is put in before it: behind all the game draws there) */
+    layer = f->back ? o->layer + o->ot_len : o->layer + (otz < 1 ? 1 : otz);
 
     /* the game's matrix's rows, each as long as the camera squashes that way (and the model's own size): taken out of a normal */
     for (v = 0; v < 3; v++) {
@@ -1200,7 +1210,8 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                     if (otz >= o->ot_len) {
                         otz = o->ot_len - 1;
                     }
-                    layer = o->layer + (otz < 1 ? 1 : otz);
+                    /* ("back": with the view's own fill, which is put in before it: behind all the game draws there) */
+                    layer = f->back ? o->layer + o->ot_len : o->layer + (otz < 1 ? 1 : otz);
                 }
                 q[0] = *a;
                 q[1] = *b;
@@ -1228,7 +1239,8 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                 if (otz >= o->ot_len) {
                     otz = o->ot_len - 1;
                 }
-                layer = o->layer + (otz < 1 ? 1 : otz);
+                /* ("back": with the view's own fill, which is put in before it: behind all the game draws there) */
+                layer = f->back ? o->layer + o->ot_len : o->layer + (otz < 1 ? 1 : otz);
             }
             /* a picture repeated past its edge: the triangle moved back to the first copy (it's in the atlas, which doesn't repeat) */
             du = m->uv[i[0] * 2] < m->uv[i[1] * 2] ? m->uv[i[0] * 2] : m->uv[i[1] * 2];
@@ -1562,6 +1574,7 @@ static void draw_placed(const RemasterObject *o) {
         f.shade = fit->shade;
         memcpy(f.tint, fit->tint, sizeof(f.tint));
         paint_tint(o, fit, f.tint);
+        f.back = fit->back;
         f.sway = fit->sway;
         f.height = e[1];
         f.each = 1;
@@ -1775,6 +1788,7 @@ static void draw_new(const RemasterObject *o) {
         f.shade = fit->shade;
         memcpy(f.tint, fit->tint, sizeof(f.tint));
         paint_tint(o, fit, f.tint);
+        f.back = fit->back;
         f.sway = fit->sway;
         if (fit->spin > 0) {
             /* a picture's frames of something turning: the model turned as far round as the frame is */

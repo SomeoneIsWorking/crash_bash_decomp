@@ -40,6 +40,9 @@ int remaster_take_verts(const struct DrawFace *faces, const SVECTOR *v, const ui
 /* A model of one quad's face as the game is to draw it this frame (draw_model_quad): a prop with "paint=" takes its colour, as a
    square of Pogo Painter's floor does its player's */
 void remaster_take_face(const struct DrawFace *face);
+/* What a view's picture starts as, 0xBBGGRR, where an arena's own light is on (its look's): the game's own colour there, and the
+   black it puts past a 4:3 view's sides on a wide screen, would show as a band beside the arena's pieces. Returns whether it is. */
+int remaster_back_colour(uint32_t *colour);
 /* The game is loading a model bank (dbase_asload_with_anims): an arena's pieces are read from then, to be there when it's drawn */
 void remaster_bank_loading(int bank);
 /* draw.c's draw_end_frame: the frame is done */
@@ -70,6 +73,10 @@ static inline void remaster_owner(const struct subengine *sub) {
 }
 static inline void remaster_take_face(const struct DrawFace *face) {
     (void)face;
+}
+static inline int remaster_back_colour(uint32_t *colour) {
+    (void)colour;
+    return 0;
 }
 static inline void remaster_bank_loading(int bank) {
     (void)bank;
