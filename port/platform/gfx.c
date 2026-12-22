@@ -70,6 +70,7 @@ typedef struct {
     const GfxTex *tex;
     uint64_t object;
     uint64_t owner; /* the object drawing it, whichever mesh (gfx_mark_owner), or 0 */
+    float anchor_x, anchor_y; /* where its owner's own place is on the screen (gfx_mark_anchor), if anchored */
     int face;
     int key;
     short blend;
@@ -79,6 +80,7 @@ typedef struct {
     signed char wind; /* a model's face: which way it shows, or 0 for either way */
     char hidden;
     char mesh;
+    char anchored;
     char shows; /* a hero or a hero's picture, for the launcher's examples (gfx_mark_shows) */
 } Tri;
 
@@ -128,6 +130,8 @@ static int ShownClear; /* the shown frame starts from a cleared picture */
 
 static int DepthOn;
 static uint64_t MarkObject, MarkOwner;
+static float MarkAnchorX, MarkAnchorY;
+static int MarkAnchored;
 static int MarkShows;
 static int MarkFace;
 
@@ -938,6 +942,13 @@ void gfx_mark(uint64_t object, int face) {
 
 void gfx_mark_owner(uint64_t owner) {
     MarkOwner = owner;
+    MarkAnchored = 0;
+}
+
+void gfx_mark_anchor(float x, float y) {
+    MarkAnchorX = x;
+    MarkAnchorY = y;
+    MarkAnchored = 1;
 }
 
 int gfx_mark_shows(int what) {
@@ -973,6 +984,9 @@ void gfx_tri(int key, const GfxVert v[3], const GfxTex *tex, int blend) {
     t->mesh = 0;
     t->object = MarkObject;
     t->owner = MarkOwner;
+    t->anchored = (char)MarkAnchored;
+    t->anchor_x = MarkAnchorX;
+    t->anchor_y = MarkAnchorY;
     t->shows = (char)MarkShows;
     t->face = MarkFace++;
 }
@@ -2400,13 +2414,22 @@ static int near_screen(float x, float y, float w) {
 /* An object that's drawn another of its meshes this frame (a flipbook: the bash modes' falling fruit turn by 14 meshes, a new one every
    other frame) has none of its triangles found, as another mesh is another thing; drawn where they are now, while the frames between
    are drawn moving from where they were, it went ahead and back every frame as it fell. Its new triangles move as it has, all of its
-   triangles' middle from the last frame to this one, as far as a triangle may (the player's report, 2026-11-30). */
+   triangles' middle from the last frame to this one, as far as a triangle may (the player's report, 2026-11-30).
+   But a mesh can change where its triangles are without the object moving: Crashball's scoreboards light up for a goal by a mesh of
+   their own (360 triangles to 438, and fewer still when a wide view's edge cuts the right one), and the middle of what's drawn moved
+   by up to 18 pixels, so at 60 the boards jumped up and down as they flashed; a wide view's mirror image of the left pipe's end, by
+   115 (a player's report, 2026-12-06). So an object whose own place on the screen is known (gfx_mark_anchor, its model's origin as
+   the game placed it) and hasn't moved stays where it's drawn, and one that has moved with another number of triangles moves as its
+   place did. Other objects, the falling fruit, move as before. */
 #define OWNER_SLOTS (1 << 14)
+#define ANCHOR_STILL 0.5f /* how little an object's place may move, in the game's screen units, and it's standing still */
 
 typedef struct {
     uint64_t owner;
     int gen, was, now, found;
     float wx, wy, nx, ny;
+    float was_ax, was_ay, now_ax, now_ay;
+    char was_anchored, now_anchored;
 } OwnerSlot;
 
 static OwnerSlot *owner_slot(OwnerSlot *slots, uint64_t owner, int gen, int make) {
@@ -2439,6 +2462,11 @@ static void follow_owners(float limit_x, float limit_y) {
         const Tri *t = &Shown[i];
 
         if (t->owner != 0 && (o = owner_slot(slots, t->owner, gen, 1)) != NULL) {
+            if (o->was == 0 && t->anchored) {
+                o->was_anchored = 1;
+                o->was_ax = t->anchor_x;
+                o->was_ay = t->anchor_y;
+            }
             for (j = 0; j < 3; j++) {
                 o->wx += t->v[j].x;
                 o->wy += t->v[j].y;
@@ -2450,6 +2478,11 @@ static void follow_owners(float limit_x, float limit_y) {
         const Tri *t = &Tris[i];
 
         if (t->owner != 0 && (o = owner_slot(slots, t->owner, gen, 0)) != NULL) {
+            if (o->now == 0 && t->anchored) {
+                o->now_anchored = 1;
+                o->now_ax = t->anchor_x;
+                o->now_ay = t->anchor_y;
+            }
             for (j = 0; j < 3; j++) {
                 o->nx += t->v[j].x;
                 o->ny += t->v[j].y;
@@ -2467,6 +2500,17 @@ static void follow_owners(float limit_x, float limit_y) {
         }
         dx = o->nx / o->now - o->wx / o->was;
         dy = o->ny / o->now - o->wy / o->was;
+        if (o->was_anchored && o->now_anchored) {
+            float ax = o->now_ax - o->was_ax, ay = o->now_ay - o->was_ay;
+
+            if (SDL_fabsf(ax) < ANCHOR_STILL && SDL_fabsf(ay) < ANCHOR_STILL) {
+                continue;
+            }
+            if (o->was != o->now) {
+                dx = ax;
+                dy = ay;
+            }
+        }
         if (SDL_fabsf(dx) > limit_x || SDL_fabsf(dy) > limit_y) {
             continue;
         }

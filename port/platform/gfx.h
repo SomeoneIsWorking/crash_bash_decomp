@@ -77,6 +77,8 @@ void gfx_set_depth(int layer);
 void gfx_mark(uint64_t object, int face);
 /* the object drawing what's drawn next, whichever of its meshes (a flipbook's, as the bash modes' falling fruit): 0 for none */
 void gfx_mark_owner(uint64_t owner);
+/* Where what's drawing now is on the screen, its own place whatever mesh it shows: what the frames between follow it by (follow_owners). */
+void gfx_mark_anchor(float x, float y);
 /* what the next triangles are, for the launcher's examples to look at (gfx_psx_model, gfx_psx_icon): player 1 to 4's hero
    (GFX_SHOWS_HERO + 0 to 3), or a hero's or boss's picture. Returns what it was */
 enum { GFX_SHOWS_NOTHING, GFX_SHOWS_HERO, GFX_SHOWS_PORTRAIT = GFX_SHOWS_HERO + 4 };

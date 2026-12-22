@@ -596,6 +596,7 @@ static uint64_t OwnerId;
 static s32 OwnerPart;
 
 static uint64_t OwnerMesh;
+static s32 OwnerAnchored;
 
 #define PART_ID(owner, part) (((owner) * 31) + (uint64_t)(part) + 1 + OwnerMesh * 0xC2B2AE3D27D4EB4FULL)
 
@@ -720,6 +721,7 @@ void draw_owner(const struct subengine *sub) {
     OwnerId = sub != NULL ? (uint64_t)(uintptr_t)sub ^ ((uint64_t)(uintptr_t)sub->u6C.ptr * 0x9E3779B97F4A7C15ULL) : 0;
     OwnerPart = 0;
     OwnerMesh = 0;
+    OwnerAnchored = 0;
     gfx_mark_owner(OwnerId);
     /* a player's hero, for the launcher's examples to look at (gfx_psx_model): the game's own word for which model is one, in
        every game, whatever it rides */
@@ -747,6 +749,18 @@ void draw_owner(const struct subengine *sub) {
 void draw_owner_part(const void *mesh) {
     OwnerPart++;
     OwnerMesh = (uint64_t)(uintptr_t)mesh;
+    /* its first part's origin, where the game has just placed it, is the object's place on the screen, whatever mesh it shows
+       (follow_owners) */
+    if (OwnerId != 0 && !OwnerAnchored) {
+        static const SVECTOR origin;
+        ViewPoint o;
+
+        OwnerAnchored = 1;
+        project_point(&origin, &o);
+        if (o.w > 1) {
+            gfx_mark_anchor(o.x, o.y);
+        }
+    }
 }
 
 /* Real depth for what's drawn next, in the current view's own range: views draw in the order of their place in the table. */

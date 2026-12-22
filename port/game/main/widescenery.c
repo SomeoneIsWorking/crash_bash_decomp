@@ -1767,6 +1767,9 @@ static void draw_crashball_pipe_end(const map_enviroment *scene, MATRIX *view) {
         return;
     }
     CrashballPipeEnd = *left;
+    /* the left one's own model, unlit: as its player is scored on it shows a lit one, whose faces aren't the ones listed, so that goal's light would flash
+       on the right too */
+    CrashballPipeEnd.entity = scene->placements[CRASHBALL_LEFT_PIPE].entity;
     CrashballPipeEnd.next = NULL;
     CrashballPipeEnd.XYZ = scene->subs[CRASHBALL_RIGHT_PIPE].XYZ;
     memset(&mirror, 0, sizeof(mirror));
