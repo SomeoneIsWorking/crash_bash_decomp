@@ -16,6 +16,9 @@ the program. The game's own C has three hooks for it: `draw_owner` and `draw_end
 | `remaster.c`, `remaster.h` | The snapshot of each hero and the drawing of its new model in its place |
 | `model.c`, `model.h` | A hero's new model (a glTF, Nitro-Fueled's, or a stand-in), and the props' list |
 | `nitro.c`, `nitro.h` | Nitro-Fueled's archives, models and pictures read |
+| `skin.c`, `simplify.c` | A surface on the game's own shape (The floors), and a model brought down to fewer triangles |
+| `creature.c`, `havok.c` | Nitro-Fueled's creatures and their own animations (Life) |
+| `../platform/liquid_hlsl.h` | The water, goo and lava, for the renderer's fragment shader (Water, goo and lava) |
 | `lzma.c`, `lzma.h` | The LZMA decoder those archives need |
 | `tools/` | For looking into Nitro-Fueled's files: `nfview.c`, `nfmat.py`, `pak.py` |
 
@@ -594,8 +597,8 @@ What plays is the game's own, or stands exactly where the game has it; what's ar
 (The floors named as the game's in this list, round or moving ones a sheet can't follow, have new surfaces since: The floors, below.)
 
 In all of them the heroes that ride or hold something (a pogo stick, a kart, a bear, a tank, a mount, a jet, Ballistix's craft)
-are the game's models, as are the balls, shots, pickups and effects. Water and lava sheets are still pictures. What the helpers who laid the families out asked for, and isn't
-made: a moving picture for water and lava, a
+are the game's models, as are the balls, shots, pickups and effects. Water and lava were still pictures until Water, goo and lava, below. What the helpers who laid the families out asked for, and isn't
+made: a
 piece that glows unlit, `tilt=` and `roll=` on a model with a box.
 
 What the heroes ride was missing for a while and nobody had noticed: the bear cubs of Polar Push and the Bearminator, Ballistix's
@@ -679,6 +682,60 @@ user's settings once each, 25 of the 26 (all but Metal Fox's crystal arena; the 
 (15.0 s, 10.0 s a crystal arena). Tilt Panic took 17.8 s, its crystal arena 10.6 s and Splash Dash 16.5 s; not run again, so whether
 that's the floors isn't known. The play tests' bosses and modes pass with it on, and with it off the picture is the same to the
 pixel (modes 0, 18, 25 and 30). None of it played by hand.
+
+### Water, goo and lava
+
+The user's word (2026-12-22): the scenes looked too still, the water ones most; real waves and water as Nitro-Fueled has, the green
+goo the same, "more life and more crash bandicoot-ness to it all". A sheet or a surface with `liquid=` is worked out at each pixel in
+the renderer's fragment shader (`liquid_hlsl.h`; the same in GLSL in `shaders/gfx.frag`), in the colour of the line's `tint=` and `shade=`:
+
+| `liquid=` | What it is | Where |
+| --- | --- | --- |
+| `water` | Waves of four lengths and ripples on them, paler towards what stands in it, foam that laps round that and on the crests, a net of light, the sun's glints | Polar Push, Ballistix's sunset court, the Bearminator's sea |
+| `pond` | The same, nearly still | The swamps, the ice caves |
+| `goo` | Thick and folding, with bubbles that swell and burst | Toxic Dash, and what rises out of its middle |
+| `lava` | Plates of crust drifting on what's hot | Dante's Dash, Papu's pit |
+| `whirl` | Water going round its model's middle, with arms of foam | Splash Dash |
+
+- **What's about it is seen in it** (`mirrored`): a ray from the point is followed through the world's depths, and where it meets
+  something the last picture is read there; else the sky's two colours (an `air BANK LEVEL ABOVE [PLAY]` line after the arena's
+  `look`). The depths are the world's without the liquids (`UnderDepth`, `draw_eye` a second time), which also say how deep a liquid
+  is at a pixel, for the foam and the shallows. Both only in a frame that has a liquid.
+- **They stay put as the view moves**: the arena's place in the view goes with each frame (`gfx_liquid`, `liquid_place`), and between two
+  frames as the picture does.
+- **Light under water**: PLAY of an `air` line has the net of light play on everything there (Beach Ball, Splash Dash's crystal arena).
+- A liquid's faces are told by `gfx_sway`'s number below nought, which also has what floats bob (`bob=N`).
+- Two faults of the far skies found on the way. A sky's sheet reached past the game's 16 bits and folded back over itself, in fine
+  lines (`place_point` stops at the end now); and mountains cast their shadows on it (no shadow past 13,000 from the eye).
+
+### Life
+
+Nitro-Fueled's own creatures, moving as they do there: about 410 of them, with things that drift in the air, in 60 arenas.
+
+- **Their animations are read** (`havok.c`): each creature's `anims/.../NAME.hka` is a Havok 2014 packed file of all its moves by name
+  (24 for the monkey), each bone's place and turn on splines. `hka.py` in `scratch/nf/` lists a file's moves. Which bone a
+  track is for isn't in many of the files (their skeletons are cut down): the tracks are the model's skeleton walked from its root,
+  the bones beside each other by name, as every file that does say has them (`bones_of`).
+- **`act=MOVE[/MOVE...]`** on a placed line makes it a creature: its moves played one after another in no order, a quarter of a second from
+  one to the next, no two in step (`creature_pose`). `pace=N` is how fast. **`go=KIND,ACROSS,AWAY,UP,SECONDS[,PHASE[,TOOK]]`** has any piece
+  go somewhere: `round`, `there` (and back), `past`, `leap` (out of the water), `float`, `fall` (a leaf).
+- **`motes=KIND,N,R,G,B[,SIZE]`** with `- -` for the file: `snow`, `embers`, `fireflies`, `bubbles`, `dust` in the line's box.
+- They go by the game's own count of frames, only draw, and nothing of the game's knows of them. One that can't be read is left out.
+- The cast (`scratch/nf/life.py` writes the lines): monkeys, tribesmen and Aku Aku in the jungle, penguins and sharks in parkas by the
+  ice, gangster rats in the drains, knights and wizards at the fair, Cortex's lab men in the works, vultures and snakes in the desert,
+  slimes in the goo, orcas, sharks and flying fish in the sea, chickens everywhere. Three of the lab men (`Lab_Prince`, `Lab_Robot`,
+  `Lab_Electric`) and `SpaceChicken` don't come out right, and `T141_SingingFish` and the butterfly have no animations.
+- `CRASHBASH_REMASTER_LIFE=0` leaves them out, for what they cost: 1 to 2 ms a frame.
+
+**What paid for them.** Jungle Bash was at the limit, and went from 15.5 s to 21.9 s of 15. Now a placed piece's triangles go by how big
+it is on the screen (`detail_for`: far towers had 10,000 each, a barrel 3,600), a crate has 2,000 at most and a hero 7,000 (13,600
+before), and a crate's points are placed and lit once for all of a frame's (`BakeAs`). The jungle's models take 13.5 ms a frame, from 24.
+A picture's vertices are made by as many threads as half the processor's (four before). Eight arenas were timed once each at the user's
+settings: seven were within a second of full speed (Jungle Bash 15.0 s of 15), and Jungle Bash's night arena was not, 12.1 s of 10 and
+then 17.2 s on a laptop that had been working all day. The user's word: not to worry about timings, they'll tune it later. If it is to be:
+`detail_for`'s 8000, `HERO_TRIS`, and `scratch/nf/prof.sh MODE` for what a frame costs.
+The play tests' bosses (4) and modes (39) pass with it on, and with it off the picture is the same to the pixel (modes 0, 18, 25 and 30).
+Linux compiles, not run. Seen in shots only, none of it played by hand.
 
 The props' table (`REMASTER_MAX_PROPS`) holds 8,000; the built-in lines make about 5,600, a line of a range of models one for
 each. A line past the table's end isn't read, and the log says so once.

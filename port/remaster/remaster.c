@@ -19,6 +19,7 @@
 #include "model.h"
 #include "nitro.h"
 #include "pose.h"
+#include "creature.h"
 #include "remaster.h"
 #include "skin.h"
 
@@ -853,6 +854,9 @@ typedef struct {
                              pieces) is over what's behind it and under what's in front; and no rim of light, which is a hero's */
     int leaves;           /* its faces show from both sides */
     int stands;           /* a piece of an arena that stands on its ground: darker towards its foot, where less of the sky reaches */
+    int liquid;           /* its faces are a liquid's (gfx_liquid), of this colour */
+    float wet[3];
+    float bob;            /* it floats (gfx_sway) */
     int prop;             /* not a hero: a decal is lifted off the faces under it, and a part with no picture left out */
 } Fit;
 
@@ -877,6 +881,10 @@ static void place_point(const RemasterMesh *m, const Fit *f, int v, SVECTOR *at)
     x += f->cx;
     up = f->foot - up;
     z += f->cz;
+    /* (what's past the game's 16 bits is at their end, not round at the other: a sky's sheet folded back over itself, in lines) */
+    x = x < -32767 ? -32767 : x > 32767 ? 32767 : x;
+    up = up < -32767 ? -32767 : up > 32767 ? 32767 : up;
+    z = z < -32767 ? -32767 : z > 32767 ? 32767 : z;
     at->vx = (s16)(int)(x + (x < 0 ? -0.5f : 0.5f));
     at->vy = (s16)(int)(up + (up < 0 ? -0.5f : 0.5f));
     at->vz = (s16)(int)(z + (z < 0 ? -0.5f : 0.5f));
@@ -1110,13 +1118,58 @@ static int faces_sun(const ViewPoint *a, const ViewPoint *b, const ViewPoint *c,
     return out > 0 ? to > 0 : to < 0;
 }
 
+/* The crates' (and the fruits'): a model drawn many times over a frame, each turned the same, has its points placed and lit once for all
+   of them, under its line. -1: what's drawn is by itself */
+static int BakeAs = -1;
+
+/* Where the arena is in the view, for its liquids to stay put as the view moves: the frame's first liquid piece's model's own place,
+   or, for the light under water alone, its first piece's */
+static void liquid_place(const RemasterObject *o, int liquid) {
+    static u32 at;
+    static int by_liquid;
+    float m[3][3], in[3][3], rows[12], det;
+    int i, j;
+
+    if (at == FrameNo && (by_liquid || !liquid)) {
+        return;
+    }
+    at = FrameNo;
+    by_liquid = liquid;
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 3; j++) {
+            m[i][j] = (float)o->view.m[i][j] / 4096;
+        }
+    }
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 3; j++) {
+            int a = (j + 1) % 3, b = (j + 2) % 3, c = (i + 1) % 3, d = (i + 2) % 3;
+
+            in[i][j] = m[a][c] * m[b][d] - m[a][d] * m[b][c];
+        }
+    }
+    det = m[0][0] * in[0][0] + m[0][1] * in[1][0] + m[0][2] * in[2][0];
+    if (det > -1e-6f && det < 1e-6f) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        float up = i == 1 ? -1.0f : 1.0f; /* (the game's y is down) */
+
+        for (j = 0; j < 3; j++) {
+            rows[i * 4 + j] = up * in[i][j] / det * (j < 2 ? Squash[j] : 1);
+        }
+        rows[i * 4 + 3] = -up * (in[i][0] * (float)o->view.t[0] + in[i][1] * (float)o->view.t[1] + in[i][2] * (float)o->view.t[2]) / det;
+    }
+    gfx_liquid(rows, Lit->level, Lit->high, Lit->play);
+}
+
 static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit *f, int key, uint64_t name, int slot) {
     static ViewPoint *proj;
     static u32 *colour_room;
     static uint8_t *yet_room;
     static signed char *normal_room;
     static int room;
-    Baked *baked = slot >= 0 && slot < REMASTER_MAX_PROPS ? baked_piece(slot, o, m, f) : NULL;
+    const int keep = slot >= 0 ? slot : BakeAs;
+    Baked *baked = keep >= 0 && keep < REMASTER_MAX_PROPS ? baked_piece(keep, o, m, f) : NULL;
     u32 *colour;
     uint8_t *lit_yet;
     signed char *normal;
@@ -1184,6 +1237,9 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
             return;
         }
     }
+    if (f->liquid || (f->prop && f->each && Lit->play > 0)) {
+        liquid_place(o, f->liquid != 0);
+    }
     StageTime[0] -= gfx_now_ms();
     StageCount[0] += m->nvert;
     StageCount[1] += m->ntri;
@@ -1243,7 +1299,7 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
         /* a prop's decal (a crate's lettering, a picture with see-through texels) drawn a little nearer than the faces it lies on, so the
            two don't flicker through each other */
         float lift = f->prop && img != NULL && img->cutout ? 0.004f : 0;
-        int solid = img != NULL && !img->cutout && !f->leaves;
+        int solid = img != NULL && !img->cutout && !f->leaves && !f->liquid;
 
         /* a prop's part with no picture when it has others is what's not read (a blob shadow's material in another level's archive):
            left out rather than drawn white */
@@ -1272,7 +1328,7 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                     /* turned away: only its shadow, if the sun's on it. Not a piece of an arena's (CRASHBASH_REMASTER_BACKS=1: those
                        too, for a test): its faces towards the eye stop the sun nearly as well, the sun being behind the eye, and
                        an arena's were an eighth of a frame's triangles, each of which the renderer sorts and builds like any other */
-                    if (baked != NULL) {
+                    if (baked != NULL && f->each) {
                         static int backs = -1;
 
                         if (backs < 0) {
@@ -1333,6 +1389,11 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                     lit_yet[i[j]] = 1;
                     light_point(o, m, f, unsquash, (int)i[j], light, &normal[i[j] * 3]);
                     colour[i[j]] = lit(m->rgba[i[j]], light, tex != NULL);
+                    if (f->liquid) {
+                        int r = (int)(f->wet[0] * 255), g = (int)(f->wet[1] * 255), b = (int)(f->wet[2] * 255);
+
+                        colour[i[j]] = (u32)(r > 255 ? 255 : r) | (u32)(g > 255 ? 255 : g) << 8 | (u32)(b > 255 ? 255 : b) << 16;
+                    }
                 }
             }
             if (f->each) {
@@ -1378,7 +1439,10 @@ static void draw_mesh(const RemasterObject *o, const RemasterMesh *m, const Fit 
                 uv[j * 2 + 1] = tex != NULL ? w * (float)img->h : 0;
             }
             StageCount[2]++;
-            if (f->sway > 0) {
+            if (f->liquid || f->bob > 0) {
+                sway[0] = sway[1] = sway[2] = (unsigned char)(256 - (f->liquid ? f->liquid : 100 + (int)(27 * (f->bob > 1 ? 1 : f->bob))));
+            }
+            if (f->sway > 0 || f->liquid || f->bob > 0) {
                 gfx_sway(sway);
             }
             draw_remaster_tri(layer, q, rgba, normals, tex, uv, name, t, solid, 0, had ? was : NULL);
@@ -1832,7 +1896,190 @@ static void draw_skin(const RemasterObject *o, const RemasterFit *fit, int prop,
     memcpy(f.tint, fit->tint, sizeof(f.tint));
     f.back = fit->back;
     f.each = f.prop = 1;
+    f.liquid = fit->liquid;
+    memcpy(f.wet, fit->wet, sizeof(f.wet));
+    f.bob = fit->bob;
     draw_mesh(o, &made[at].mesh, &f, 16 + remaster_prop_pictures(prop), name, others ? -1 : prop);
+}
+
+/* Small lights in the air of an arena ("motes="): snow, embers, fireflies, bubbles, dust, each a card of the soft glow that faces the eye.
+   Where each is goes by the time alone, so nothing's kept from one frame to the next but the time before. */
+static float mote_chance(int a, int b) {
+    u32 h = (u32)a * 0x9E3779B1u ^ (u32)b * 0x85EBCA77u;
+
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 13;
+    return (float)(h & 0xFFFF) / 65536.0f;
+}
+
+/* Mote i then: its place in the box (0 to 1 each way, up from its floor), and how bright; its number of times round so far, as one that's
+   gone round isn't where it was */
+static int mote_at(int kind, int i, float t, const float size[3], float at[3], float *bright) {
+    float a = mote_chance(i, 1), b = mote_chance(i, 2), c = mote_chance(i, 3), d = mote_chance(i, 4), speed, up;
+    int round;
+
+    *bright = 0.55f + 0.45f * d;
+    if (kind == REMASTER_FIREFLIES || kind == REMASTER_DUST) {
+        float slow = kind == REMASTER_DUST ? 0.35f : 1;
+
+        at[0] = a + sinf(t * (0.31f + 0.2f * d) * slow + a * 40) * 260 / size[0] + sinf(t * 1.3f * slow + b * 40) * 60 / size[0];
+        at[1] = b + sinf(t * (0.43f + 0.3f * c) * slow + c * 40) * 120 / size[1];
+        at[2] = c + cosf(t * (0.27f + 0.2f * b) * slow + d * 40) * 260 / size[2];
+        if (kind == REMASTER_FIREFLIES) {
+            up = sinf(t * (1.1f + d) + a * 50);
+            *bright = up > 0 ? up * up : 0;
+        }
+        return 0;
+    }
+    speed = (kind == REMASTER_SNOW ? 230 + 190 * d : kind == REMASTER_EMBERS ? 260 + 330 * d : 190 + 170 * d) / size[1];
+    up = b + t * speed;
+    round = (int)floorf(up);
+    up -= (float)round;
+    a = mote_chance(i, 10 + round % 1000);
+    c = mote_chance(i, 2010 + round % 1000);
+    at[0] = a + sinf(t * (0.7f + d) + a * 30) * (kind == REMASTER_BUBBLES ? 25 : 90) / size[0];
+    at[1] = kind == REMASTER_SNOW ? 1 - up : up;
+    at[2] = c + cosf(t * (0.6f + b) + c * 30) * (kind == REMASTER_BUBBLES ? 25 : 90) / size[2];
+    if (kind == REMASTER_EMBERS) {
+        *bright *= (1 - up) * (0.7f + 0.3f * sinf(t * 14 + a * 60));
+    }
+    *bright *= up < 0.06f ? up / 0.06f : up > 0.94f ? (1 - up) / 0.06f : 1;
+    return round;
+}
+
+static void draw_motes(const RemasterObject *o, const RemasterFit *fit, int prop, uint64_t name) {
+    static const float Corner[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+    static const int Tri[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
+    const RemasterImage *glow = remaster_burst_image(REMASTER_BURST_GLOW);
+    const float *b = fit->box, size[3] = { b[1] - b[0], b[3] - b[2], b[5] - b[4] };
+    float t = (float)((double)(platform_vblanks() % 21600000) / 60.0) * fit->pace, pcx, pcy, pd, len[2], edge[4];
+    const GfxTex *tex;
+    MATRIX before;
+    int i, k, j;
+
+    if (glow == NULL || size[0] <= 0 || size[1] <= 0 || size[2] <= 0) {
+        return;
+    }
+    tex = gfx_texture_art(0x52454D4C414D5030ULL, glow->rgba, glow->w, glow->h, glow->w, glow->h);
+    view_get(&before);
+    view_set_rotation(&o->view);
+    view_set_translation(&o->view);
+    view_get_projection(&pcx, &pcy, &pd);
+    gfx_screen_edges(edge);
+    for (i = 0; i < 2; i++) {
+        len[i] = __builtin_sqrtf((float)o->view.m[i][0] * (float)o->view.m[i][0] + (float)o->view.m[i][1] * (float)o->view.m[i][1] +
+                                 (float)o->view.m[i][2] * (float)o->view.m[i][2]) / 4096.0f;
+    }
+    draw_depth(1);
+    for (i = 0; i < fit->motes; i++) {
+        float at[3], bright, now[12], half, hx, hy;
+        ViewPoint c;
+        SVECTOR p;
+        u32 rgba = 0xFF000000u;
+
+        mote_at(fit->mote_kind, i + prop * 977, t, size, at, &bright);
+        if (bright <= 0.02f) {
+            continue;
+        }
+        p.vx = (s16)(int)(b[0] + at[0] * size[0]);
+        p.vy = (s16)(int)(-b[2] - at[1] * size[1]);
+        p.vz = (s16)(int)(b[4] + at[2] * size[2]);
+        p.pad = 0;
+        project_point_plain(&p, &c);
+        if (c.w <= 200 || c.x < edge[0] || c.x > edge[1] || c.y < edge[2] || c.y > edge[3]) {
+            continue;
+        }
+        half = fit->mote[3] * (0.6f + 0.8f * mote_chance(i, 7));
+        hx = half * len[0] * pd / c.w;
+        hy = half * len[1] * pd / c.w;
+        for (k = 0; k < 3; k++) {
+            int level = (int)(fit->mote[k] * 1.28f * bright);
+
+            rgba |= (u32)(level < 0 ? 0 : level > 255 ? 255 : level) << (k * 8);
+        }
+        for (k = 0; k < 4; k++) {
+            now[k * 3] = c.x + Corner[k][0] * hx;
+            now[k * 3 + 1] = c.y + Corner[k][1] * hy;
+            now[k * 3 + 2] = c.w;
+        }
+        for (j = 0; j < 2; j++) {
+            ViewPoint q[3];
+            float uv[6];
+
+            for (k = 0; k < 3; k++) {
+                int n = Tri[j][k];
+
+                q[k] = c;
+                q[k].x = now[n * 3];
+                q[k].y = now[n * 3 + 1];
+                uv[k * 2] = Corner[n][0] > 0 ? (float)tex->w - 1 : 1;
+                uv[k * 2 + 1] = Corner[n][1] > 0 ? (float)tex->h - 1 : 1;
+            }
+            draw_remaster_glow(o->layer + 1, q, rgba, tex, uv, name, i * 2 + j, NULL);
+        }
+    }
+    draw_depth(0);
+    view_set_rotation(&before);
+    view_set_translation(&before);
+}
+
+/* A creature (creature.c): where it is on its way, as it's posed now */
+static void draw_creature(const RemasterObject *o, const RemasterMesh *m, const RemasterFit *fit, int prop, uint64_t name) {
+    float seconds = (float)((double)(platform_vblanks() % 21600000) / 60.0), k, l, sn, cs;
+    static int life = -1;
+    CreaturePlace at;
+    const RemasterMesh *now;
+    Fit f;
+
+    /* (CRASHBASH_REMASTER_LIFE=0: none of them, a test's, for what they cost) */
+    if (life < 0) {
+        const char *e = getenv("CRASHBASH_REMASTER_LIFE");
+
+        life = e == NULL || e[0] != '0';
+    }
+    if (!life) {
+        return;
+    }
+    creature_place(&at, fit, seconds, prop);
+    if (!at.seen || (now = fit->acts > 0 ? creature_pose(prop, m, fit, seconds) : m) == NULL) {
+        return;
+    }
+    k = (fit->box[3] - fit->box[2]) / fmaxf(fit->max[1] - fit->min[1], 1e-6f) * fit->size;
+    memset(&f, 0, sizeof(f));
+    f.cx = (fit->box[0] + fit->box[1]) / 2 + at.at[0];
+    f.foot = -fit->box[2] - at.at[1];
+    f.cz = (fit->box[4] + fit->box[5]) / 2 + at.at[2];
+    f.kx = f.ky = f.kz = k;
+    f.my = fit->min[1];
+    f.liquid = 0;
+    sn = sinf(fit->turn * 3.14159265f / 180);
+    cs = cosf(fit->turn * 3.14159265f / 180);
+    f.tc = f.rc = 1;
+    if (at.turns && (l = sqrtf(at.way[0] * at.way[0] + at.way[1] * at.way[1])) > 0) {
+        /* (a model's front is towards the eye: its turn is from there) */
+        float up = atanf(at.climb), x = at.way[0] / l, z = at.way[1] / l;
+
+        sn = x;
+        cs = -z;
+        f.tc = cosf(up * z), f.ts = sinf(up * z);
+        f.rc = cosf(up * x), f.rs = sinf(up * x);
+    }
+    f.sn = sn;
+    f.cs = cs;
+    if (fit->acts == 0) {
+        /* (a creature's own middle is its model's nought; a piece's is its extent's) */
+        float mx = (m->min[0] + m->max[0]) / 2, mz = (m->min[2] + m->max[2]) / 2;
+
+        f.mx = mx * cs + mz * sn;
+        f.mz = -mx * sn + mz * cs;
+    }
+    f.shade = fit->shade;
+    memcpy(f.tint, fit->tint, sizeof(f.tint));
+    f.back = fit->back;
+    f.each = f.prop = 1;
+    f.leaves = fit->leaves;
+    draw_mesh(o, now, &f, 16 + remaster_prop_pictures(prop), name, -1);
 }
 
 static void draw_placed(const RemasterObject *o) {
@@ -1874,11 +2121,19 @@ static void draw_placed(const RemasterObject *o) {
         Fit f;
         int j;
 
+        if (fit->motes > 0) {
+            draw_motes(o, fit, i, ((uint64_t)(uintptr_t)o->sub + (uint64_t)i * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D4D4F544553ULL);
+            continue;
+        }
         if (m == NULL) {
             continue;
         }
         if (fit->skin > 0) {
             draw_skin(o, fit, i, ((uint64_t)(uintptr_t)o->sub + (uint64_t)i * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D534B494E21ULL);
+            continue;
+        }
+        if (fit->acts > 0 || fit->goes > 0) {
+            draw_creature(o, m, fit, i, ((uint64_t)(uintptr_t)o->sub + (uint64_t)i * 0x100000001B3ULL) * 0x9E3779B97F4A7C15ULL ^ 0x52454D4C49464521ULL);
             continue;
         }
         if (fit->sky > 0) {
@@ -1920,6 +2175,9 @@ static void draw_placed(const RemasterObject *o) {
         f.back = fit->back;
         f.sway = fit->sway;
         f.height = e[1];
+        f.liquid = fit->liquid;
+        memcpy(f.wet, fit->wet, sizeof(f.wet));
+        f.bob = fit->bob;
         f.each = 1;
         f.prop = 1;
         f.stands = fit->tilt == 0 && fit->roll == 0 && e[1] > 150 && !fit->leaves;
@@ -2176,8 +2434,10 @@ static void draw_new(const RemasterObject *o) {
             return;
         }
     }
+    BakeAs = o->prop;
     draw_mesh(o, m, &f, o->prop >= 0 ? 16 + remaster_prop_pictures(o->prop) : o->hero,
               (uint64_t)(uintptr_t)o->sub * 0x9E3779B97F4A7C15ULL ^ 0x52454D4153544552ULL, -1);
+    BakeAs = -1;
 }
 
 static void snoop_done(void) {

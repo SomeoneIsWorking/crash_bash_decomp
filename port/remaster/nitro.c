@@ -1074,7 +1074,7 @@ static int read_skeleton(const Igz *g, RemasterMesh *m) {
     uint32_t sk, n, i, nm;
     uint64_t list, arr, inv;
     short *slot = NULL; /* each list place's among the matrices */
-    int ok = 0;
+    int ok = 0, k;
 
     if (!igz_first(g, "igSkeleton2", &sk)) {
         return 0;
@@ -1091,7 +1091,10 @@ static int read_skeleton(const Igz *g, RemasterMesh *m) {
     m->bone_name = calloc(nm, sizeof(*m->bone_name));
     m->bone_parent = malloc(sizeof(short) * nm);
     m->bone_at = calloc(nm, sizeof(float) * 3);
-    if (slot == NULL || m->bone_name == NULL || m->bone_parent == NULL || m->bone_at == NULL) {
+    m->bone_order = calloc(nm, sizeof(short));
+    m->bone_back = calloc(nm, sizeof(float) * 12);
+    if (slot == NULL || m->bone_name == NULL || m->bone_parent == NULL || m->bone_at == NULL || m->bone_order == NULL ||
+        m->bone_back == NULL) {
         goto done;
     }
     for (i = 0; i < nm; i++) {
@@ -1112,6 +1115,11 @@ static int read_skeleton(const Igz *g, RemasterMesh *m) {
         m->bone_parent[at] = (short)(parent >= 0 && parent < (int32_t)i && slot[parent] < at ? slot[parent] : -1);
         SDL_strlcpy(m->bone_name[at], name < g->tstr_n ? g->strs[name] : "", sizeof(m->bone_name[at]));
         memcpy(mat, igz_at(g, inv, (uint64_t)nm * 64) + (size_t)at * 64, sizeof(mat));
+        m->bone_order[at] = (short)i;
+        for (k = 0; k < 9; k++) {
+            m->bone_back[at * 12 + k] = mat[k % 3 * 4 + k / 3]; /* (its rows are the file's columns) */
+        }
+        memcpy(&m->bone_back[at * 12 + 9], &mat[12], sizeof(float) * 3);
         q = &m->bone_at[at * 3];
         /* where the joint is: the inverse's fourth row turned back by its first three (z up and facing +x, in centimetres, to
            y up and facing +z, in metres, as the points are) */
@@ -1127,6 +1135,10 @@ done:
         free(m->bone_name);
         free(m->bone_parent);
         free(m->bone_at);
+        free(m->bone_order);
+        free(m->bone_back);
+        m->bone_order = NULL;
+        m->bone_back = NULL;
         m->bone_name = NULL;
         m->bone_parent = NULL;
         m->bone_at = NULL;
@@ -2034,6 +2046,25 @@ const char *nitro_folder(void) {
         }
     }
     return path;
+}
+
+int nitro_read_move(RemasterMove *m, const char *archive, const char *file, const char *move, const char *dir) {
+    Sources *list = dir != NULL ? sources_in(dir) : NULL;
+    Pak *k = list != NULL ? kept_source(list, archive) : NULL;
+    const PakFile *f = k != NULL ? pak_find(k, file) : NULL;
+    uint8_t *b = f != NULL ? pak_read(k, f) : NULL;
+    int ok;
+
+    memset(m, 0, sizeof(*m));
+    ok = b != NULL && havok_read(m, b, f->size, move);
+    if (!ok) {
+        remaster_note("remaster: %s's %s has no move %s that can be read%s", archive, file, move, b != NULL ? "; it has:" : "");
+        if (b != NULL) {
+            havok_read(m, b, f->size, NULL);
+        }
+    }
+    free(b);
+    return ok;
 }
 
 uint32_t *nitro_read_image(const char *archive, const char *file, const char *dir, int *w, int *h) {

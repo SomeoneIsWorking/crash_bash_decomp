@@ -422,6 +422,8 @@ void remaster_mesh_free(RemasterMesh *m) {
     free(m->bone_name);
     free(m->bone_parent);
     free(m->bone_at);
+    free(m->bone_order);
+    free(m->bone_back);
     free(m->skin_bone);
     free(m->skin_share);
     memset(m, 0, sizeof(*m));
@@ -630,6 +632,8 @@ static int read_bear(RemasterMesh *m) {
     return 0;
 }
 
+#define HERO_TRIS 7000 /* the most a hero or a boss has */
+
 static void load_hero(int i) {
     size_t size = 0;
     void *glb;
@@ -647,6 +651,8 @@ static void load_hero(int i) {
         remaster_mesh_free(&Meshes[i]);
         if (i + 1 == REMASTER_BEAR ? read_bear(&Meshes[i]) : nitro_read_hero(&Meshes[i], i + 1, nitro_folder())) {
             Source[i] = "Nitro-Fueled";
+            /* (13,600 of them for a figure two hundred pixels tall, four at a time, was a quarter of what a frame had to draw) */
+            remaster_mesh_simplify(&Meshes[i], HERO_TRIS);
         } else if (getenv("CRASHBASH_REMASTER_STANDINS") != NULL) {
             /* a stand-in only when asked for, to see the layer working without any art */
             remaster_mesh_free(&Meshes[i]);
@@ -701,6 +707,7 @@ typedef struct {
     float ground;      /* "ground=N": the file is a ground's picture, and the piece a floor of it, N copies across, with a rim "rim=W"
                           wide, coloured "tint=R,G,B" (ground_mesh) */
     float rim, tint[3];
+    char acts[160];    /* "act=": its moves' names */
     int most;          /* "most=N": drawn with so many triangles at most (0: REMASTER_SCENERY_TRIS), for one put in many places or far off */
     int built_in;      /* one of the built-in lines, not the player's: a model's placed pieces are all of the one or of the other */
     int group;         /* the arena it's for (line_group), or 0 */
@@ -771,9 +778,21 @@ static int line_group(int bank, int with) {
    line for a bank takes the first's place (a player's, to try a light). Returns whether the line was a look's. */
 static int add_look(const char *line) {
     RemasterLook l = { 0, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f },
-                       { 0.32f, 0.26f, 0.18f }, 0, 0, { 0, 0, 0 }, 0, 0, 0, { 0, 0, 0 }, { 0, 0, 0 }, { 1, 1, 1 }, { 1, 1, 1 } };
+                       { 0.32f, 0.26f, 0.18f }, 0, 0, { 0, 0, 0 }, 0, 0, 0, { 0, 0, 0 }, { 0, 0, 0 }, { 1, 1, 1 }, { 0, 0, 0 }, { 0, 0, 0 }, 0, { 1, 1, 1 } };
     int clear[3] = { 0, 0, 0 }, i, n;
 
+    if (strncmp(line, "air ", 4) == 0) {
+        /* what an arena's liquids show of its sky, at the horizon and above, and the light under water: after its look */
+        n = sscanf(line + 4, "%d %f,%f,%f %f,%f,%f %f", &l.bank, &l.level[0], &l.level[1], &l.level[2], &l.high[0], &l.high[1], &l.high[2], &l.play);
+        for (i = 0; n >= 7 && i < NumArenas; i++) {
+            if (Arenas[i].bank == l.bank) {
+                memcpy(Arenas[i].level, l.level, sizeof(l.level));
+                memcpy(Arenas[i].high, l.high, sizeof(l.high));
+                Arenas[i].play = l.play;
+            }
+        }
+        return 1;
+    }
     if (strncmp(line, "look ", 5) != 0) {
         return 0;
     }
@@ -789,6 +808,8 @@ static int add_look(const char *line) {
     }
     for (i = 0; i < 3; i++) {
         l.clear[i] = (uint8_t)SDL_clamp(clear[i], 0, 255);
+        l.level[i] = l.haze_much > 0 ? l.haze[i] : (float)l.clear[i] / 255;
+        l.high[i] = (float)l.clear[i] / 255;
     }
     for (i = 0; i < NumArenas && Arenas[i].bank != l.bank; i++) {
     }
@@ -3026,9 +3047,10 @@ static const char *const BuiltIn[] = {
     /* Dot Dash's crystal arena: to here */
     /* Toxic Dash (model bank 167): its pieces, from here */
     "look 167 72 20 0.6,0.95,0.6 6500 12500 0.55 0.05,0.18,0.04 4,16,3 0.9,0.95,0.9",
+    "air 167 0.10,0.22,0.06 0.04,0.09,0.03",
     "167 20488 - -",
     "167 20487 t151_ngin_labs.pak ColorMap,textures@!levels!Crash1!factory!C1_GreenGoo01_C`tga,111.igz "
-    "ground=8.89 tint=120,210,100 shade=0.7 box=-8000,8000,-334,-326,-4500,6500",
+    "liquid=goo ground=8.89 tint=95,215,30 shade=0.75 box=-8000,8000,-334,-326,-4500,6500",
     "167 20487 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Moss_Brick`tga,111.igz "
     "ground=7.27 tilt=90 tint=110,165,120 shade=0.7 box=-8000,8000,1995,2005,3200,8000",
     "167 20487 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T114_Valve.igz whole turn=90 box=-1395,1395,300,2900,3951,6249",
@@ -3054,9 +3076,10 @@ static const char *const BuiltIn[] = {
     /* Toxic Dash: to here */
     /* Toxic Dash's crystal arena (model bank 182): its pieces, from here */
     "look 182 72 20 0.4,0.75,0.45 6500 12500 0.6 0.03,0.13,0.03 2,10,2 0.85,0.92,0.85 0.72,0.85,0.72",
+    "air 182 0.10,0.22,0.06 0.04,0.09,0.03",
     "182 20487-20488 - -",
     "182 20484 t151_ngin_labs.pak ColorMap,textures@!levels!Crash1!factory!C1_GreenGoo01_C`tga,111.igz "
-    "ground=8.89 tint=120,210,100 shade=0.7 box=-8000,8000,-130,-122,-4500,6500",
+    "liquid=goo ground=8.89 tint=95,215,30 shade=0.75 box=-8000,8000,-130,-122,-4500,6500",
     "182 20484 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Moss_Brick`tga,111.igz "
     "ground=7.27 tilt=90 tint=110,165,120 shade=0.7 box=-8000,8000,2199,2209,3200,8000",
     "182 20484 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T114_Valve.igz whole turn=90 box=-1395,1395,504,3104,3951,6249",
@@ -3082,6 +3105,7 @@ static const char *const BuiltIn[] = {
     /* Toxic Dash's crystal arena: to here */
     /* Splash Dash (model bank 168): its pieces, from here */
     "look 168 50 -30 0.7,0.95,1.1 8000 17000 0.5 0.05,0.14,0.2 4,14,20 0.92,0.97,1",
+    "air 168 0.16,0.20,0.26 0.10,0.13,0.18",
     "168 20487 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T_231_Cliff_02.igz "
     "whole turn=105 tint=110,150,170 shade=0.75 box=-9741,-4580,2848,8407,-6959,-1798 back",
     "168 20487 a234_desert_storm.pak models/Levels/Octane/T231_Out_of_Time/T231_Cliff_01.igz "
@@ -3145,6 +3169,7 @@ static const char *const BuiltIn[] = {
     /* Splash Dash: to here */
     /* Splash Dash's crystal arena (model bank 185): its pieces, from here */
     "look 185 80 0 0.4,0.85,0.85 4500 12000 0.75 0.02,0.2,0.24 2,28,34 0.85,1,1 0.8,1,1",
+    "air 185 0.05,0.3,0.3 0.05,0.25,0.28 0.55",
     "185 20487-20493 - -",
     "185 20486 t255_hyper_spaceway.pak ColorMap,textures@!levels!Crash1!jungle!C1_sandtile01_C`tga,111.igz "
     "ground=10.8 tint=70,150,150 shade=0.5 box=-14000,14000,-2604,-2596,-7000,14000 back",
@@ -3448,6 +3473,7 @@ static const char *const BuiltIn[] = {
     /* Crashball's crystal arena: to here */
     /* Beach Ball (model bank 108): its pieces, from here */
     "look 108 75 20 0.85,0.95,1 5500 12000 0.75 0.03,0.22,0.32 4,40,60 0.95,1,1.05 0.85,0.95,1",
+    "air 108 0.1,0.35,0.45 0.1,0.3,0.4 0.4",
     "108 20483 t112_roos_tubes.pak ColorMap,textures@!levels!Crash3!Sea!C3_Sea_MetalTile02_C`tga,111.igz "
     "ground=3.71 tint=255,175,130 shade=0.6 box=-2043,2043,-7,1,-2043,2043",
     "108 20483 t243_electron_avenue.pak ColorMap,textures@!levels!Octane!T243_Electron_Avenue!tiles_C`tga,111.igz "
@@ -3596,6 +3622,7 @@ static const char *const BuiltIn[] = {
     /* Beach Ball: to here */
     /* Beach Ball's crystal arena (model bank 109): its pieces, from here */
     "look 109 22 -55 1.3,0.8,0.5 7000 15000 0.6 0.78,0.45,0.36 150,92,78 1,0.92,0.88 1,0.9,0.85",
+    "air 109 0.95,0.55,0.35 0.45,0.28,0.42",
     "109 20483 t112_roos_tubes.pak ColorMap,textures@!levels!Crash3!Sea!C3_Sea_MetalTile02_C`tga,111.igz "
     "ground=3.71 tint=255,175,130 shade=0.6 box=-2043,2043,-7,1,-2043,2043",
     "109 20483 t243_electron_avenue.pak ColorMap,textures@!levels!Octane!T243_Electron_Avenue!tiles_C`tga,111.igz "
@@ -3639,7 +3666,7 @@ static const char *const BuiltIn[] = {
     "109 20481 - -",
     "109 20485-20487 - -",
     "109 20483 h100_hub_chunk_nsanity_beach.pak ColorMap,textures@!levels!Crash1!jungle!C1_SandWavy_C`tga,111.igz "
-    "ground=12.3 tint=40,110,165 shade=0.75 box=-16000,16000,-114,-106,-7000,17000",
+    "liquid=water ground=12.3 tint=40,110,150 shade=0.8 box=-16000,16000,-114,-106,-7000,17000",
     "109 20483 t112_roos_tubes.pak ColorMap,textures@!levels!Crash3!Sea!C3_Sea_MetalTrim01_C`tga,111.igz "
     "ground=3.86 tilt=90 shade=0.6 box=-2700,2700,-68,-58,-2747,-2653",
     "109 20483 t112_roos_tubes.pak ColorMap,textures@!levels!Crash3!Sea!C3_Sea_MetalTrim01_C`tga,111.igz "
@@ -4085,8 +4112,9 @@ static const char *const BuiltIn[] = {
     /* Sky Balls' crystal arena: to here */
     /* Tilt Panic (model bank 127): its pieces, from here */
     "look 127 62 40 1.05,0.98,0.88 12000 26000 0.3 0.62,0.74,0.92 96,150,215 1,1,1 1,1,1",
+    "air 127 0.80,0.82,0.92 0.55,0.62,0.86",
     "127 20483 a135_rampage_ruins.pak ColorMap,textures@!levels!Octane!T111_Crash_Cove!T111_Waterfall!T111_Waterfall_water_C`tga,111.igz "
-    "ground=20 tint=70,140,215 shade=0.8 box=-22061,21939,-742,-734,-11329,7471",
+    "liquid=water ground=20 tint=70,140,215 shade=0.8 box=-22061,21939,-742,-734,-11329,7471",
     "127 20482 - -",
     "127 20483 a192_the_north_bowl.pak ColorMap,textures@!levels!Octane!Global!Skybox!A192_The_North_Bowl!A192_Skybox_l`tif,100.igz "
     "ground=1 tilt=90 shade=1.0 box=-48061,-61,23257,23267,-16629,31371",
@@ -4116,7 +4144,7 @@ static const char *const BuiltIn[] = {
     "127 20483 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_IceBlock_01.igz whole turn=75 box=7235,8248,-897,429,2192,3206",
     "127 20483 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=15 box=-4361,-3361,-1884,-520,-3529,-2529",
-    "127 20483 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole turn=120 box=-4029,-3693,-526,-266,-3197,-2861",
+    "127 20483 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle turn=120 box=-4029,-3693,-526,-266,-3197,-2861",
     "127 20483 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=60 box=3289,4389,-1999,-498,-3179,-2079",
     "127 20483 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Snowpile.igz whole box=3626,4052,-505,-375,-2830,-2428",
@@ -4125,7 +4153,7 @@ static const char *const BuiltIn[] = {
     "127 20483 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Polar_Pass_BearInIce.igz whole turn=180 box=444,1234,-463,437,811,1531",
     "127 20483 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=30 box=5089,5989,-1770,-542,-1079,-179",
-    "127 20483 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole turn=210 box=5371,5707,-548,-288,-797,-461",
+    "127 20483 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle turn=210 box=5371,5707,-548,-288,-797,-461",
     "127 20483 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=45 box=-3161,-2361,-1655,-563,271,1071",
     "127 20483 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
@@ -4133,8 +4161,9 @@ static const char *const BuiltIn[] = {
     /* Tilt Panic: to here */
     /* Tilt Panic's crystal arena (model bank 147): its pieces, from here */
     "look 147 50 -30 0.55,0.45,0.95 9000 24000 0.45 0.1,0.05,0.25 8,4,20 0.9,0.85,1.05 0.62,0.56,0.88",
+    "air 147 0.30,0.16,0.55 0.10,0.08,0.30",
     "147 20483 a135_rampage_ruins.pak ColorMap,textures@!levels!Octane!T111_Crash_Cove!T111_Waterfall!T111_Waterfall_water_C`tga,111.igz "
-    "ground=20 tint=70,50,150 shade=0.5 box=-22000,22000,-749,-741,-8595,10205",
+    "liquid=water ground=20 tint=70,50,150 shade=0.5 box=-22000,22000,-749,-741,-8595,10205",
     "147 20482 - -",
     "147 20483 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz "
     "whole shade=0.45 tint=200,180,255 box=-14864,-12136,-825,1775,8498,10912",
@@ -4208,8 +4237,9 @@ static const char *const BuiltIn[] = {
     /* Tilt Panic's crystal arena: to here */
     /* Polar Panic (model bank 131): its pieces, from here */
     "look 131 50 -40 0.45,0.6,0.9 9000 22000 0.5 0.02,0.05,0.12 0,0,0 0.85,0.92,1.05 0.55,0.68,0.85",
+    "air 131 0.03,0.10,0.20 0.02,0.10,0.16",
     "131 20482 a135_rampage_ruins.pak ColorMap,textures@!levels!Octane!T111_Crash_Cove!T111_Waterfall!T111_Waterfall_water_C`tga,111.igz "
-    "ground=20 tint=40,85,150 shade=0.55 box=-22051,21949,-754,-746,-11329,7471",
+    "liquid=water ground=20 tint=40,85,150 shade=0.55 box=-22051,21949,-754,-746,-11329,7471",
     "131 20495 - -",
     "131 20482 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole shade=1.0 box=-12338,-10764,-810,690,6025,7417",
     "131 20482 t143_polar_pass.pak models/Levels/Crash1/jungle/T143_Mountain01.igz whole turn=75 shade=1.0 box=-10339,-7809,-810,1601,5456,7986",
@@ -4253,20 +4283,21 @@ static const char *const BuiltIn[] = {
     "whole turn=270 fire lamp=255,150,50,0.95,2.4,0,0,10 box=341,757,-496,64,686,1256",
     "131 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=45 box=-3051,-2251,-1667,-575,171,971",
-    "131 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole turn=150 box=-2819,-2483,-581,-321,403,739",
+    "131 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle turn=150 box=-2819,-2483,-581,-321,403,739",
     "131 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=75 box=2599,3299,-1552,-597,-179,521",
     "131 20482 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Snowpile.igz whole box=2752,3146,-602,-482,-15,357",
     "131 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole box=-5701,-4801,-1782,-554,-1449,-609",
-    "131 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole turn=120 box=-5419,-5083,-560,-300,-1197,-861",
+    "131 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle turn=120 box=-5419,-5083,-560,-300,-1197,-861",
     "131 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=30 box=4949,5749,-1667,-575,-1229,-429",
     /* Polar Panic: to here */
     /* Polar Panic's crystal arena (model bank 152): its pieces, from here */
     "look 152 24 40 1.25,0.78,0.48 9000 24000 0.4 0.8,0.52,0.42 120,70,70 1,0.92,0.88 0.95,0.86,0.86",
+    "air 152 0.95,0.55,0.38 0.62,0.35,0.36",
     "152 20482 a135_rampage_ruins.pak ColorMap,textures@!levels!Octane!T111_Crash_Cove!T111_Waterfall!T111_Waterfall_water_C`tga,111.igz "
-    "ground=20 tint=70,130,140 shade=0.7 box=-22051,21949,-754,-746,-11329,7471",
+    "liquid=water ground=20 tint=70,130,140 shade=0.7 box=-22051,21949,-754,-746,-11329,7471",
     "152 20492 - -",
     "152 20482 h100_hub.pak ColorMap,textures@!levels!Octane!Global!Skybox!H100_Skybox!H100_Skybox_f`tif,100.igz "
     "ground=1 tilt=90 shade=1.0 box=-48051,-51,23245,23255,-16429,31571",
@@ -4314,22 +4345,23 @@ static const char *const BuiltIn[] = {
     "whole turn=270 fire lamp=255,150,50,0.95,2.4,0,0,10 box=341,757,-496,64,686,1256",
     "152 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=45 box=-3051,-2251,-1667,-575,171,971",
-    "152 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole turn=150 box=-2819,-2483,-581,-321,403,739",
+    "152 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle turn=150 box=-2819,-2483,-581,-321,403,739",
     "152 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=75 box=2599,3299,-1552,-597,-179,521",
     "152 20482 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Snowpile.igz whole box=2752,3146,-602,-482,-15,357",
     "152 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole box=-5701,-4801,-1782,-554,-1449,-609",
-    "152 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole turn=120 box=-5419,-5083,-560,-300,-1197,-861",
+    "152 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle turn=120 box=-5419,-5083,-560,-300,-1197,-861",
     "152 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=30 box=4949,5749,-1667,-575,-1229,-429",
     /* Polar Panic's crystal arena: to here */
     /* Melt Panic (model bank 132): its pieces, from here */
     "look 132 75 20 0.55,0.75,0.95 6500 15000 0.55 0.03,0.1,0.16 2,7,12 0.9,0.95,1 0.75,0.85,0.95",
+    "air 132 0.05,0.12,0.18 0.03,0.06,0.10",
     "132 20487 - -",
     "132 20481-20482 - -",
     "132 20488 a135_rampage_ruins.pak ColorMap,textures@!levels!Octane!T111_Crash_Cove!T111_Waterfall!T111_Waterfall_water_C`tga,111.igz "
-    "ground=6.36 tint=25,80,110 shade=0.45 box=-7000,7000,-1004,-996,-4500,7000",
+    "liquid=pond ground=6.36 tint=25,80,110 shade=0.45 box=-7000,7000,-1004,-996,-4500,7000",
     "132 20488 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
     "ground=5 tilt=90 tint=150,200,235 shade=0.55 box=-7000,7000,1395,1405,3800,9400",
     "132 20488 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
@@ -4387,9 +4419,10 @@ static const char *const BuiltIn[] = {
     /* Melt Panic: to here */
     /* Melt Panic's crystal arena (model bank 151): its pieces, from here */
     "look 151 80 -20 0.6,0.95,0.75 6500 15000 0.5 0.03,0.14,0.1 2,10,7 0.92,1,0.95 0.72,0.95,0.85",
+    "air 151 0.04,0.16,0.12 0.02,0.08,0.06",
     "151 20483 - -",
     "151 20481 a135_rampage_ruins.pak ColorMap,textures@!levels!Octane!T111_Crash_Cove!T111_Waterfall!T111_Waterfall_water_C`tga,111.igz "
-    "ground=6.36 tint=25,105,85 shade=0.45 box=-7000,7000,-1004,-996,-4500,7000",
+    "liquid=pond ground=6.36 tint=25,105,85 shade=0.45 box=-7000,7000,-1004,-996,-4500,7000",
     "151 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
     "ground=5 tilt=90 tint=150,235,200 shade=0.55 box=-7000,7000,1395,1405,3800,9400",
     "151 20481 t143_polar_pass.pak ColorMap,textures@!levels!Crash2!Snow!C2_Ice_Wall01_C`tga,111.igz "
@@ -4501,7 +4534,7 @@ static const char *const BuiltIn[] = {
     "134 20482 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=300 sway=0.25 box=4799,5601,625,2325,3999,4801",
     "134 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=30 box=-6200,-4000,-3902,-900,-3800,-1600",
-    "134 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole turn=150 box=-5281,-4919,-925,-645,-2881,-2519",
+    "134 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle turn=150 box=-5281,-4919,-925,-645,-2881,-2519",
     "134 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=75 box=4000,6200,-4002,-1000,-3700,-1500",
     "134 20482 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Snowpile.igz whole box=4821,5379,-1025,-855,-2863,-2337",
@@ -4611,7 +4644,7 @@ static const char *const BuiltIn[] = {
     "150 20482 t143_polar_pass.pak models/Levels/Crash2/Snow/C2_Pine_Tree01.igz whole turn=300 sway=0.25 box=4799,5601,625,2325,3999,4801",
     "150 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=30 box=-6200,-4000,-3902,-900,-3800,-1600",
-    "150 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole turn=150 box=-5281,-4919,-925,-645,-2881,-2519",
+    "150 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle turn=150 box=-5281,-4919,-925,-645,-2881,-2519",
     "150 20482 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=75 box=4000,6200,-4002,-1000,-3700,-1500",
     "150 20482 t143_polar_pass.pak models/Levels/Octane/T143_Polar_Pass/T143_Snowpile.igz whole box=4821,5379,-1025,-855,-2863,-2337",
@@ -4673,9 +4706,10 @@ static const char *const BuiltIn[] = {
     /* Manic Panic's crystal arena: to here */
     /* Swamp Fox (model bank 46): its pieces, from here */
     "look 46 55 -35 0.35,0.55,0.5 8000 15000 0.6 0.02,0.07,0.05 2,6,5 0.85,0.95,0.9 0.55,0.7,0.6",
+    "air 46 0.05,0.09,0.06 0.03,0.05,0.05",
     "46 20482-20485 - -",
     "46 20481 a224_frozen_frenzy.pak ColorMap,textures@!levels!Octane!T223_Deep_Sea_Driving!T223_Metal_floor_Verdigris`tga,111.igz "
-    "ground=5.77 tint=90,150,115 shade=0.45 box=-5000,10000,-4,4,-3000,10000",
+    "liquid=pond ground=5.77 tint=52,92,58 shade=0.62 box=-5000,10000,-4,4,-3000,10000",
     "46 20481 a135_rampage_ruins.pak ColorMap,textures@!levels!Octane!T132_Tiger_Temple!T132_Mud01_C`tga,111.igz "
     "ground=2.59 shade=0.6 box=-5000,-330,22,30,-3000,4400",
     "46 20481 a135_rampage_ruins.pak ColorMap,textures@!levels!Crash3!Prehistoric!C3_PitMud01_C`tga,111.igz "
@@ -4745,21 +4779,21 @@ static const char *const BuiltIn[] = {
     "46 20481 t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/Dragon_Mines_wood_fence_01.igz "
     "whole turn=90 box=4638,4682,96,262,3737,3997",
     "46 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole shade=0.8 box=-2720,-280,20,3020,-414,3014",
+    "whole shade=0.8 box=-3670,-1230,20,3020,-414,3014",
     "46 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=120 shade=0.8 box=-3757,357,20,3620,1443,5557",
+    "whole turn=120 shade=0.8 box=-5057,-943,20,3620,1743,5857",
     "46 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=200 shade=0.8 box=-1871,2471,20,3820,3229,7571",
+    "whole turn=200 shade=0.8 box=-2171,2171,20,3820,4429,8771",
     "46 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=60 shade=0.8 box=-100,4700,20,4220,3500,8300",
+    "whole turn=60 shade=0.8 box=-100,4700,20,4220,4500,9300",
     "46 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=300 shade=0.8 box=2143,6257,20,3620,3443,7557",
+    "whole turn=300 shade=0.8 box=2443,6557,20,3620,4443,8557",
     "46 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=150 shade=0.8 box=3829,8171,20,3820,2529,6871",
+    "whole turn=150 shade=0.8 box=5129,9471,20,3820,3229,7571",
     "46 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=240 shade=0.8 box=4314,8086,20,3320,614,4386",
+    "whole turn=240 shade=0.8 box=5314,9086,20,3320,614,4386",
     "46 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=30 shade=0.8 box=4286,7714,20,3020,-1214,2214",
+    "whole turn=30 shade=0.8 box=5236,8664,20,3020,-1214,2214",
     "46 20481 h100_hub_chunk_glacier_park.pak models/Levels/Crash2/Snow/C2_Dead_Tree01.igz whole shade=0.8 box=-1446,-354,20,2020,4311,5089",
     "46 20481 h100_hub_chunk_glacier_park.pak models/Levels/Crash2/Snow/C2_Dead_Tree01.igz whole turn=90 shade=0.8 box=4930,5670,20,1920,3082,4118",
     "46 20481 h100_hub_chunk_glacier_park.pak models/Levels/Crash2/Snow/C2_Dead_Tree01.igz whole turn=45 shade=0.8 box=-3200,-2000,20,2220,1700,2900",
@@ -4891,9 +4925,10 @@ static const char *const BuiltIn[] = {
     /* Swamp Fox: to here */
     /* Swamp Fox's crystal arena (model bank 51): its pieces, from here */
     "look 51 30 60 0.55,0.5,0.95 8000 15000 0.6 0.1,0.09,0.24 10,9,30 0.9,0.88,1 0.66,0.66,0.92",
+    "air 51 0.06,0.07,0.16 0.03,0.04,0.10",
     "51 20482-20485 - -",
     "51 20481 a224_frozen_frenzy.pak ColorMap,textures@!levels!Octane!T223_Deep_Sea_Driving!T223_Metal_floor_Verdigris`tga,111.igz "
-    "ground=5.77 tint=110,120,200 shade=0.4 box=-5000,10000,-4,4,-3000,10000",
+    "liquid=pond ground=5.77 tint=40,52,120 shade=0.7 box=-5000,10000,-4,4,-3000,10000",
     "51 20481 a135_rampage_ruins.pak ColorMap,textures@!levels!Octane!T132_Tiger_Temple!T132_Mud01_C`tga,111.igz "
     "ground=2.59 tint=200,190,255 shade=0.6 box=-5000,-330,22,30,-3000,4400",
     "51 20481 a135_rampage_ruins.pak ColorMap,textures@!levels!Crash3!Prehistoric!C3_PitMud01_C`tga,111.igz "
@@ -4963,21 +4998,21 @@ static const char *const BuiltIn[] = {
     "51 20481 t142_dragon_mines.pak models/Levels/Octane/T142_Dragon_Mines/Dragon_Mines_Assets/Dragon_Mines_wood_fence_01.igz "
     "whole turn=90 box=4638,4682,96,262,3737,3997",
     "51 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole shade=0.8 box=-2720,-280,20,3020,-414,3014",
+    "whole shade=0.8 box=-3670,-1230,20,3020,-414,3014",
     "51 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=120 shade=0.8 box=-3757,357,20,3620,1443,5557",
+    "whole turn=120 shade=0.8 box=-5057,-943,20,3620,1743,5857",
     "51 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=200 shade=0.8 box=-1871,2471,20,3820,3229,7571",
+    "whole turn=200 shade=0.8 box=-2171,2171,20,3820,4429,8771",
     "51 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=60 shade=0.8 box=-100,4700,20,4220,3500,8300",
+    "whole turn=60 shade=0.8 box=-100,4700,20,4220,4500,9300",
     "51 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=300 shade=0.8 box=2143,6257,20,3620,3443,7557",
+    "whole turn=300 shade=0.8 box=2443,6557,20,3620,4443,8557",
     "51 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=150 shade=0.8 box=3829,8171,20,3820,2529,6871",
+    "whole turn=150 shade=0.8 box=5129,9471,20,3820,3229,7571",
     "51 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=240 shade=0.8 box=4314,8086,20,3320,614,4386",
+    "whole turn=240 shade=0.8 box=5314,9086,20,3320,614,4386",
     "51 20481 a214_temple_turmoil.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Tree_02.igz "
-    "whole turn=30 shade=0.8 box=4286,7714,20,3020,-1214,2214",
+    "whole turn=30 shade=0.8 box=5236,8664,20,3020,-1214,2214",
     "51 20481 h100_hub_chunk_glacier_park.pak models/Levels/Crash2/Snow/C2_Dead_Tree01.igz whole shade=0.8 box=-1446,-354,20,2020,4311,5089",
     "51 20481 h100_hub_chunk_glacier_park.pak models/Levels/Crash2/Snow/C2_Dead_Tree01.igz whole turn=90 shade=0.8 box=4930,5670,20,1920,3082,4118",
     "51 20481 h100_hub_chunk_glacier_park.pak models/Levels/Crash2/Snow/C2_Dead_Tree01.igz whole turn=45 shade=0.8 box=-3200,-2000,20,2220,1700,2900",
@@ -6843,9 +6878,10 @@ static const char *const BuiltIn[] = {
     /* Keg Kaboom's crystal arena: to here */
     /* Papu Pummel (model bank 43): its pieces, from here */
     "look 43 32 20 1.3,0.86,0.55 9000 26000 0.35 0.78,0.36,0.26 70,26,30 1.05,0.95,0.9 1,0.93,0.88",
+    "air 43 0.20,0.08,0.04 0.08,0.03,0.02",
     /* the lava, the pit's walls, the ground round it */
     "43 20531 t113_mystery_caves.pak ColorMap,textures@!levels!Crash3!Prehistoric!C3_Lava01_C`tga,111.igz "
-    "ground=8.89 shade=1.15 box=-16000,16000,-2527,-2519,-9000,14000",
+    "liquid=lava ground=8.89 tint=255,145,45 shade=1 box=-16000,16000,-2527,-2519,-9000,14000",
     "43 20531 t211_inferno_island.pak ColorMap,textures@!levels!Octane!T211_Inferno_Island!Ground_Rocks!T211_GroundLavaDry02_C`tga,111.igz "
     "ground=4.81 tint=255,190,160 shade=0.85 box=-16000,-3500,-4,4,-3488,14000",
     "43 20531 t211_inferno_island.pak ColorMap,textures@!levels!Octane!T211_Inferno_Island!Ground_Rocks!T211_GroundLavaDry02_C`tga,111.igz "
@@ -7228,9 +7264,10 @@ static const char *const BuiltIn[] = {
     /* Big Bad Fox: to here */
     /* Bearminator (model bank 141): its pieces, from here */
     "look 141 46 30 1.05,1.05,1 9000 26000 0.4 0.55,0.82,0.8 120,200,190 1,1,1 1,1,1",
+    "air 141 0.72,0.90,0.86 0.45,0.75,0.75",
     /* the sea, the sky */
     "141 20481 a135_rampage_ruins.pak ColorMap,textures@!levels!Octane!T111_Crash_Cove!T111_Waterfall!T111_Waterfall_water_C`tga,111.igz "
-    "ground=21.8 tint=70,165,175 shade=0.7 box=-24000,24000,-776,-768,-9000,18000",
+    "liquid=water ground=21.8 tint=70,165,175 shade=0.7 box=-24000,24000,-776,-768,-9000,18000",
     "141 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Octane!Global!Skybox!A192_The_North_Bowl!A192_Skybox_l`tif,100.igz "
     "ground=1 tilt=90 shade=1.0 tint=205,255,235 box=-48000,0,23223,23233,-5500,42500",
     "141 20481 a192_the_north_bowl.pak ColorMap,textures@!levels!Octane!Global!Skybox!A192_The_North_Bowl!A192_Skybox_l`tif,100.igz "
@@ -7288,13 +7325,13 @@ static const char *const BuiltIn[] = {
     "141 20481 permanent.pak models/effects/IceChunk.igz whole box=4450,5099,-961,301,4799,5513",
     "141 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=330 box=-4450,-3350,-2033,-532,-2050,-950",
-    "141 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole turn=210 box=-4068,-3732,-539,-279,-1668,-1332",
+    "141 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle turn=210 box=-4068,-3732,-539,-279,-1668,-1332",
     "141 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=50 box=3600,4600,-1918,-554,-1400,-400",
-    "141 20481 t143_polar_pass.pak actors/Octane/Levels/T143_Polar_Pass/Seal.igz whole turn=150 box=3902,4298,-560,-360,-1098,-702",
+    "141 20481 t143_polar_pass.pak actors/Octane/Levels/T143_Polar_Pass/Seal.igz whole act=idle turn=150 box=3902,4298,-560,-360,-1098,-702",
     "141 20481 h100_hub_chunk_glacier_park.pak models/Levels/Octane/H140_Glacier_Park/H140_Glacier_Park_Assets/H140_Glacier_Park_Ice_Block/H140_Glacier_Park_Ice_Block.igz "
     "whole turn=290 box=-4900,-3700,-2148,-510,1700,2900",
-    "141 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole turn=210 box=-4468,-4132,-518,-258,2132,2468",
+    "141 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz whole act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle turn=210 box=-4468,-4132,-518,-258,2132,2468",
     "141 20481 a192_the_north_bowl.pak models/Levels/Octane/T143_Polar_Pass/T143_Polar_Pass_CliffLarge_01_Ice.igz "
     "whole turn=225 tint=230,240,255 box=-17081,-14597,-1072,1605,-1435,1048",
     "141 20481 t141_blizzard_bluff.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_IceBlock_01.igz "
@@ -7471,6 +7508,8 @@ static const char *const BuiltIn[] = {
     "ground=1 skin=1500 like=425939,444440 patch=0.7 worn=450,0.35 shade=0.72 box=-20000,20000,-20000,20000,-20000,20000",
     "167 20482 t133_papus_pyramid.pak ColorMap,textures@!levels!Octane!H110_NSanity_Beach!H110_Checker_C`tga,111.igz "
     "ground=1 skin=291 raise=20 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "167 16384-17535 t142_dragon_mines.pak ColorMap,textures@!levels!Crash1!cave!C1_Lava02_C`tga,111.igz "
+    "ground=1 skin=4000 liquid=goo tint=95,215,30 shade=0.8 box=-20000,20000,-20000,20000,-20000,20000",
     "182 20481 t112_roos_tubes.pak ColorMap,textures@!levels!Octane!Metal!L505_metal_striped_02_C`tga,111.igz "
     "ground=1 skin=900 like=4A480B own=1,1,0,0,1 shade=1.1 box=-20000,20000,-20000,20000,-20000,20000",
     "182 20483 t112_roos_tubes.pak ColorMap,textures@!levels!Octane!Metal!L505_metal_striped_02_C`tga,111.igz "
@@ -7479,6 +7518,8 @@ static const char *const BuiltIn[] = {
     "ground=1 skin=1500 like=484648,454442,444440 patch=0.7 worn=450,0.35 shade=0.72 box=-20000,20000,-20000,20000,-20000,20000",
     "182 20482 t133_papus_pyramid.pak ColorMap,textures@!levels!Octane!H110_NSanity_Beach!H110_Checker_C`tga,111.igz "
     "ground=1 skin=291 raise=20 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "182 16384-17535 t142_dragon_mines.pak ColorMap,textures@!levels!Crash1!cave!C1_Lava02_C`tga,111.igz "
+    "ground=1 skin=4000 liquid=goo tint=95,215,30 shade=0.8 box=-20000,20000,-20000,20000,-20000,20000",
     "168 20481 t121_slide_coliseum.pak ColorMap,textures@!levels!Octane!T122_Turbo_Track!T122_GenericCaution_01_C`tga,111.igz "
     "ground=1 skin=900 like=847E74 own=1,1,0,0.4,1 shade=0.55 box=-20000,20000,-20000,20000,-20000,20000",
     "168 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash3!Sea!C3_Sea_SandUnderwater01_D`tga,111.igz "
@@ -7487,6 +7528,10 @@ static const char *const BuiltIn[] = {
     "ground=1 skin=900 like=4B493F,3B3C33,3C4035,3C3E33 shade=0.6 box=-20000,20000,-20000,20000,-20000,20000",
     "168 20482 t133_papus_pyramid.pak ColorMap,textures@!levels!Octane!H110_NSanity_Beach!H110_Checker_C`tga,111.igz "
     "ground=1 skin=291 raise=60 shade=0.7 box=-20000,20000,-20000,20000,-20000,20000",
+    "168 20486 t142_dragon_mines.pak ColorMap,textures@!levels!Crash1!cave!C1_Lava02_C`tga,111.igz "
+    "ground=1 skin=4000 liquid=whirl tint=38,92,120 shade=0.8 box=-20000,20000,-20000,20000,-20000,20000",
+    "168 20486 t142_dragon_mines.pak ColorMap,textures@!levels!Crash1!cave!C1_Lava02_C`tga,111.igz "
+    "ground=2 liquid=whirl tint=38,92,120 shade=0.8 box=-5200,5200,-480,-470,-5200,5200",
     "185 20481 t121_slide_coliseum.pak ColorMap,textures@!levels!Octane!T122_Turbo_Track!T122_GenericCaution_01_C`tga,111.igz "
     "ground=1 skin=900 like=A07458 own=1,1,0,0.4,1 shade=0.55 box=-20000,20000,-20000,20000,-20000,20000",
     "185 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash3!Sea!C3_Sea_SandUnderwater01_D`tga,111.igz "
@@ -7506,9 +7551,11 @@ static const char *const BuiltIn[] = {
     "169 20496 t222_barin_ruins.pak ColorMap,textures@!levels!Octane!T222_Barin_Ruins!T222_LavaRock01_C`tga,111.igz "
     "ground=1 skin=700 tint=255,170,130 box=-20000,20000,-20000,20000,-20000,20000",
     "169 20499 t142_dragon_mines.pak ColorMap,textures@!levels!Crash1!cave!C1_Lava02_C`tga,111.igz "
-    "ground=1 skin=700 like=F39100 shade=1.8 box=-20000,20000,-20000,20000,-20000,20000",
+    "ground=1 skin=700 like=F39100 liquid=lava tint=255,145,45 box=-20000,20000,-20000,20000,-20000,20000",
     "169 20499 t222_barin_ruins.pak ColorMap,textures@!levels!Octane!T222_Barin_Ruins!T222_LavaRock01_C`tga,111.igz "
     "ground=1 skin=500 like=61584E,5F574D,55431E tint=255,190,150 shade=0.9 box=-20000,20000,-20000,20000,-20000,20000",
+    "169 16384-16511 t142_dragon_mines.pak ColorMap,textures@!levels!Crash1!cave!C1_Lava02_C`tga,111.igz "
+    "ground=1 skin=4000 liquid=lava tint=255,145,45 box=-20000,20000,-20000,20000,-20000,20000",
     "183 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_DirtRocky01_C`tga,111.igz "
     "ground=1 skin=900 patch=0.7 edge=0,380,240 tint=255,205,150 shade=1.3 box=-20000,20000,-20000,20000,-20000,20000",
     "183 20481 a115_skull_rock.pak ColorMap,textures@!levels!Crash1!jungle!C1_BeachSand01_C`tga,111.igz "
@@ -7630,6 +7677,934 @@ static const char *const BuiltIn[] = {
     "54 8193-8240 t134_dingo_canyon.pak ColorMap,textures@!levels!Crash3!Desert!C3_metal_plate_rivets_C`tga,111.igz "
     "ground=1 skin=900 own=1,1 tint=255,220,205 shade=0.55 box=-20000,20000,-20000,20000,-20000,20000",
     /* The floors: to here */
+    /* What lives in the arenas: from here */
+    "36 20481 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=70 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace "
+    "box=-2938,-2622,420,840,-1431,-1069",
+    "36 20481 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=290 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace box=2642,2958,430,850,-661,-299",
+    "36 20481 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=335 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace box=2200,2500,330,730,1327,1673",
+    "36 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=46 act=race_native_cheering/race_native_jump/race_native_leaning box=-2628,-1972,330,896,1300,1740",
+    "36 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=28 act=race_native_cheering/race_native_jump/race_native_leaning box=-2012,-1388,330,868,1440,1860",
+    "36 20481 t132_tiger_temple.pak actors/Crash1/Enemies/Native_02.igz "
+    "whole turn=327 act=race_native_cheering/race_native_jump/race_native_leaning box=1471,2029,330,888,1515,1725",
+    "36 20481 h100_hub.pak actors/NPC/AkuAku.igz "
+    "whole act=run go=float,120,60,90,5 shade=1.2 box=-160,160,1080,1560,1202,1298",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,11.7379 leaves tint=190,215,80 box=560,620,0,60,107,227",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,9.20768 leaves tint=190,215,80 box=685,745,0,60,744,864",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,7.27082 leaves tint=190,215,80 box=-602,-542,0,60,-2452,-2332",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,500,-300,2300,8.06186 leaves tint=190,215,80 box=-471,-411,0,60,-2132,-2012",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,7.9141 leaves tint=190,215,80 box=-1764,-1704,0,60,-390,-270",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,11.911 leaves tint=225,150,50 box=-1425,-1365,0,60,-1998,-1878",
+    "36 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,8.18101 leaves tint=150,190,70 box=-924,-864,0,60,-2064,-1944",
+    "36 20481 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,2435,821,120,13.3242,0.01 box=-567,-377,1977,2072,1252,1435",
+    "36 20481 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,1878,862,120,-17.1278,0.343333 box=641,831,1932,2027,1469,1652",
+    "36 20481 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,1824,956,120,15.9195,0.676667 box=-280,-90,2167,2262,1087,1270",
+    "36 20481 - - motes=dust,60,60,55,35  box=-2800,2800,100,1500,-3000,1500",
+    "37 20481 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=70 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace "
+    "box=-2938,-2622,420,840,-1431,-1069",
+    "37 20481 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=290 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace box=2642,2958,430,850,-661,-299",
+    "37 20481 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=335 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace box=2200,2500,330,730,1327,1673",
+    "37 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=46 act=race_native_cheering/race_native_jump/race_native_leaning box=-2628,-1972,330,896,1300,1740",
+    "37 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=28 act=race_native_cheering/race_native_jump/race_native_leaning box=-2012,-1388,330,868,1440,1860",
+    "37 20481 t132_tiger_temple.pak actors/Crash1/Enemies/Native_02.igz "
+    "whole turn=327 act=race_native_cheering/race_native_jump/race_native_leaning box=1471,2029,330,888,1515,1725",
+    "37 20481 h100_hub.pak actors/NPC/UkaUka.igz "
+    "whole act=run go=float,120,60,90,5 shade=1.2 box=-158,158,1080,1560,1186,1314",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,11.7379 leaves tint=190,215,80 box=560,620,0,60,107,227",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,9.20768 leaves tint=190,215,80 box=685,745,0,60,744,864",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,7.27082 leaves tint=190,215,80 box=-602,-542,0,60,-2452,-2332",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,500,-300,2300,8.06186 leaves tint=190,215,80 box=-471,-411,0,60,-2132,-2012",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,7.9141 leaves tint=190,215,80 box=-1764,-1704,0,60,-390,-270",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,11.911 leaves tint=225,150,50 box=-1425,-1365,0,60,-1998,-1878",
+    "37 20481 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2300,8.18101 leaves tint=150,190,70 box=-924,-864,0,60,-2064,-1944",
+    "37 20481 - - motes=fireflies,70,70,100,25  box=-3000,3000,80,1300,-3200,1900",
+    "37 20481 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,2400,900,150,9 box=-329,329,1900,2090,1076,1324",
+    "38 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=41 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=-1981,-1419,60,495,2468,2812",
+    "38 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=22 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=-1417,-883,60,473,2536,2864",
+    "38 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=349 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=24,576,60,488,2481,2819",
+    "38 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=62 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=-2940,-2420,60,462,491,809",
+    "38 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=271 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=2405,2955,60,485,-468,-132",
+    "38 20481 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/EskimoSharks_Animated.igz "
+    "whole turn=18 act=race_eskimos_sharks_cheer01/race_eskimos_sharks_cheer02/race_eskimos_sharks_cheer03 box=-708,-192,60,586,2517,2923",
+    "38 20481 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/EskimoSharks_Animated.igz "
+    "whole turn=302 act=race_eskimos_sharks_cheer01/race_eskimos_sharks_cheer02/race_eskimos_sharks_cheer03 box=2405,2895,60,560,1507,1893",
+    "38 20481 - - motes=snow,260,75,80,95  box=-4200,4200,0,2900,-3400,4200",
+    "39 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=35 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=-1781,-1219,60,496,2527,2873",
+    "39 20481 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/EskimoSharks_Animated.igz "
+    "whole turn=5 act=race_eskimos_sharks_cheer01/race_eskimos_sharks_cheer02/race_eskimos_sharks_cheer03 box=-1109,-691,60,485,2536,2864",
+    "39 20481 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/EskimoSharks_Animated.igz "
+    "whole turn=344 act=race_eskimos_sharks_cheer01/race_eskimos_sharks_cheer02/race_eskimos_sharks_cheer03 box=227,673,60,514,2505,2855",
+    "39 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=97 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=-2978,-2422,60,490,-470,-130",
+    "39 20481 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/EskimoSharks_Animated.igz "
+    "whole turn=292 act=race_eskimos_sharks_cheer01/race_eskimos_sharks_cheer02/race_eskimos_sharks_cheer03 box=2469,2931,60,530,419,781",
+    "39 20481 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/EskimoSharks_Animated.igz "
+    "whole turn=337 act=race_eskimos_sharks_cheer01/race_eskimos_sharks_cheer02/race_eskimos_sharks_cheer03 box=1689,2111,60,489,2534,2866",
+    "39 20481 - - motes=snow,200,95,75,65  box=-4200,4200,0,2900,-3400,4200",
+    "34 20570 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole act=race_chicken_swimming go=float,300,200,160,13 box=-3277,-2723,900,1260,2649,2951",
+    "34 20570 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole act=race_chicken_swimming go=float,250,200,160,11 box=2838,3362,1300,1640,1658,1942",
+    "34 20570 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,3400,1200,110,15 box=-186,186,1300,1600,3016,3384",
+    "34 20570 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,3000,1200,110,-18 box=-186,186,1600,1900,3016,3384",
+    "34 20570 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,2600,1200,110,21 box=-186,186,1900,2200,3016,3384",
+    "35 20552 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole act=race_vulture_flying go=round,4200,1500,200,20 box=-399,399,2300,2630,2970,3630",
+    "35 20552 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole act=race_vulture_flying go=round,3300,1700,200,-24 box=-399,399,2700,3030,2670,3330",
+    "35 20552 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole turn=300 act=race_vultures_idle/race_vultures_self_clean/race_vultures_wing_stretch box=2901,3699,640,970,370,1030",
+    "35 20552 t134_dingo_canyon.pak actors/Crash3/Enemies/Cobra.igz "
+    "whole turn=60 act=idle box=-2985,-2715,-20,120,20,1980",
+    "35 20552 t134_dingo_canyon.pak actors/Crash2/Enemies/Possum.igz "
+    "whole act=run go=there,300,2600,0,9 box=2690,2910,-30,200,-626,26",
+    "35 20552 - - motes=dust,90,90,65,35  box=-3500,3500,0,1500,-3000,3500",
+    "40 20481 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Fat_Rat.igz "
+    "whole turn=72 act=cheers_01/cheers_02/idle box=-3419,-2481,-410,237,1316,1684",
+    "40 20481 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Fat_Rat.igz "
+    "whole turn=80 act=cheers_01/cheers_02/idle box=-3445,-2555,-410,205,325,675",
+    "40 20481 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Skinny_Rat.igz "
+    "whole turn=253 act=cheers_01/cheers_02/idle box=2667,3333,-410,227,-789,-611",
+    "40 20481 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Enemies/OctaneRat.igz "
+    "whole act=run go=there,3600,0,0,9 box=-901,-699,40,250,3094,3606",
+    "40 20481 h100_hub_chunk_nsanity_beach.pak actors/Octane/Levels/Global/Enemies/Slimes.igz "
+    "whole turn=300 act=race_small_slime_idle/race_small_slime_shake box=2789,3811,-700,-80,236,1564",
+    "40 20481 - - motes=bubbles,60,25,90,20  box=-4200,4200,-700,900,-2500,3300",
+    "40 20481 - - motes=dust,40,35,60,30  box=-3000,3000,0,1600,-2600,2600",
+    "41 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=101 act=idle/mix box=-3252,-2648,-40,607,-183,-17",
+    "41 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=283 act=idle/mix box=2693,3267,-40,575,621,779",
+    "41 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=4 act=idle/mix box=-748,-152,-40,597,2918,3082",
+    "41 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=312 act=idle/mix box=1720,2280,-40,558,2923,3077",
+    "41 20481 - - motes=embers,90,100,50,12  box=-3200,3200,0,1900,-2500,3300",
+    "42 20481 h100_hub.pak actors/NPC/AkuAku.igz "
+    "whole turn=20 act=run go=float,150,100,160,6 shade=1.25 box=-1707,-1293,-80,540,2588,2712",
+    "42 20481 h100_hub.pak actors/NPC/UkaUka.igz "
+    "whole turn=340 act=run go=float,150,100,160,7 shade=1.25 box=1296,1704,-80,540,2568,2732",
+    "46 20481 t131_coco_park.pak actors/Crash3/Enemies/Frog.igz "
+    "whole turn=70 act=idle box=-904,-536,22,252,2182,2718",
+    "46 20481 t131_coco_park.pak actors/Crash3/Enemies/Frog.igz "
+    "whole turn=290 act=idle box=5066,5434,22,252,2232,2768",
+    "46 20481 t131_coco_park.pak actors/Crash3/Enemies/Frog.igz "
+    "whole act=idle box=1366,1734,22,252,4292,4828",
+    "46 20481 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Crocodile.igz "
+    "whole turn=60 act=crocodile_idle box=-1594,-906,22,352,2475,3825",
+    "46 20481 t133_papus_pyramid.pak actors/Crash1/Enemies/FlyTrap_01.igz "
+    "whole act=idle/chew box=2589,3411,22,742,4360,5080",
+    "46 20481 t133_papus_pyramid.pak actors/Crash1/Enemies/FlyTrap_01.igz "
+    "whole turn=310 act=idle/chew box=4979,5721,22,672,3175,3825",
+    "46 20481 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=80 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace box=-911,-589,22,452,1064,1436",
+    "46 20481 - - motes=fireflies,90,60,100,25  box=-1200,5900,60,1300,-1200,5000",
+    "46 20481 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,2700,900,150,8 box=1953,2647,1500,1700,3869,4131",
+    "46 20481 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,2700,900,150,-10 box=1953,2647,1700,1900,3869,4131",
+    "51 20481 t131_coco_park.pak actors/Crash3/Enemies/Frog.igz "
+    "whole turn=70 act=idle box=-904,-536,22,252,2182,2718",
+    "51 20481 t131_coco_park.pak actors/Crash3/Enemies/Frog.igz "
+    "whole turn=290 act=idle box=5066,5434,22,252,2232,2768",
+    "51 20481 t131_coco_park.pak actors/Crash3/Enemies/Frog.igz "
+    "whole act=idle box=1366,1734,22,252,4292,4828",
+    "51 20481 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Crocodile.igz "
+    "whole turn=60 act=crocodile_idle box=-1594,-906,22,352,2475,3825",
+    "51 20481 t133_papus_pyramid.pak actors/Crash1/Enemies/FlyTrap_01.igz "
+    "whole act=idle/chew box=2589,3411,22,742,4360,5080",
+    "51 20481 t133_papus_pyramid.pak actors/Crash1/Enemies/FlyTrap_01.igz "
+    "whole turn=310 act=idle/chew box=4979,5721,22,672,3175,3825",
+    "51 20481 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=80 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace box=-911,-589,22,452,1064,1436",
+    "51 20481 - - motes=fireflies,90,45,90,100  box=-1200,5900,60,1300,-1200,5000",
+    "51 20481 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,2700,900,150,8 box=1953,2647,1500,1700,3869,4131",
+    "51 20481 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,2700,900,150,-10 box=1953,2647,1700,1900,3869,4131",
+    "47 20481 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole act=race_vulture_flying go=round,3600,1200,180,19 box=-399,399,2100,2430,2970,3630",
+    "47 20481 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole turn=70 act=race_vultures_idle/race_vultures_self_clean/race_vultures_wing_stretch box=-2785,-1987,262,592,770,1430",
+    "47 20481 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole turn=350 act=race_vultures_idle/race_vultures_wing_stretch box=601,1399,262,592,1943,2603",
+    "47 20481 t134_dingo_canyon.pak actors/Crash3/Enemies/Cobra.igz "
+    "whole turn=50 act=idle box=-3085,-2815,30,170,720,2680",
+    "47 20481 t134_dingo_canyon.pak actors/Crash2/Enemies/Possum.igz "
+    "whole act=run go=there,250,2600,0,8 box=2790,3010,30,260,-126,526",
+    "47 20481 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-1193,-807,30,280,2745,2955",
+    "47 20481 - - motes=dust,90,90,65,35  box=-3200,3200,50,1500,-2700,3400",
+    "52 20481 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole act=race_vulture_flying go=round,3600,1200,180,19 box=-399,399,2100,2430,2970,3630",
+    "52 20481 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole turn=70 act=race_vultures_idle/race_vultures_self_clean/race_vultures_wing_stretch box=-2785,-1987,262,592,770,1430",
+    "52 20481 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole turn=350 act=race_vultures_idle/race_vultures_wing_stretch box=601,1399,262,592,1943,2603",
+    "52 20481 t134_dingo_canyon.pak actors/Crash3/Enemies/Cobra.igz "
+    "whole turn=50 act=idle box=-3085,-2815,30,170,720,2680",
+    "52 20481 t134_dingo_canyon.pak actors/Crash2/Enemies/Possum.igz "
+    "whole act=run go=there,250,2600,0,8 box=2790,3010,30,260,-126,526",
+    "52 20481 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-1193,-807,30,280,2745,2955",
+    "52 20481 - - motes=dust,90,50,55,80  box=-3200,3200,50,1500,-2700,3400",
+    "48 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=42 act=race_native_cheering/race_native_jump/race_native_leaning box=-28,628,0,566,4480,4920",
+    "48 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=22 act=race_native_cheering/race_native_jump/race_native_leaning box=588,1212,0,538,4640,5060",
+    "48 20481 t132_tiger_temple.pak actors/Crash1/Enemies/Native_02.igz "
+    "whole turn=320 act=race_native_cheering/race_native_jump/race_native_leaning box=3671,4229,0,558,4645,4855",
+    "48 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=295 act=race_native_cheering/race_native_jump/race_native_leaning box=4397,5003,0,524,4046,4454",
+    "48 20481 t132_tiger_temple.pak actors/Crash1/Enemies/Native_02.igz "
+    "whole turn=73 act=race_native_cheering/race_native_jump/race_native_leaning box=-927,-373,0,554,3196,3404",
+    "48 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=112 act=race_native_cheering/race_native_jump/race_native_leaning box=-1035,-365,0,578,275,725",
+    "48 20481 t132_tiger_temple.pak actors/Crash2/Enemies/Gorilla_01.igz "
+    "whole turn=290 act=race_gorilla_idle/race_gorilla_chest/race_gorilla_rage box=4140,5660,0,720,843,1157",
+    "48 20481 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=5 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=3015,3385,0,240,4549,4751",
+    "48 20481 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=345 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-785,-415,0,240,1399,1601",
+    "48 20481 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=325 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=4415,4785,0,240,-601,-399",
+    "48 20481 - - motes=fireflies,70,90,90,25  box=-1250,5350,50,1300,-550,5250",
+    "53 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=31 act=race_native_cheering/race_native_jump/race_native_leaning box=-1428,-772,215,781,2480,2920",
+    "53 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=9 act=race_native_cheering/race_native_jump/race_native_leaning box=-812,-188,215,753,2590,3010",
+    "53 20481 t132_tiger_temple.pak actors/Crash1/Enemies/Native_02.igz "
+    "whole turn=338 act=race_native_cheering/race_native_jump/race_native_leaning box=621,1179,215,773,2645,2855",
+    "53 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=292 act=race_native_cheering/race_native_jump/race_native_leaning box=2247,2853,215,739,1696,2104",
+    "53 20481 t132_tiger_temple.pak actors/Crash1/Enemies/Native_02.igz "
+    "whole turn=64 act=race_native_cheering/race_native_jump/race_native_leaning box=-2827,-2273,215,769,1596,1804",
+    "53 20481 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=102 act=race_native_cheering/race_native_jump/race_native_leaning box=-2935,-2265,215,793,-1125,-675",
+    "53 20481 t132_tiger_temple.pak actors/Crash2/Enemies/Gorilla_01.igz "
+    "whole turn=290 act=race_gorilla_idle/race_gorilla_chest/race_gorilla_rage box=1990,3510,215,935,43,357",
+    "53 20481 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=345 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=115,485,215,455,2549,2751",
+    "53 20481 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=335 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-2685,-2315,215,455,499,701",
+    "53 20481 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=25 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=2315,2685,215,455,-1801,-1599",
+    "53 20481 - - motes=dust,70,70,65,40  box=-3300,3300,265,1515,-2600,3200",
+    "49 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=49 act=idle/mix box=-2002,-1398,-6,641,1967,2133",
+    "49 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=13 act=idle/mix box=-587,-13,-6,609,2021,2179",
+    "49 20481 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=314 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=2017,2583,-6,631,1971,2129",
+    "49 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=59 act=idle/mix box=-2930,-2370,-6,592,523,677",
+    "49 20481 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=286 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=2969,3531,-6,627,122,278",
+    "49 20481 t151_ngin_labs.pak actors/Crash2/Enemies/Robot_4Leg.igz "
+    "whole act=run go=there,2400,0,0,10 box=414,786,-6,694,2123,2577",
+    "49 20481 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,2900,900,110,13 box=64,436,1300,1600,1616,1984",
+    "49 20481 - - motes=embers,60,100,55,15  box=-3000,3500,0,1700,-2300,3000",
+    "54 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=49 act=idle/mix box=-2002,-1398,-6,641,1967,2133",
+    "54 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=13 act=idle/mix box=-587,-13,-6,609,2021,2179",
+    "54 20481 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=314 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=2017,2583,-6,631,1971,2129",
+    "54 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=59 act=idle/mix box=-2930,-2370,-6,592,523,677",
+    "54 20481 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=286 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=2969,3531,-6,627,122,278",
+    "54 20481 t151_ngin_labs.pak actors/Crash2/Enemies/Robot_4Leg.igz "
+    "whole act=run go=there,2400,0,0,10 box=414,786,-6,694,2123,2577",
+    "54 20481 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,2900,900,110,13 box=64,436,1300,1600,1616,1984",
+    "54 20481 - - motes=embers,60,100,55,15  box=-3000,3500,0,1700,-2300,3000",
+    "71 20545 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=60 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace box=-2911,-2589,140,570,1114,1486",
+    "71 20545 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=290 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace box=2539,2861,140,570,314,686",
+    "71 20545 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=36 act=race_native_cheering/race_native_jump/race_native_leaning box=-1828,-1172,140,706,2730,3170",
+    "71 20545 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=16 act=race_native_cheering/race_native_jump/race_native_leaning box=-1212,-588,140,678,2790,3210",
+    "71 20545 t132_tiger_temple.pak actors/Crash1/Enemies/Native_02.igz "
+    "whole turn=334 act=race_native_cheering/race_native_jump/race_native_leaning box=921,1479,140,698,2845,3055",
+    "71 20545 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=314 act=race_native_cheering/race_native_jump/race_native_leaning box=1447,2053,140,664,2696,3104",
+    "71 20545 h100_hub.pak actors/NPC/AkuAku.igz "
+    "whole act=run go=float,120,60,90,5 shade=1.2 box=-167,167,1500,2000,2650,2750",
+    "71 20545 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=290 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=2465,2835,140,380,-601,-399",
+    "71 20545 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,2615,821,120,13.3242,0.01 box=-567,-377,1877,1972,2052,2235",
+    "71 20545 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,2018,862,120,-17.1278,0.343333 box=641,831,1832,1927,2269,2452",
+    "71 20545 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,1959,956,120,15.9195,0.676667 box=-280,-90,2067,2162,1887,2070",
+    "71 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2200,11.7379 leaves tint=190,215,80 box=609,669,0,60,1223,1343",
+    "71 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2200,9.20768 leaves tint=190,215,80 box=745,805,0,60,2035,2155",
+    "71 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2200,7.27082 leaves tint=190,215,80 box=-650,-590,0,60,-2040,-1920",
+    "71 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,500,-300,2200,8.06186 leaves tint=190,215,80 box=-508,-448,0,60,-1631,-1511",
+    "71 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2200,7.9141 leaves tint=190,215,80 box=-1908,-1848,0,60,589,709",
+    "71 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2200,11.911 leaves tint=225,150,50 box=-1541,-1481,0,60,-1461,-1341",
+    "71 20545 - - motes=dust,50,65,65,35  box=-3000,3000,80,1300,-2600,3000",
+    "75 20545 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=60 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace box=-2911,-2589,140,570,1114,1486",
+    "75 20545 a115_skull_rock.pak actors/Crash1/Enemies/Monkey_01.igz "
+    "whole turn=290 act=idle/idle_right_01/idle_left_01/race_monkey_chest/race_monkey_jump/race_monkey_grimace box=2539,2861,140,570,314,686",
+    "75 20545 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=36 act=race_native_cheering/race_native_jump/race_native_leaning box=-1828,-1172,140,706,2730,3170",
+    "75 20545 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=16 act=race_native_cheering/race_native_jump/race_native_leaning box=-1212,-588,140,678,2790,3210",
+    "75 20545 t132_tiger_temple.pak actors/Crash1/Enemies/Native_02.igz "
+    "whole turn=334 act=race_native_cheering/race_native_jump/race_native_leaning box=921,1479,140,698,2845,3055",
+    "75 20545 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=314 act=race_native_cheering/race_native_jump/race_native_leaning box=1447,2053,140,664,2696,3104",
+    "75 20545 h100_hub.pak actors/NPC/AkuAku.igz "
+    "whole act=run go=float,120,60,90,5 shade=1.2 box=-167,167,1500,2000,2650,2750",
+    "75 20545 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=290 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=2465,2835,140,380,-601,-399",
+    "75 20545 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,2615,821,120,13.3242,0.01 box=-567,-377,1877,1972,2052,2235",
+    "75 20545 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,2018,862,120,-17.1278,0.343333 box=641,831,1832,1927,2269,2452",
+    "75 20545 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,1959,956,120,15.9195,0.676667 box=-280,-90,2067,2162,1887,2070",
+    "75 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2200,11.7379 leaves tint=190,215,80 box=609,669,0,60,1223,1343",
+    "75 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2200,9.20768 leaves tint=190,215,80 box=745,805,0,60,2035,2155",
+    "75 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2200,7.27082 leaves tint=190,215,80 box=-650,-590,0,60,-2040,-1920",
+    "75 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,500,-300,2200,8.06186 leaves tint=190,215,80 box=-508,-448,0,60,-1631,-1511",
+    "75 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2200,7.9141 leaves tint=190,215,80 box=-1908,-1848,0,60,589,709",
+    "75 20545 t212_jungle_boogie.pak models/Levels/Octane/T212_Jungle_Boogie/T212_Jungle_Boogie_Leaves_Single.igz "
+    "whole go=fall,-500,-300,2200,11.911 leaves tint=225,150,50 box=-1541,-1481,0,60,-1461,-1341",
+    "75 20545 - - motes=dust,50,65,65,35  box=-3000,3000,80,1300,-2600,3000",
+    "72 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=40 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-2188,-1612,-34,613,3020,3180",
+    "72 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=20 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-1473,-927,-34,581,3074,3226",
+    "72 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=350 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=17,583,-34,603,3071,3229",
+    "72 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=327 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=734,1266,-34,564,3026,3174",
+    "72 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=299 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=2719,3281,-34,599,1122,1278",
+    "72 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=56 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-3293,-2707,-34,626,1419,1581",
+    "72 20564 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Skinny_Rat.igz "
+    "whole turn=45 act=cheers_01/cheers_02/idle box=-3324,-2676,-34,586,2463,2637",
+    "72 20564 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,3000,700,120,14 box=-198,198,1500,1820,2704,3096",
+    "72 20564 - - motes=dust,50,70,70,80  box=-3000,3000,80,1500,-2600,3300",
+    "76 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=40 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-2188,-1612,-34,613,3020,3180",
+    "76 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=20 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-1473,-927,-34,581,3074,3226",
+    "76 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=350 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=17,583,-34,603,3071,3229",
+    "76 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=327 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=734,1266,-34,564,3026,3174",
+    "76 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=299 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=2719,3281,-34,599,1122,1278",
+    "76 20564 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=56 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-3293,-2707,-34,626,1419,1581",
+    "76 20564 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Skinny_Rat.igz "
+    "whole turn=45 act=cheers_01/cheers_02/idle box=-3324,-2676,-34,586,2463,2637",
+    "76 20564 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,3000,700,120,14 box=-198,198,1500,1820,2704,3096",
+    "76 20564 - - motes=dust,50,70,70,80  box=-3000,3000,80,1500,-2600,3300",
+    "73 20545 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=67 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-2900,-2500,0,260,1491,1709",
+    "73 20545 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=293 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=2450,2850,0,260,1591,1809",
+    "73 20545 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=25 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-1200,-800,0,260,2641,2859",
+    "73 20545 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=347 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=300,700,0,260,2741,2959",
+    "73 20545 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Fat_Rat.igz "
+    "whole turn=41 act=cheers_01/cheers_02/idle box=-2169,-1231,0,647,2516,2884",
+    "73 20545 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Fat_Rat.igz "
+    "whole turn=317 act=cheers_01/cheers_02/idle box=1855,2745,0,615,2375,2725",
+    "73 20545 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole act=race_vulture_flying go=round,3300,1100,180,18 box=-399,399,1900,2230,2870,3530",
+    "73 20545 t134_dingo_canyon.pak actors/Crash2/Enemies/Possum.igz "
+    "whole act=run go=there,200,2400,0,8 box=2740,2960,0,230,-526,126",
+    "73 20545 - - motes=dust,80,90,65,40  box=-3300,3300,50,1400,-2600,3600",
+    "77 20545 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=67 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-2900,-2500,0,260,1491,1709",
+    "77 20545 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=293 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=2450,2850,0,260,1591,1809",
+    "77 20545 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=25 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-1200,-800,0,260,2641,2859",
+    "77 20545 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=347 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=300,700,0,260,2741,2959",
+    "77 20545 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Fat_Rat.igz "
+    "whole turn=41 act=cheers_01/cheers_02/idle box=-2169,-1231,0,647,2516,2884",
+    "77 20545 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Fat_Rat.igz "
+    "whole turn=317 act=cheers_01/cheers_02/idle box=1855,2745,0,615,2375,2725",
+    "77 20545 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole act=race_vulture_flying go=round,3300,1100,180,18 box=-399,399,1900,2230,2870,3530",
+    "77 20545 t134_dingo_canyon.pak actors/Crash2/Enemies/Possum.igz "
+    "whole act=run go=there,200,2400,0,8 box=2740,2960,0,230,-526,126",
+    "77 20545 - - motes=dust,80,90,65,40  box=-3300,3300,50,1400,-2600,3600",
+    "74 20545 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=40 act=idle/mix box=-2002,-1398,0,647,2667,2833",
+    "74 20545 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=15 act=idle/mix box=-1087,-513,0,615,2771,2929",
+    "74 20545 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=338 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=617,1183,0,637,2771,2929",
+    "74 20545 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=314 act=idle/mix box=1420,1980,0,598,2673,2827",
+    "74 20545 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=79 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-2931,-2369,0,633,822,978",
+    "74 20545 t151_ngin_labs.pak actors/Crash2/Enemies/Robot_4Leg.igz "
+    "whole act=run go=there,3400,0,0,11 box=-186,186,0,700,3073,3527",
+    "74 20545 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Enemies/OctaneRat.igz "
+    "whole act=run go=there,60,2000,0,7 box=2454,2646,0,200,-944,-456",
+    "74 20545 - - motes=embers,60,100,55,15  box=-3200,3200,0,1800,-2500,3600",
+    "78 20545 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=40 act=idle/mix box=-2002,-1398,0,647,2667,2833",
+    "78 20545 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=15 act=idle/mix box=-1087,-513,0,615,2771,2929",
+    "78 20545 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=338 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=617,1183,0,637,2771,2929",
+    "78 20545 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=314 act=idle/mix box=1420,1980,0,598,2673,2827",
+    "78 20545 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=79 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-2931,-2369,0,633,822,978",
+    "78 20545 t151_ngin_labs.pak actors/Crash2/Enemies/Robot_4Leg.igz "
+    "whole act=run go=there,3400,0,0,11 box=-186,186,0,700,3073,3527",
+    "78 20545 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Enemies/OctaneRat.igz "
+    "whole act=run go=there,60,2000,0,7 box=2454,2646,0,200,-944,-456",
+    "78 20545 - - motes=fireflies,60,70,45,100  box=-3200,3200,0,1800,-2500,3600",
+    "161 20489 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,4300,3700,130,15 box=-205,205,2125,2455,-7202,-6798",
+    "161 20489 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,4600,3700,130,-18 box=-205,205,2375,2705,-7202,-6798",
+    "161 20489 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,4900,3700,130,21 box=-205,205,2625,2955,-7202,-6798",
+    "161 20489 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,5200,3700,130,-24 box=-205,205,2875,3205,-7202,-6798",
+    "161 20489 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole act=race_chicken_swimming go=float,300,200,160,13 box=-4624,-3976,1825,2245,-4876,-4524",
+    "184 20497 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole act=race_vulture_flying go=round,4700,3000,220,21 box=-460,460,1900,2280,520,1280",
+    "184 20497 a115_skull_rock.pak actors/Octane/Levels/Global/Enemies/Octane_Vulture.igz "
+    "whole act=race_vulture_flying go=round,4100,2700,220,-26 box=-460,460,2300,2680,520,1280",
+    "184 20497 t113_mystery_caves.pak actors/Octane/Levels/Global/Npc/Octane_Pterodactyl.igz "
+    "whole act=fly go=round,5200,2200,250,30 box=-636,636,2500,3020,3260,3740",
+    "184 20497 - - motes=dust,90,95,60,35  box=-4500,4500,100,2000,-3500,4000",
+    "167 20487 h100_hub_chunk_nsanity_beach.pak actors/Octane/Levels/Global/Enemies/Slimes.igz "
+    "whole turn=60 act=race_small_slime_idle/race_small_slime_shake bob=0.5 box=-3961,-2939,-450,170,-964,364",
+    "167 20487 h100_hub_chunk_nsanity_beach.pak actors/Octane/Levels/Global/Enemies/Slimes.igz "
+    "whole turn=300 act=race_small_slime_idle/race_small_slime_shake box=3038,3962,-450,110,-500,700",
+    "167 20487 h100_hub_chunk_nsanity_beach.pak actors/Octane/Levels/Global/Enemies/Slimes.igz "
+    "whole act=race_small_slime_idle/race_small_slime_shake box=-1696,-904,-450,30,2986,4014",
+    "167 20487 h100_hub_chunk_nsanity_beach.pak actors/Octane/Levels/Global/Enemies/Slimes.igz "
+    "whole act=race_small_slime_idle/race_small_slime_shake box=1304,2096,-450,30,2886,3914",
+    "167 20487 - - motes=bubbles,90,30,100,20  box=-5000,5000,-330,1370,-3500,4500",
+    "167 20487 - - motes=fireflies,40,40,100,25  box=-4000,4000,-230,1170,-2500,4000",
+    "182 20484 h100_hub_chunk_nsanity_beach.pak actors/Octane/Levels/Global/Enemies/Slimes.igz "
+    "whole turn=60 act=race_small_slime_idle/race_small_slime_shake bob=0.5 box=-3961,-2939,-246,374,-964,364",
+    "182 20484 h100_hub_chunk_nsanity_beach.pak actors/Octane/Levels/Global/Enemies/Slimes.igz "
+    "whole turn=300 act=race_small_slime_idle/race_small_slime_shake box=3038,3962,-246,314,-500,700",
+    "182 20484 h100_hub_chunk_nsanity_beach.pak actors/Octane/Levels/Global/Enemies/Slimes.igz "
+    "whole act=race_small_slime_idle/race_small_slime_shake box=-1696,-904,-246,234,2986,4014",
+    "182 20484 h100_hub_chunk_nsanity_beach.pak actors/Octane/Levels/Global/Enemies/Slimes.igz "
+    "whole act=race_small_slime_idle/race_small_slime_shake box=1304,2096,-246,234,2886,3914",
+    "182 20484 - - motes=bubbles,90,30,100,20  box=-5000,5000,-126,1574,-3500,4500",
+    "182 20484 - - motes=fireflies,40,40,100,25  box=-4000,4000,-26,1374,-2500,4000",
+    "168 20486 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4700,4700,0,14 box=-361,361,1560,2200,-536,536",
+    "168 20486 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,5300,5300,0,17 box=-361,361,1800,2440,-536,536",
+    "168 20486 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,5900,5900,0,20 box=-361,361,1800,2440,-536,536",
+    "168 20486 - - motes=snow,90,45,60,75  box=-5000,5000,0,3000,-4000,5000",
+    "185 20486 t112_roos_tubes.pak actors/Octane/Levels/T112_Roos_Tubes/Props/Fish_Small_Low_Animated.igz "
+    "whole act=race_fish_shoal_low_idle_1/race_fish_shoal_low_idle_2 box=-3529,-3071,501,1401,2086,3156",
+    "185 20486 t112_roos_tubes.pak actors/Octane/Levels/T112_Roos_Tubes/Props/Fish_Small_Low_Animated.igz "
+    "whole act=race_fish_shoal_low_idle_3/race_fish_shoal_low_idle_01 box=3071,3529,701,1601,2686,3756",
+    "185 20486 t112_roos_tubes.pak actors/Crash3/Enemies/PufferFish.igz "
+    "whole turn=40 act=idle_small/idle_big go=float,120,80,90,7 box=-3662,-3338,421,751,543,899",
+    "185 20486 t112_roos_tubes.pak actors/Crash3/Enemies/PufferFish.igz "
+    "whole turn=320 act=idle_small/idle_big go=float,120,80,90,6 box=3488,3812,521,851,1343,1699",
+    "185 20486 t112_roos_tubes.pak actors/Crash3/Enemies/FishSwarm.igz "
+    "whole act=swim go=round,3600,1000,60,21 box=-51,51,701,881,3212,3430",
+    "185 20486 t112_roos_tubes.pak actors/Crash3/Enemies/FishSwarm.igz "
+    "whole act=swim go=round,3100,1200,60,25 box=-51,51,951,1131,3212,3430",
+    "185 20486 t112_roos_tubes.pak actors/Crash3/Enemies/FishSwarm.igz "
+    "whole act=swim go=round,2600,1400,60,29 box=-51,51,1201,1381,3212,3430",
+    "185 20486 a115_skull_rock.pak actors/Crash3/Enemies/Shark.igz "
+    "whole act=idle_forward go=round,4600,1500,150,-30 box=-452,452,1301,2101,3653,4989",
+    "185 20486 - - motes=bubbles,120,35,90,85  box=-4800,4800,-299,2401,-3479,5021",
+    "185 20486 a115_skull_rock.pak actors/Crash1/Enemies/Turtle_01.igz "
+    "whole act=run go=round,4000,3300,150,31 box=-414,414,901,1321,-637,679",
+    "169 20489 t113_mystery_caves.pak actors/Octane/Levels/Global/Npc/Octane_Pterodactyl.igz "
+    "whole act=fly go=round,4700,2300,250,17 box=185,1555,2901,3461,-4359,-3841",
+    "169 20489 t113_mystery_caves.pak actors/Octane/Levels/Global/Npc/Octane_Pterodactyl.igz "
+    "whole act=fly go=round,4000,2500,250,-21 box=234,1506,3301,3821,-4840,-4360",
+    "169 20489 t113_mystery_caves.pak actors/Octane/Levels/Global/Props/Octane_TRex.igz "
+    "whole turn=40 act=race_trex_skull_idle/race_trex_skull_eating box=-3043,-2617,601,1221,-3519,-2681",
+    "169 20489 t113_mystery_caves.pak actors/Octane/Levels/Global/Npc/Octane_Triceratops.igz "
+    "whole turn=320 act=race_triceratop_idle/race_triceratop_cheering_1/race_triceratop_cheering_2 box=4796,5544,601,1221,-3876,-2524",
+    "169 20489 - - motes=embers,170,100,48,10  box=-4130,5870,501,3201,-10100,-1100",
+    "106 20502 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole act=race_chicken_swimming go=float,300,200,160,13 box=-4024,-3376,500,920,1524,1876",
+    "106 20502 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole act=race_chicken_swimming go=float,300,200,160,11 box=3376,4024,700,1120,2024,2376",
+    "106 20502 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,3600,900,110,14 box=-186,186,1100,1400,3116,3484",
+    "106 20502 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,3600,900,110,-17 box=-186,186,1350,1650,3116,3484",
+    "106 20502 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,3600,900,110,20 box=-186,186,1600,1900,3116,3484",
+    "107 20502 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole act=race_chicken_swimming go=float,300,200,160,13 box=-4024,-3376,500,920,1524,1876",
+    "107 20502 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole act=race_chicken_swimming go=float,300,200,160,11 box=3376,4024,700,1120,2024,2376",
+    "107 20502 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,3600,900,110,14 box=-186,186,1100,1400,3116,3484",
+    "107 20502 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,3600,900,110,-17 box=-186,186,1350,1650,3116,3484",
+    "107 20502 t122_turbo_track.pak actors/Octane/Levels/T122_Turbo_Track/Props/T122_Tubo_Track_Drone.igz "
+    "whole act=race_flying_drone_idle go=round,3600,900,110,20 box=-186,186,1600,1900,3116,3484",
+    "108 20483 t112_roos_tubes.pak actors/Octane/Levels/T112_Roos_Tubes/Props/Fish_Small_Low_Animated.igz "
+    "whole act=race_fish_shoal_low_idle_1/race_fish_shoal_low_idle_2 box=-3529,-3071,610,1510,2065,3135",
+    "108 20483 t112_roos_tubes.pak actors/Octane/Levels/T112_Roos_Tubes/Props/Fish_Small_Low_Animated.igz "
+    "whole act=race_fish_shoal_low_idle_3/race_fish_shoal_low_idle_01 box=3071,3529,810,1710,2665,3735",
+    "108 20483 t112_roos_tubes.pak actors/Crash3/Enemies/PufferFish.igz "
+    "whole turn=40 act=idle_small/idle_big go=float,120,80,90,7 box=-3662,-3338,530,860,522,878",
+    "108 20483 t112_roos_tubes.pak actors/Crash3/Enemies/PufferFish.igz "
+    "whole turn=320 act=idle_small/idle_big go=float,120,80,90,6 box=3488,3812,630,960,1322,1678",
+    "108 20483 t112_roos_tubes.pak actors/Crash3/Enemies/FishSwarm.igz "
+    "whole act=swim go=round,3600,1000,60,21 box=-51,51,810,990,3191,3409",
+    "108 20483 t112_roos_tubes.pak actors/Crash3/Enemies/FishSwarm.igz "
+    "whole act=swim go=round,3100,1200,60,25 box=-51,51,1060,1240,3191,3409",
+    "108 20483 t112_roos_tubes.pak actors/Crash3/Enemies/FishSwarm.igz "
+    "whole act=swim go=round,2600,1400,60,29 box=-51,51,1310,1490,3191,3409",
+    "108 20483 a115_skull_rock.pak actors/Crash3/Enemies/Shark.igz "
+    "whole act=idle_forward go=round,4600,1500,150,-30 box=-452,452,1410,2210,3632,4968",
+    "108 20483 - - motes=bubbles,120,55,85,100  box=-4800,4800,110,2510,-3000,5000",
+    "108 20483 a115_skull_rock.pak actors/Crash1/Enemies/Turtle_01.igz "
+    "whole turn=300 act=idle box=2974,3626,110,440,-817,217",
+    "108 20483 a115_skull_rock.pak actors/Crash1/Enemies/crab_01.igz "
+    "whole turn=40 act=idle/race_crab_idle/race_crab_dig box=-3122,-2778,110,280,2541,2859",
+    "109 20483 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4339,965,120,23.1306,0.01 box=-316,182,1564,1734,2882,3250",
+    "109 20483 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4049,1095,120,-28.0084,0.26 box=-548,-50,1902,2072,3556,3924",
+    "109 20483 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,3583,1699,120,-24.0947,0.51 box=-866,-368,1483,1653,2849,3217",
+    "109 20483 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,2950,1139,120,26.323,0.76 box=272,770,1872,2042,3819,4187",
+    "109 20483 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,3900,3700,0,24 box=-316,316,-540,20,-269,669",
+    "109 20483 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4400,4000,0,-29 box=-316,316,-540,20,-269,669",
+    "109 20483 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4900,4300,0,34 box=-316,316,-540,20,-269,669",
+    "109 20483 t112_roos_tubes.pak actors/Octane/Levels/T112_Roos_Tubes/Props/Orca_Animated.igz "
+    "whole act=race_orca_swim go=leap,-2600,200,1700,12,0,2.2 box=2480,4120,-1010,-60,3392,6008",
+    "109 20483 t111_crash_cove.pak actors/Crash1/Enemies/FlyingFish_01.igz "
+    "whole act=run go=leap,1300,200,750,5,0.1,1.3 box=-3668,-3332,-310,-50,1982,2418",
+    "109 20483 t111_crash_cove.pak actors/Crash1/Enemies/FlyingFish_01.igz "
+    "whole act=run go=leap,-1300,200,750,6,0.3,1.3 box=3532,3868,-310,-50,1282,1718",
+    "109 20483 t111_crash_cove.pak actors/Crash1/Enemies/FlyingFish_01.igz "
+    "whole act=run go=leap,1200,200,750,7,0.5,1.3 box=-3468,-3132,-310,-50,3582,4018",
+    "109 20483 t111_crash_cove.pak actors/Crash1/Enemies/FlyingFish_01.igz "
+    "whole act=run go=leap,1500,200,750,8,0.7,1.3 box=332,668,-310,-50,3682,4118",
+    "110 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=40 act=idle/mix box=-2402,-1798,-10,637,3417,3583",
+    "110 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=19 act=idle/mix box=-1587,-1013,-10,605,3471,3629",
+    "110 20481 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=356 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-283,283,-10,627,3521,3679",
+    "110 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=325 act=idle/mix box=1020,1580,-10,588,3473,3627",
+    "110 20481 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=336 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=1819,2381,-10,623,3422,3578",
+    "110 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=53 act=idle/mix box=-3709,-3091,-10,650,1815,1985",
+    "110 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=287 act=idle/mix box=3097,3703,-10,639,1817,1983",
+    "110 20481 t151_ngin_labs.pak actors/Octane/Levels/T151_NGin_Labs/Props/SewerBot_Float.igz "
+    "whole act=race_sewerbotfloat_idle go=round,3300,600,130,-17 box=-161,161,1500,1920,3866,4134",
+    "110 20481 - - motes=dust,50,60,70,100  box=-3500,3500,0,1800,-3000,4000",
+    "111 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=40 act=idle/mix box=-2402,-1798,-10,637,3417,3583",
+    "111 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=19 act=idle/mix box=-1587,-1013,-10,605,3471,3629",
+    "111 20481 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=356 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-283,283,-10,627,3521,3679",
+    "111 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=325 act=idle/mix box=1020,1580,-10,588,3473,3627",
+    "111 20481 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=336 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=1819,2381,-10,623,3422,3578",
+    "111 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=53 act=idle/mix box=-3709,-3091,-10,650,1815,1985",
+    "111 20481 t152_cortex_castle.pak actors/Crash1/Enemies/Lab_Beaker.igz "
+    "whole turn=287 act=idle/mix box=3097,3703,-10,639,1817,1983",
+    "111 20481 t151_ngin_labs.pak actors/Octane/Levels/T151_NGin_Labs/Props/SewerBot_Float.igz "
+    "whole act=race_sewerbotfloat_idle go=round,3300,600,130,-17 box=-161,161,1500,1920,3866,4134",
+    "111 20481 - - motes=dust,50,60,70,100  box=-3500,3500,0,1800,-3000,4000",
+    "112 20481 t144_tiny_arena.pak actors/Crash3/Enemies/BiPlane.igz "
+    "whole act=idle go=round,6200,2600,300,17 box=-389,389,900,1320,3159,3841",
+    "112 20481 t144_tiny_arena.pak actors/Crash3/Enemies/BiPlane.igz "
+    "whole act=idle go=round,5200,2300,300,-22 box=-389,389,1500,1920,4159,4841",
+    "112 20481 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,2819,1029,120,-21.7223,0.01 box=-353,262,1044,1254,3273,3727",
+    "112 20481 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,2998,1021,120,-24.4666,0.26 box=-50,566,926,1136,3510,3964",
+    "112 20481 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,3730,1189,120,-23.2487,0.51 box=-546,69,854,1064,2725,3179",
+    "112 20481 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4449,1716,120,24.8825,0.76 box=19,634,1129,1339,2578,3032",
+    "113 20481 t144_tiny_arena.pak actors/Crash3/Enemies/BiPlane.igz "
+    "whole act=idle go=round,6200,2600,300,17 box=-389,389,900,1320,3159,3841",
+    "113 20481 t144_tiny_arena.pak actors/Crash3/Enemies/BiPlane.igz "
+    "whole act=idle go=round,5200,2300,300,-22 box=-389,389,1500,1920,4159,4841",
+    "113 20481 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,2819,1029,120,-21.7223,0.01 box=-353,262,1044,1254,3273,3727",
+    "113 20481 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,2998,1021,120,-24.4666,0.26 box=-50,566,926,1136,3510,3964",
+    "113 20481 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,3730,1189,120,-23.2487,0.51 box=-546,69,854,1064,2725,3179",
+    "113 20481 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4449,1716,120,24.8825,0.76 box=19,634,1129,1339,2578,3032",
+    "125 20490 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3500,1700,200,8 box=-399,399,1500,1730,-2750,-2450",
+    "125 20490 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3000,1700,200,-10 box=-399,399,1850,2080,-2750,-2450",
+    "125 20490 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,2500,1700,200,12 box=-399,399,2200,2430,-2750,-2450",
+    "125 20490 - - motes=dust,80,95,80,50  box=-4500,4500,-1500,2800,-8000,-400",
+    "126 20490 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3500,1700,200,8 box=-399,399,1500,1730,-2750,-2450",
+    "126 20490 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3000,1700,200,-10 box=-399,399,1850,2080,-2750,-2450",
+    "126 20490 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,2500,1700,200,12 box=-399,399,2200,2430,-2750,-2450",
+    "126 20490 - - motes=dust,80,50,60,100  box=-4500,4500,-1500,2800,-8000,-400",
+    "195 20483 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=45 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-3374,-2726,0,729,2560,2740",
+    "195 20483 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Knight.igz "
+    "whole turn=38 act=race_knight_cheer/race_knight_idle_01/race_knight_idle_02/race_knight_idle_03 box=-2708,-2192,0,633,2812,3488",
+    "195 20483 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=36 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-1956,-1344,0,689,3515,3685",
+    "195 20483 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Wizard.igz "
+    "whole turn=10 act=idle box=-1123,-577,0,630,3502,4098",
+    "195 20483 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Knight.igz "
+    "whole turn=357 act=race_knight_cheer/race_knight_idle_01/race_knight_idle_02/race_knight_idle_03 box=34,566,0,652,3652,4348",
+    "195 20483 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Knight.igz "
+    "whole turn=332 act=race_knight_cheer/race_knight_idle_01/race_knight_idle_02/race_knight_idle_03 box=808,1392,0,716,3318,4082",
+    "195 20483 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Wizard.igz "
+    "whole turn=334 act=idle box=1549,2151,0,694,3121,3779",
+    "195 20483 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Knight.igz "
+    "whole turn=313 act=race_knight_cheer/race_knight_idle_01/race_knight_idle_02/race_knight_idle_03 box=2369,2931,0,688,2483,3217",
+    "195 20483 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Wizard.igz "
+    "whole turn=314 act=idle box=3026,3574,0,631,1901,2499",
+    "195 20483 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=78 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-4100,-3700,0,260,991,1209",
+    "195 20483 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=281 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=3750,4150,0,260,391,609",
+    "195 20483 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=76 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-4000,-3600,0,260,-1009,-791",
+    "195 20483 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,3428,706,120,14.7795,0.01 box=-587,-397,2227,2322,2760,2943",
+    "195 20483 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,2862,975,120,-19.9787,0.343333 box=-274,-84,1668,1763,3193,3376",
+    "195 20483 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,2640,884,120,-20.0165,0.676667 box=-834,-644,1791,1886,2633,2815",
+    "195 20483 - - motes=dust,60,80,75,45  box=-3500,3500,50,1500,-3500,3800",
+    "186 20485 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Skinny_Rat.igz "
+    "whole turn=46 act=cheers_01/cheers_02/idle box=-2638,-1962,0,647,2959,3141",
+    "186 20485 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Skinny_Rat.igz "
+    "whole turn=23 act=cheers_01/cheers_02/idle box=-1822,-1178,0,615,3414,3586",
+    "186 20485 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Fat_Rat.igz "
+    "whole turn=333 act=cheers_01/cheers_02/idle box=1038,1962,0,637,3319,3681",
+    "186 20485 t114_sewer_speedway.pak actors/Octane/Levels/Global/Enemies/Skinny_Rat.igz "
+    "whole turn=308 act=cheers_01/cheers_02/idle box=1987,2613,0,598,2966,3134",
+    "186 20485 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,2900,1200,150,8 box=-364,364,1500,1710,2363,2637",
+    "186 20485 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,2900,1200,150,-10 box=-364,364,1700,1910,2363,2637",
+    "186 20485 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,2900,1200,150,12 box=-364,364,1900,2110,2363,2637",
+    "186 20485 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Enemies/OctaneRat.igz "
+    "whole act=run go=there,3000,0,0,9 box=-106,106,0,220,3482,4018",
+    "186 20485 - - motes=embers,80,100,50,14  box=-3500,3500,0,1900,-2500,4000",
+    "81 20485 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Knight.igz "
+    "whole turn=23 act=race_knight_cheer/race_knight_idle_01/race_knight_idle_02/race_knight_idle_03 box=-1388,-712,-640,189,3557,4443",
+    "81 20485 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Knight.igz "
+    "whole turn=345 act=race_knight_cheer/race_knight_idle_01/race_knight_idle_02/race_knight_idle_03 box=729,1371,-640,148,3579,4421",
+    "81 20485 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Knight.igz "
+    "whole turn=48 act=race_knight_cheer/race_knight_idle_01/race_knight_idle_02/race_knight_idle_03 box=-3833,-3167,-640,176,2264,3136",
+    "81 20485 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Knight.igz "
+    "whole turn=296 act=race_knight_cheer/race_knight_idle_01/race_knight_idle_02/race_knight_idle_03 box=3087,3713,-640,127,2491,3309",
+    "81 20485 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Wizard.igz "
+    "whole turn=20 act=idle box=-2247,-1553,-640,160,3321,4079",
+    "81 20485 a155_nitro_court.pak actors/Crash3/Enemies/Lab_Wizard.igz "
+    "whole turn=340 act=idle box=1553,2247,-640,160,3321,4079",
+    "81 20485 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=60 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-3316,-2884,-640,-360,-317,-83",
+    "81 20485 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Enemies/OctaneRat.igz "
+    "whole act=run go=there,4600,0,0,9 box=-106,106,-640,-420,2832,3368",
+    "81 20485 - - motes=dust,70,95,80,45  box=-4000,4000,-400,2200,-2500,4200",
+    "81 20485 - - motes=embers,30,100,55,15  box=-4000,4000,400,2200,3600,4400",
+    "82 20489 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3963,1454,120,12.6116,0.01 box=-143,585,1695,1905,3517,3792",
+    "82 20489 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,2315,1017,120,9.85897,0.343333 box=248,977,1716,1926,2861,3136",
+    "82 20489 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3572,1206,120,-8.91038,0.676667 box=-579,150,1311,1521,2862,3137",
+    "82 20489 - - motes=snow,230,80,75,95  box=-4200,4200,-600,2800,-3300,4300",
+    "95 20493 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=38 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-2508,-2092,-20,250,2787,3013",
+    "95 20493 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=38 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-1708,-1292,-20,250,3137,3363",
+    "95 20493 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=21 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=92,508,-20,250,3237,3463",
+    "95 20493 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=17 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=1092,1508,-20,250,3037,3263",
+    "95 20493 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=330 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=2292,2708,-20,250,2387,2613",
+    "95 20493 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=80 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-3508,-3092,-20,250,587,813",
+    "95 20493 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=342 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=3142,3558,-20,250,-413,-187",
+    "95 20493 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=24 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=-1197,-603,-20,647,3218,3382",
+    "95 20493 t122_turbo_track.pak actors/Octane/Levels/Global/Props/Lab_TrackEmployee.igz "
+    "whole turn=327 act=race_employee_cheers_screem/race_employee_cheers_exitement/race_employee_cheers_look box=1618,2182,-20,614,2922,3078",
+    "95 20493 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,2703,660,120,-18.1025,0.01 box=433,623,1943,2038,3191,3374",
+    "95 20493 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,2260,928,120,-14.3849,0.26 box=743,933,1891,1986,2992,3175",
+    "95 20493 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,3262,1044,120,18.6311,0.51 box=644,834,1774,1869,2722,2905",
+    "95 20493 t111_crash_cove.pak actors/NPC/BlueBird.igz "
+    "whole act=fly go=round,3700,1102,120,16.3617,0.76 box=525,715,1651,1746,2720,2903",
+    "95 20493 - - motes=dust,90,95,80,40  box=-3500,3500,50,1500,-3300,3800",
+    "96 20484 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=36 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-2408,-1992,45,315,2587,2813",
+    "96 20484 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=21 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=-808,-392,45,315,3187,3413",
+    "96 20484 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=355 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=1392,1808,45,315,2937,3163",
+    "96 20484 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole turn=340 act=race_chicken_idle_01/race_chicken_idle_02/race_chicken_idle_04/idle box=2942,3358,45,315,787,1013",
+    "96 20484 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Enemies/OctaneRat.igz "
+    "whole act=run go=there,4200,0,0,9 box=-106,106,45,265,3232,3768",
+    "96 20484 - - motes=dust,90,90,65,40  box=-3500,3500,80,1800,-2800,4000",
+    "127 20483 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,2725,1352,120,-27.9414,0.01 box=-1130,-632,1086,1256,164,532",
+    "127 20483 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4458,1739,120,-18.284,0.343333 box=-802,-304,1117,1287,530,898",
+    "127 20483 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4457,1438,120,-18.5888,0.676667 box=520,1018,1136,1306,-364,4",
+    "127 20483 t112_roos_tubes.pak actors/Octane/Levels/T112_Roos_Tubes/Props/Orca_Animated.igz "
+    "whole act=race_orca_swim go=leap,-2600,300,1500,11,0,2.2 box=4362,5916,-1638,-738,32,2510",
+    "127 20483 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4300,3500,0,34 box=-377,255,-1168,-608,-2398,-1460",
+    "127 20483 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4900,4000,0,-41 box=-377,255,-1168,-608,-2398,-1460",
+    "127 20483 - - motes=snow,230,90,90,95  box=-4561,4439,-738,2562,-5629,2671",
+    "147 20483 t112_roos_tubes.pak actors/Octane/Levels/T112_Roos_Tubes/Props/Orca_Animated.igz "
+    "whole act=race_orca_swim go=leap,-2600,300,1500,11,0,2.2 box=4423,5977,-1645,-745,3166,5644",
+    "147 20483 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4300,3500,0,34 box=-316,316,-1175,-615,736,1674",
+    "147 20483 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4900,4000,0,-41 box=-316,316,-1175,-615,736,1674",
+    "147 20483 - - motes=snow,230,60,55,95  box=-4500,4500,-745,2555,-2495,5805",
+    "131 20482 t112_roos_tubes.pak actors/Octane/Levels/T112_Roos_Tubes/Props/Orca_Animated.igz "
+    "whole act=race_orca_swim go=leap,-2600,300,1500,11,0,2.2 box=4372,5926,-1650,-750,32,2510",
+    "131 20482 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4300,3500,0,34 box=-367,265,-1180,-620,-2398,-1460",
+    "131 20482 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4900,4000,0,-41 box=-367,265,-1180,-620,-2398,-1460",
+    "131 20482 - - motes=snow,230,55,75,95  box=-4551,4449,-750,2550,-5629,2671",
+    "152 20482 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4560,2198,120,24.4714,0.01 box=560,1058,935,1105,-337,30",
+    "152 20482 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,3785,2268,120,20.3062,0.343333 box=-73,425,716,886,399,767",
+    "152 20482 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,2588,1653,120,-25.8735,0.676667 box=101,600,877,1047,142,510",
+    "152 20482 t112_roos_tubes.pak actors/Octane/Levels/T112_Roos_Tubes/Props/Orca_Animated.igz "
+    "whole act=race_orca_swim go=leap,-2600,300,1500,11,0,2.2 box=4372,5926,-1650,-750,32,2510",
+    "152 20482 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4300,3500,0,34 box=-367,265,-1180,-620,-2398,-1460",
+    "152 20482 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4900,4000,0,-41 box=-367,265,-1180,-620,-2398,-1460",
+    "152 20482 - - motes=snow,120,95,75,65  box=-4551,4449,-750,2550,-5629,2671",
+    "132 20488 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=56 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=-2981,-2419,-590,-155,2328,2672",
+    "132 20488 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=345 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=833,1367,-540,-127,4236,4564",
+    "132 20488 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=275 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=3024,3576,-590,-162,331,669",
+    "132 20488 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3300,1500,150,8 box=-347,347,1000,1200,2669,2931",
+    "132 20488 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3300,1500,150,-10 box=-347,347,1300,1500,2669,2931",
+    "132 20488 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3300,1500,150,12 box=-347,347,1600,1800,2669,2931",
+    "132 20488 - - motes=fireflies,90,40,80,100  box=-4500,4500,-600,2300,-2500,5500",
+    "151 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=56 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=-2981,-2419,-590,-155,2328,2672",
+    "151 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=345 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=833,1367,-540,-127,4236,4564",
+    "151 20481 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=275 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=3024,3576,-590,-162,331,669",
+    "151 20481 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3300,1500,150,8 box=-347,347,1000,1200,2669,2931",
+    "151 20481 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3300,1500,150,-10 box=-347,347,1300,1500,2669,2931",
+    "151 20481 h100_hub_chunk_citadel_city.pak actors/Octane/Levels/Global/Props/bat_01.igz "
+    "whole act=race_bat_fly go=round,3300,1500,150,12 box=-347,347,1600,1800,2669,2931",
+    "151 20481 - - motes=fireflies,90,30,100,70  box=-4500,4500,-600,2300,-2500,5500",
+    "134 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=77 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=-5565,-4935,-915,-428,-93,293",
+    "134 20482 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/EskimoSharks_Animated.igz "
+    "whole turn=39 act=race_eskimos_sharks_cheer01/race_eskimos_sharks_cheer02/race_eskimos_sharks_cheer03 box=-4890,-4410,-90,400,3311,3689",
+    "134 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=16 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=-2030,-1370,560,1071,5198,5602",
+    "134 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=345 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=1805,2395,260,716,5419,5781",
+    "134 20482 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/EskimoSharks_Animated.igz "
+    "whole turn=288 act=race_eskimos_sharks_cheer01/race_eskimos_sharks_cheer02/race_eskimos_sharks_cheer03 box=4968,5432,-110,362,518,882",
+    "134 20482 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4538,1654,120,26.7924,0.01 box=-278,220,1569,1739,3397,3764",
+    "134 20482 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,3061,1832,120,-24.1744,0.343333 box=30,529,1742,1912,3377,3745",
+    "134 20482 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4654,1671,120,-26.4304,0.676667 box=568,1066,1512,1682,3092,3460",
+    "134 20482 - - motes=snow,260,90,85,95  box=-5000,5000,-900,3000,-3500,5500",
+    "150 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=77 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=-5565,-4935,-915,-428,-93,293",
+    "150 20482 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/EskimoSharks_Animated.igz "
+    "whole turn=39 act=race_eskimos_sharks_cheer01/race_eskimos_sharks_cheer02/race_eskimos_sharks_cheer03 box=-4890,-4410,-90,400,3311,3689",
+    "150 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=16 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=-2030,-1370,560,1071,5198,5602",
+    "150 20482 h100_hub_chunk_glacier_park.pak actors/Octane/Levels/Global/Props/Penguin.igz "
+    "whole turn=345 act=race_penguin_cheering01/race_penguin_cheering02/race_penguin_cheering03/race_penguin_warmingup02/idle "
+    "box=1805,2395,260,716,5419,5781",
+    "150 20482 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/EskimoSharks_Animated.igz "
+    "whole turn=288 act=race_eskimos_sharks_cheer01/race_eskimos_sharks_cheer02/race_eskimos_sharks_cheer03 box=4968,5432,-110,362,518,882",
+    "150 20482 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,3233,1426,120,19.3919,0.01 box=334,832,1987,2157,2442,2809",
+    "150 20482 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4519,1725,120,-27.9087,0.343333 box=365,863,1626,1796,2554,2921",
+    "150 20482 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4366,1436,120,-28.0307,0.676667 box=-1057,-559,1945,2115,2383,2751",
+    "150 20482 - - motes=snow,260,90,85,95  box=-5000,5000,-900,3000,-3500,5500",
+    "43 20531 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=49 act=race_native_cheering/race_native_jump/race_native_leaning box=-3663,-2937,0,627,3656,4144",
+    "43 20531 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=51 act=race_native_cheering/race_native_jump/race_native_leaning box=-4045,-3355,0,596,2668,3132",
+    "43 20531 t132_tiger_temple.pak actors/Crash1/Enemies/Native_02.igz "
+    "whole turn=315 act=race_native_cheering/race_native_jump/race_native_leaning box=3091,3709,0,617,3784,4016",
+    "43 20531 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=293 act=race_native_cheering/race_native_jump/race_native_leaning box=3464,4136,0,580,2674,3126",
+    "43 20531 t132_tiger_temple.pak actors/Crash1/Enemies/Native_02.igz "
+    "whole turn=76 act=race_native_cheering/race_native_jump/race_native_leaning box=-4057,-3443,0,613,1385,1615",
+    "43 20531 a115_skull_rock.pak actors/Crash1/Enemies/Native_01.igz "
+    "whole turn=283 act=race_native_cheering/race_native_jump/race_native_leaning box=3430,4170,0,639,1151,1649",
+    "43 20531 - - motes=embers,150,100,48,10  box=-4200,4200,-900,2600,-3000,5000",
+    "50 20481 t255_hyper_spaceway.pak actors/Octane/Levels/Global/Props/ZamCrowd_Yellow.igz "
+    "whole turn=44 act=race_zamcrowd_jumps/race_zamcrowd_barks/race_zamcrowd_breathing box=-2557,-2143,345,871,2965,3735",
+    "50 20481 t255_hyper_spaceway.pak actors/Octane/Levels/Global/Props/ZamCrowd_Yellow.igz "
+    "whole turn=19 act=race_zamcrowd_jumps/race_zamcrowd_barks/race_zamcrowd_breathing box=-1497,-1103,345,845,3284,4016",
+    "50 20481 t255_hyper_spaceway.pak actors/Octane/Levels/Global/Props/ZamCrowd_Yellow.igz "
+    "whole turn=357 act=race_zamcrowd_jumps/race_zamcrowd_barks/race_zamcrowd_breathing box=-304,104,345,863,3371,4129",
+    "50 20481 t255_hyper_spaceway.pak actors/Octane/Levels/Global/Props/ZamCrowd_Yellow.igz "
+    "whole turn=325 act=race_zamcrowd_jumps/race_zamcrowd_barks/race_zamcrowd_breathing box=1158,1542,345,831,3244,3956",
+    "50 20481 t255_hyper_spaceway.pak actors/Octane/Levels/Global/Props/ZamCrowd_Yellow.igz "
+    "whole turn=327 act=race_zamcrowd_jumps/race_zamcrowd_barks/race_zamcrowd_breathing box=2147,2553,345,859,2373,3127",
+    "50 20481 t255_hyper_spaceway.pak actors/Octane/Levels/Global/Props/ZamCrowd_Yellow.igz "
+    "whole turn=54 act=race_zamcrowd_jumps/race_zamcrowd_barks/race_zamcrowd_breathing box=-3011,-2589,345,881,1107,1893",
+    "50 20481 - - motes=dust,80,70,80,100  box=-3500,3500,100,1900,-2500,4500",
+    "141 20481 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,2762,1730,120,-25.6957,0.01 box=572,1070,1419,1589,3584,3952",
+    "141 20481 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,4044,1869,120,-24.6232,0.343333 box=-696,-198,977,1147,3559,3927",
+    "141 20481 a115_skull_rock.pak actors/Crash3/Enemies/Seagull.igz "
+    "whole act=race_bird_fly_loop go=round,2657,1043,120,-22.7138,0.676667 box=-170,329,1117,1287,3838,4206",
+    "141 20481 t112_roos_tubes.pak actors/Octane/Levels/T112_Roos_Tubes/Props/Orca_Animated.igz "
+    "whole act=race_orca_swim go=leap,2600,300,1700,12,0,2.2 box=-5163,-3437,-1670,-670,2924,5676",
+    "141 20481 a115_skull_rock.pak actors/Crash3/Enemies/WhiteShark.igz "
+    "whole act=run go=round,4900,4100,0,33 box=-339,339,-1200,-600,297,1303",
+    "141 20481 - - motes=snow,260,85,95,95  box=-5000,5000,-700,3000,-4000,6000",
+    "92 20489 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole act=race_chicken_swimming go=float,300,200,160,13 box=-3924,-3276,300,720,2524,2876",
+    "92 20489 h100_hub_chunk_citadel_city.pak actors/Crash3/Enemies/Chicken.igz "
+    "whole act=race_chicken_swimming go=float,300,200,160,11 box=3376,4024,600,1020,2924,3276",
+    /* What lives in the arenas: to here */
 };
 
 /* Turned about its upright, as a prop's line asks: its points and normals, and its extent after */
@@ -8280,6 +9255,64 @@ static void turned_extent(const RemasterMesh *m, RemasterFit *fit) {
     }
 }
 
+/* How many triangles a placed piece is worth: by how big it is on the screen, which its box says and how far away that is (the eye's about
+   5,500 before an arena's middle, wherever its model has that; a piece nearer than 4,000 counts as there). In halves of the most a piece
+   has, so that the many pieces of one model share a few copies of it. A barrel at the back had 3,600, and a far tower 10,000. */
+static int detail_for(const RemasterFit *f) {
+    float size = 0, away = (f->box[4] + f->box[5]) / 2 + 5500, want;
+    int k, most = REMASTER_SCENERY_TRIS;
+
+    for (k = 0; k < 3; k++) {
+        float e = f->box[k * 2 + 1] - f->box[k * 2];
+
+        size = e > size ? e : size;
+    }
+    want = 8000 * size / (away < 4000 ? 4000 : away);
+    if (f->acts > 0) {
+        want = want < 900 ? 900 : want > 1500 ? 1500 : want; /* (a creature's bends) */
+    }
+    while (most > 700 && (float)most * 0.75f > want) {
+        most /= 2;
+    }
+    return most;
+}
+
+/* The creatures' moves read so far, each once ("act=") */
+static struct {
+    char file[192], name[32];
+    RemasterMove move;
+} Moves[256];
+static int NumMoves;
+
+/* The moves named, one after another with a / between, of the creature in that file: its animations' is beside it, of its name */
+static void read_acts(RemasterFit *fit, const char *archive, const char *file, const char *names) {
+    char path[192], name[32];
+    const char *at = names;
+    size_t n = strlen(file);
+    int i;
+
+    if (SDL_strncasecmp(file, "actors/", 7) != 0 || n < 12) {
+        return;
+    }
+    SDL_snprintf(path, sizeof(path), "anims/%.*s.hka", (int)(n - 7 - 4), file + 7);
+    while (at != NULL && *at && fit->acts < REMASTER_ACTS) {
+        size_t l = strcspn(at, "/");
+
+        SDL_snprintf(name, sizeof(name), "%.*s", (int)(l < 31 ? l : 31), at);
+        for (i = 0; i < NumMoves && (strcmp(Moves[i].name, name) != 0 || SDL_strcasecmp(Moves[i].file, path) != 0); i++) {
+        }
+        if (i == NumMoves && NumMoves < (int)SDL_arraysize(Moves) && nitro_read_move(&Moves[i].move, archive, path, name, nitro_folder())) {
+            SDL_strlcpy(Moves[i].file, path, sizeof(Moves[i].file));
+            SDL_strlcpy(Moves[i].name, name, sizeof(Moves[i].name));
+            NumMoves++;
+        }
+        if (i < NumMoves && (fit->acts == 0 || fit->act[0]->tracks == Moves[i].move.tracks)) {
+            fit->act[fit->acts++] = &Moves[i].move;
+        }
+        at = at[l] ? at + l + 1 : NULL;
+    }
+}
+
 /* One line of props.txt, or of the built-in ones (AddingBuiltIn) */
 static int AddingBuiltIn;
 /* The placed lines that weren't read */
@@ -8289,7 +9322,7 @@ static struct {
 static int NumBroken;
 
 static void add_prop(const char *line) {
-    char entity[32], archive[64], file[192], words[256] = "", *word, *next;
+    char entity[32], archive[64], file[192], words[400] = "", *word, *next;
     int sway;
     int bank, first, last, i;
     Prop *p;
@@ -8303,7 +9336,7 @@ static void add_prop(const char *line) {
         }
         return;
     }
-    if (line[0] == '#' || sscanf(line, "%d %31s %63s %191s %255[^\r\n]", &bank, entity, archive, file, words) < 4) {
+    if (line[0] == '#' || sscanf(line, "%d %31s %63s %191s %399[^\r\n]", &bank, entity, archive, file, words) < 4) {
         return;
     }
     first = last = entity[0] == '*' ? -1 : atoi(entity);
@@ -8319,6 +9352,7 @@ static void add_prop(const char *line) {
     SDL_strlcpy(p->file, file, sizeof(p->file));
     p->fit.size = 1;
     p->fit.shade = 1;
+    p->fit.pace = 1;
     p->fit.with = -1;
     p->fit.first = first;
     p->tint[0] = p->tint[1] = p->tint[2] = 255;
@@ -8404,6 +9438,44 @@ static void add_prop(const char *line) {
                                 : strcmp(word + 6, "warm") == 0 ? 3 : strcmp(word + 6, "cool") == 0 ? 4 : 0; /* (skin.h) */
         } else if (strncmp(word, "sky=", 4) == 0) {
             p->fit.sky = (float)atoi(word + 4);
+        } else if (strncmp(word, "act=", 4) == 0) {
+            SDL_strlcpy(p->acts, word + 4, sizeof(p->acts));
+        } else if (strncmp(word, "motes=", 6) == 0) {
+            static const char *const Kinds[] = { "snow", "embers", "fireflies", "bubbles", "dust" };
+            static const float Size[] = { 16, 13, 26, 24, 9 };
+            const char *at = strchr(word, ',');
+
+            for (i = 0; i < (int)SDL_arraysize(Kinds) && at != NULL; i++) {
+                if (strncmp(word + 6, Kinds[i], strlen(Kinds[i])) == 0) {
+                    p->fit.mote_kind = i;
+                    p->fit.mote[3] = Size[i];
+                    sscanf(at + 1, "%d,%f,%f,%f,%f", &p->fit.motes, &p->fit.mote[0], &p->fit.mote[1], &p->fit.mote[2], &p->fit.mote[3]);
+                    p->fit.motes = SDL_clamp(p->fit.motes, 0, 400);
+                }
+            }
+        } else if (strncmp(word, "pace=", 5) == 0) {
+            p->fit.pace = (float)atof(word + 5);
+        } else if (strncmp(word, "go=", 3) == 0) {
+            static const char *const Ways[] = { "round", "there", "past", "leap", "float", "fall" };
+            const char *at = strchr(word, ',');
+            float *g = p->fit.go;
+
+            for (i = 0; i < (int)SDL_arraysize(Ways) && at != NULL; i++) {
+                if (strncmp(word + 3, Ways[i], strlen(Ways[i])) == 0) {
+                    p->fit.goes = i + 1;
+                }
+            }
+            if (at != NULL) {
+                sscanf(at + 1, "%f,%f,%f,%f,%f,%f", &g[0], &g[1], &g[2], &g[3], &g[4], &g[5]);
+            }
+        } else if (strncmp(word, "liquid=", 7) == 0) {
+            static const char *const Kinds[] = { "water", "goo", "lava", "whirl", "pond" };
+
+            for (i = 0; i < (int)SDL_arraysize(Kinds); i++) {
+                p->fit.liquid = strcmp(word + 7, Kinds[i]) == 0 ? i + 1 : p->fit.liquid;
+            }
+        } else if (strncmp(word, "bob=", 4) == 0) {
+            p->fit.bob = (float)atof(word + 4);
         } else if (strcmp(word, "back") == 0) {
             p->fit.back = 1;
         } else if (strncmp(word, "sway=", 5) == 0) {
@@ -8427,6 +9499,7 @@ static void add_prop(const char *line) {
     }
     /* (a ground's tint is in its points' colours already: ground_mesh) */
     for (i = 0; i < 3; i++) {
+        p->fit.wet[i] = p->tint[i] / 255 * p->fit.shade;
         p->fit.tint[i] = p->ground && p->fit.sky <= 0 && p->fit.skin <= 0 ? 1 : p->tint[i] / 255;
     }
     p->group = line_group(bank, p->fit.with);
@@ -8442,15 +9515,27 @@ static void add_prop(const char *line) {
     p->same = NumProps;
     if (strcmp(archive, "-") == 0) {
         /* no model: the game's isn't drawn either (model.h, hides) */
-        p->fit.hides = 1;
+        p->fit.hides = p->fit.motes == 0;
         NumProps++;
         return;
+    }
+    if (p->acts[0]) {
+        read_acts(&p->fit, archive, file, p->acts);
+        if (p->fit.acts == 0) {
+            return; /* (a creature with no move that can be read is left out, not stood stiff) */
+        }
+    }
+    if (p->most == 0 && p->fit.placed && !p->ground && !p->crops) {
+        p->most = detail_for(&p->fit);
+    }
+    if (p->most == 0 && !p->fit.placed) {
+        p->most = 2000; /* (a crate, a fruit: small, and there are dozens) */
     }
     /* (a ground is made for its own box: no other line's is the same) */
     for (i = 0; i < NumProps && !p->ground && p->wander == 0 && p->bend == 0; i++) {
         if (!Props[i].ground && SDL_strcasecmp(Props[i].archive, archive) == 0 && SDL_strcasecmp(Props[i].file, file) == 0 && Props[i].turn == p->turn &&
             Props[i].crops == p->crops && memcmp(Props[i].crop, p->crop, sizeof(p->crop)) == 0 && Props[i].fringe == p->fringe &&
-            Props[i].wander == p->wander && Props[i].bend == p->bend && Props[i].most == p->most) {
+            Props[i].wander == p->wander && Props[i].bend == p->bend && Props[i].most == p->most && !Props[i].acts[0] == !p->acts[0]) {
             p->same = Props[i].same;
             turned_extent(&Props[p->same].mesh, &p->fit);
             NumProps++;
@@ -8499,7 +9584,7 @@ static void add_prop(const char *line) {
             remaster_note("remaster: model %d entity %s: no fringe made of %s's %s", bank, entity, archive, file);
         }
     } else {
-        i = nitro_read_model(&p->mesh, archive, file, nitro_folder());
+        i = nitro_read_figure(&p->mesh, archive, file, nitro_folder(), p->fit.acts > 0);
     }
     if (i) {
         int whole = p->mesh.ntri, most = p->most > 0 ? p->most : REMASTER_SCENERY_TRIS;
@@ -8520,7 +9605,7 @@ static void add_prop(const char *line) {
     } else {
         remaster_note("remaster: model %d entity %s: %s's %s isn't read", bank, entity, archive, file);
         remaster_mesh_free(&p->mesh);
-        if (p->fit.placed && NumBroken < (int)SDL_arraysize(Broken)) {
+        if (p->fit.placed && p->fit.acts == 0 && p->fit.goes == 0 && NumBroken < (int)SDL_arraysize(Broken)) {
             /* an arena with a piece missing has a hole in it: none of that model's pieces is drawn (pieces_off) */
             Broken[NumBroken].bank = bank;
             Broken[NumBroken].entity = first;

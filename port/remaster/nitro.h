@@ -3,6 +3,7 @@
 #ifndef REMASTER_NITRO_H
 #define REMASTER_NITRO_H
 
+#include "havok.h"
 #include "model.h"
 
 /* The folder the player puts the game's archives in (remaster/nitro/ in the user's folder), made with a note in it if it isn't there:
@@ -15,6 +16,8 @@ int nitro_read_hero(RemasterMesh *m, int hero, const char *dir);
 int nitro_read_model(RemasterMesh *m, const char *archive, const char *file, const char *dir);
 /* The same, with its skeleton if bones (a creature that moves, not a driver: a boss) */
 int nitro_read_figure(RemasterMesh *m, const char *archive, const char *file, const char *dir, int bones);
+/* A creature's move of that name, from its animations' file in that archive (model.c, "act="): 1 if there was one */
+int nitro_read_move(RemasterMove *m, const char *archive, const char *file, const char *move, const char *dir);
 /* One picture of that game by itself (an effect's, which no model has): the file of that name in the archive of that name, as w by h
    colours, red in the low byte and alpha in the top, to be freed; NULL if there's none */
 uint32_t *nitro_read_image(const char *archive, const char *file, const char *dir, int *w, int *h);

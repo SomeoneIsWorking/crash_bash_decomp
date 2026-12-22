@@ -145,9 +145,14 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 ## Open leads
 
+- **TODO, remaster: the new hero models with remastered props (the user's word, 2026-12-22).** Where a hero rides or holds something
+  (Pogo's stick, Crash Dash's hovercraft and fish, Polar Push's bear cubs, the tanks, Mallet Mash's mallets, Keg Kaboom's kegs, Dragon
+  Drop's dragons, Ballistix's craft, Oxide Ride's jet) hero and thing are still one model of the game's. Wanted: the Nitro-Fueled
+  hero posed on or holding a Nitro-Fueled version of it. To do: the hero packs' maps of those kinds (`pack_template_map`) for the pose,
+  the game's faces of the thing told apart from the hero's, a Nitro-Fueled model for each (its karts, `Ride_*`, `crash_ride_polarbear`-like
+  mounts and props are worth a search), and `Rides` in remaster.c, which leaves these to the game now.
 - **Remaster, the arenas' wants (2026-12-22):** what the layouts of the other minigames wanted and isn't made (REMASTER.md,
-  The other minigames): a moving
-  picture for water and lava, a piece that glows unlit, `tilt=`/`roll=` on a model with a box, and the haze going by the
+  The other minigames): a piece that glows unlit, `tilt=`/`roll=` on a model with a box, and the haze going by the
   depth of pieces behind a floor of the game's (Dante's crystal arena has no haze for it). Riding and holding heroes are
   the game's models in every one of these levels, which is most of what a player looks at there.
 - **Port, online: a player's 1.4.1 Adventure parted as Beach Ball began, three games running (2026-11-22, a joiner's log the user
@@ -725,6 +730,11 @@ A retail-DAT reader for scratch scripts: `scratch/retail.py` (`each(fmt)`).
 
 Newest first, a few lines each. Details are in the commits.
 
+- 2026-12-22 (life): the user's word, real water and goo and more life and Crash in the scenes. `liquid=` (water, still water,
+  goo, lava, a whirlpool) in the fragment shader, HLSL and GLSL, with what's about it seen in it; Nitro-Fueled's creatures with
+  its own animations, whose Havok files are read (`havok.c`, `creature.c`: `act=`, `go=`), and `motes=` (REMASTER.md, Water, goo and
+  lava; Life). Speed paid back by fewer triangles for what's small (`detail_for`). Gotchas: a sheet past 32,767 folds over itself;
+  many creatures' animation files don't name their tracks' bones (`bones_of` has the rule).
 - 2026-12-22 (the floors): the user's word, all the floors. The 26 arenas whose floors were still the game's (Crash Dash, Polar
   Push, Medieval, Metal Fox) have Nitro-Fueled's surfaces on the game's own shape, melting and breaking as it does
   (REMASTER.md, The floors; new words `like= own= round= ring= edge= spots= patch= worn= raise=`). `playtest.mjs bosses` and

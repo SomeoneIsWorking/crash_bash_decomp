@@ -12,10 +12,17 @@ layout(location = 3) in vec4 nrm;
 layout(location = 0) centroid out vec2 v_uv;
 layout(location = 1) centroid out vec4 v_col;
 layout(location = 2) out vec3 v_at;
-layout(location = 3) out vec3 v_nrm;
+layout(location = 3) out vec4 v_nrm;
 
 // Wind (gfx.c's VS_SRC): how much a vertex sways (nrm.w) moves it across and a little up and down, each a little out of step.
 vec4 swayed(vec4 p, float s, vec4 wind) {
+    if (s < 0.0) {
+        // (a liquid stays; what floats bobs, the more the further below nought)
+        if (s < -0.75) {
+            p.y += (-s * 127.0 - 99.0) / 28.0 * wind.z * 3.4 * sin(wind.x * 0.75 + p.x / max(p.w, 1.0) * 2.3 + p.w * 0.0011);
+        }
+        return p;
+    }
     float ph = p.x / max(p.w, 1.0) * 6.0 + p.w * 0.003;
     float d = s * (0.6 + 0.4 * sin(wind.x * 0.31 + ph * 0.5)) * (sin(wind.x + ph) + 0.35 * sin(wind.x * 2.7 + ph * 1.9));
     return vec4(p.x + d * wind.y, p.y + d * wind.z, p.z, p.w);
@@ -26,5 +33,5 @@ void main() {
     v_uv = uv;
     v_col = col;
     v_at = pos.xyw;
-    v_nrm = nrm.xyz;
+    v_nrm = nrm;
 }

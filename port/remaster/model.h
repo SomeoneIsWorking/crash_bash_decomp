@@ -48,6 +48,9 @@ typedef struct {
     char (*bone_name)[32];     /* nbones */
     short *bone_parent;        /* nbones: each one's parent, which is before it, or -1 */
     float *bone_at;            /* nbones * 3: where its joint is as the model rests */
+    short *bone_order;         /* nbones: its place in that game's own list of them, which its moves go by (creature.c) */
+    float *bone_back;          /* nbones * 12: as it rests, turned back: three rows of a turn, then its place, in that game's axes and
+                                  units (z up, facing +x, centimetres) */
     unsigned char *skin_bone;  /* nvert * 4: the bones a point moves with, */
     unsigned char *skin_share; /* nvert * 4: and how much with each, of 255 together (all 0: with none) */
     int changes;    /* counted up when it's made anew in the same place (a "skin=" whose shape has moved) */
@@ -76,6 +79,11 @@ void remaster_models_wait(void);
 void remaster_reading(int on);
 /* Where it came from, for the log: "file", "Nitro-Fueled", "stand-in" or "none" */
 const char *remaster_hero_source(int hero);
+/* The ways a creature goes ("go=") and the most moves it has ("act=") */
+enum { REMASTER_GO_ROUND = 1, REMASTER_GO_THERE, REMASTER_GO_PAST, REMASTER_GO_LEAP, REMASTER_GO_FLOAT, REMASTER_GO_FALL };
+enum { REMASTER_SNOW, REMASTER_EMBERS, REMASTER_FIREFLIES, REMASTER_BUBBLES, REMASTER_DUST };
+#define REMASTER_ACTS 6
+struct RemasterMove;
 /* How a prop's new model is put in the game's model's place: the words after the file on its line of props.txt */
 typedef struct {
     int leaves;      /* "leaves": its faces show from both sides (grass, a flower: blades with no back of their own) */
@@ -117,6 +125,22 @@ typedef struct {
     int back;        /* "back": the piece is drawn before everything of the game's in its view, whatever its distance. The game
                         draws by an order, not by depth, and puts a floor first in it: a piece that is really behind or
                         under such a floor (a sea bed under a track, a ground under a platform) would be drawn over it */
+    /* "act=MOVE[/MOVE...]": the piece is a creature of Nitro-Fueled's, with its skeleton, doing those moves of its own, one after
+       another in no order (creature.c); "pace=N": times as fast. "go=KIND,ACROSS,AWAY,UP,SECONDS[,PHASE[,TOOK]]": and it goes that far
+       from its box's middle, facing the way it goes, once in so many seconds: "round" it, "there" and back, "past", a "leap" out of
+       the water, "float" up and down where it is, or "fall" from UP, turning over (a leaf). Any piece can have go=, not only a
+       creature. */
+    const struct RemasterMove *act[REMASTER_ACTS];
+    int acts, goes;
+    int motes;       /* "motes=KIND,N,R,G,B[,SIZE]", with - for its archive and file: N small lights in its box, each R,G,B (100 a part
+                        full) and about SIZE of the game's units: "snow" falling, "embers" rising, "fireflies", "bubbles", "dust" */
+    int mote_kind;
+    float mote[4];
+    float pace, go[6];
+    int liquid;      /* "liquid=water", "goo", "lava", "whirl" or "pond" (still water): its faces are that, moving, worked out at each pixel (gfx_liquid;
+                        1 to 5), in the colour of its tint= and shade=; its picture isn't used */
+    float wet[3];    /* that colour */
+    float bob;       /* "bob=N": it floats, rising and falling and tipping a little, the more the higher (0.1 to 1) */
     float sway;      /* "sway=N": how much it sways in the wind, more the higher up it (1: a plant, which every piece with
                         "leaves" is but a fringe; 0: not at all) */
     float tint[3];   /* "tint=R,G,B": its colours times these, each of 255 (a leaf that game colours itself; 1 each: as it is) */
@@ -169,6 +193,8 @@ typedef struct {
     float haze_from, haze_to, haze_much, haze[3]; /* gfx_haze, over an arena's placed pieces */
     uint8_t clear[3];                     /* what the picture starts as where no piece is */
     float figure[3];                      /* a hero's, a crate's and a fruit's light times this: they keep their colours at night */
+    float level[3], high[3];              /* the sky its liquids show, at the horizon and above ("air": else its haze and clear) */
+    float play;                           /* how much light plays on what's under water, in an arena that is */
     float piece[3];                       /* and an arena's placed pieces' times this: a night is the day's pieces, dimmed */
 } RemasterLook;
 /* The arenas the lines name, once the models are ready (none before), and each one's light */

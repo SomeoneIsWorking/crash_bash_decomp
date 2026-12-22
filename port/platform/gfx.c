@@ -149,6 +149,13 @@ static SDL_GPUShader *EyeV, *LightF;
 static SDL_GPUGraphicsPipeline *PipeEye, *PipeLight;
 static SDL_GPUSampler *SamplerNear;
 static SDL_GPUTexture *EyeDepth, *AoA, *AoB;
+/* The liquids (gfx_liquid; liquid_hlsl.h): the world's depths without them, the last picture for what's seen in them, whether the
+   frame being drawn and the shown one have any, and where the arena is in their views: the rows from a view's place to the arena's
+   across, up and away, this frame's and the shown one's and the one before's, the sky's two colours, and how much light plays under water */
+static SDL_GPUTexture *UnderDepth, *LastPicture;
+static int HaveLiquid, ShownLiquid;
+static float LiquidRows[12], ShownRows[12], WasRows[12], LiquidSky[7], ShownSky[7], ShownStep = 1;
+static int HaveRows, ShownHaveRows;
 static int LightW, LightH, LightShow;
 static float Haze[6], ShownHaze[6];
 /* How far round a point counts for how open it is, in the view's units (a crate's about 250 across), how much it darkens, and the
@@ -280,8 +287,12 @@ static const char *ShotPath;
 static const char *const VS_SRC =
     "cbuffer U : register(b0, space1) { float4 wind; };\n"
     "struct In { float4 pos : TEXCOORD0; float2 uv : TEXCOORD1; float4 col : TEXCOORD2; float4 nrm : TEXCOORD3; };\n"
-    "struct Out { float2 uv : TEXCOORD0; float4 col : TEXCOORD1; float3 at : TEXCOORD2; float3 nrm : TEXCOORD3; float4 pos : SV_Position; };\n"
+    "struct Out { float2 uv : TEXCOORD0; float4 col : TEXCOORD1; float3 at : TEXCOORD2; float4 nrm : TEXCOORD3; float4 pos : SV_Position; };\n"
     "float4 swayed(float4 p, float s, float4 wind) {\n"
+    "  if (s < 0.0) {\n"
+    "    if (s < -0.75) p.y += (-s * 127.0 - 99.0) / 28.0 * wind.z * 3.4 * sin(wind.x * 0.75 + p.x / max(p.w, 1.0) * 2.3 + p.w * 0.0011);\n"
+    "    return p;\n"
+    "  }\n"
     "  float ph = p.x / max(p.w, 1.0) * 6.0 + p.w * 0.003;\n"
     "  float d = s * (0.6 + 0.4 * sin(wind.x * 0.31 + ph * 0.5)) * (sin(wind.x + ph) + 0.35 * sin(wind.x * 2.7 + ph * 1.9));\n"
     "  return float4(p.x + d * wind.y, p.y + d * wind.z, p.z, p.w);\n"
@@ -292,7 +303,7 @@ static const char *const VS_SRC =
     "  o.uv = i.uv;\n"
     "  o.col = i.col;\n"
     "  o.at = i.pos.xyw;\n"
-    "  o.nrm = i.nrm.xyz;\n"
+    "  o.nrm = i.nrm;\n"
     "  return o;\n"
     "}\n";
 
@@ -310,17 +321,24 @@ static const char *const VS_SRC =
  * taken to be, so a face doesn't shade itself. sn: the way to the sun, in the view (SunAxes). sc: the sun's colour (SunColour). */
 /* centroid: with anti-aliasing, a triangle that only just touches a pixel would otherwise be read at the pixel's middle, outside itself, and
  * pick up the next texture on the atlas or a clear texel. */
+#include "liquid_hlsl.h"
 static const char *const FS_SRC =
     "Texture2D<float4> tex : register(t0, space2);\n"
     "Texture2D<float4> surf : register(t1, space2);\n"
     "Texture2D<float> shade : register(t2, space2);\n"
+    "Texture2D<float> under : register(t3, space2);\n"
+    "Texture2D<float4> last : register(t4, space2);\n"
+    "SamplerState smp3 : register(s3, space2);\n"
+    "SamplerState smp4 : register(s4, space2);\n"
     "SamplerState smp : register(s0, space2);\n"
     "SamplerState smp1 : register(s1, space2);\n"
     "SamplerComparisonState smp2 : register(s2, space2);\n"
     "cbuffer U : register(b0, space3) { float4 mode; float4 view; float4 l0; float4 l1; float4 l2; float4 lp; float4 sn;\n"
-    "                                   float4 la[6]; float4 lc[6]; float4 sc; };\n"
-    "struct In { centroid float2 uv : TEXCOORD0; centroid float4 col : TEXCOORD1; float3 at : TEXCOORD2; float3 nrm : TEXCOORD3; };\n"
+    "                                   float4 la[6]; float4 lc[6]; float4 sc;\n"
+    "                                   float4 wx; float4 wy; float4 wz; float4 lq; float4 skya; float4 skyb; };\n"
+    "struct In { centroid float2 uv : TEXCOORD0; centroid float4 col : TEXCOORD1; float3 at : TEXCOORD2; float4 nrm : TEXCOORD3; };\n"
     "#define sun (sn.xyz)\n"
+    LIQUID_SRC
     "float3 relit(float3 c, float3 n) {\n"
     "  float wrap = saturate(dot(n, sun) * 0.5 + 0.5);\n"
     "  return c * lerp(0.8, 1.15, wrap) * lerp(float3(0.9, 0.95, 1.06), float3(1.05, 1.01, 0.94), wrap);\n"
@@ -340,7 +358,8 @@ static const char *const FS_SRC =
     "  for (int y = -1; y <= 1; y++)\n"
     "    for (int x = -1; x <= 1; x++)\n"
     "      sum += shade.SampleCmpLevelZero(smp2, s.xy + float2(x, y) * (lp.x * 1.25), s.z);\n"
-    "  return sum / 9.0;\n"
+    /* (what's far behind an arena is a painted sky: a mountain's shadow doesn't fall on it, nor its own) */
+    "  return lerp(sum / 9.0, 1.0, smoothstep(10500.0, 13000.0, p.z));\n"
     "}\n"
     "float3 torches(float3 p, float3 n) {\n"
     "  float3 sum = float3(0.0, 0.0, 0.0);\n"
@@ -385,11 +404,22 @@ static const char *const FS_SRC =
     "    if (dot(fn, p) > 0.0) fn = -fn;\n"
     "    float lit = i.col.a < 0.45 ? 1.0 : sunlit(p, fn, dot(fn, sun));\n"
     "    if (lp.z > 1.5 && lp.z < 2.5) return float4(lit, lit, lit, 1.0);\n"
+    "    float kind = round(-i.nrm.w * 127.0);\n"
+    "    if (kind > 0.5 && kind < 90.0) {\n"
+    "      if (lp.z > 2.5) return float4(0.5, 1.0, 0.5, 1.0);\n"
+    "      if (dot(i.nrm.xyz, i.nrm.xyz) > 0.05) fn = normalize(i.nrm.xyz);\n"
+    "      return float4(saturate(graded(liquid(p, fn, i.col.rgb, kind, lit) * (1.0 + 0.6 * torches(p, fn)), 1.12)), 1.0);\n"
+    "    }\n"
+    "    if (lq.z > 0.0) {\n"
+    "      float3 wp = float3(dot(wx.xyz, p) + wx.w, 0.0, dot(wz.xyz, p) + wz.w);\n"
+    "      float play = caust(wp.xz / 210.0, lq.x * 0.6) + 0.6 * caust(wp.zx / 330.0 + 2.0, lq.x * 0.45);\n"
+    "      c *= 1.0 + lq.z * (play * 1.6 - 0.12) * saturate(dot(fn, normalize(wy.xyz)) * 1.2) * saturate(1.5 - p.z / 11000.0);\n"
+    "    }\n"
     "    if (i.col.a < 0.75) {\n"
     "      float3 n = fn;\n"
     "      float gloss = 0.0, metal = 0.0;\n"
-    "      if (dot(i.nrm, i.nrm) > 0.05) {\n"
-    "        n = normalize(i.nrm);\n"
+    "      if (dot(i.nrm.xyz, i.nrm.xyz) > 0.05) {\n"
+    "        n = normalize(i.nrm.xyz);\n"
     "        if (dot(n, fn) < 0.0) n = -n;\n"
     "      }\n"
     "      if (mode.y > 0.5) {\n"
@@ -472,13 +502,18 @@ static const char *const EYE_VS_SRC =
     "struct In { float4 pos : TEXCOORD0; float2 uv : TEXCOORD1; float4 col : TEXCOORD2; float4 nrm : TEXCOORD3; };\n"
     "struct Out { float2 uv : TEXCOORD0; float4 pos : SV_Position; };\n"
     "float4 swayed(float4 p, float s, float4 wind) {\n"
+    "  if (s < 0.0) {\n"
+    "    if (s < -0.75) p.y += (-s * 127.0 - 99.0) / 28.0 * wind.z * 3.4 * sin(wind.x * 0.75 + p.x / max(p.w, 1.0) * 2.3 + p.w * 0.0011);\n"
+    "    return p;\n"
+    "  }\n"
     "  float ph = p.x / max(p.w, 1.0) * 6.0 + p.w * 0.003;\n"
     "  float d = s * (0.6 + 0.4 * sin(wind.x * 0.31 + ph * 0.5)) * (sin(wind.x + ph) + 0.35 * sin(wind.x * 2.7 + ph * 1.9));\n"
     "  return float4(p.x + d * wind.y, p.y + d * wind.z, p.z, p.w);\n"
     "}\n"
     "Out main(In i) {\n"
     "  Out o;\n"
-    "  o.pos = i.col.a > 0.45 ? swayed(i.pos, i.nrm.w, wind) : float4(4.0, 4.0, 4.0, 1.0);\n"
+    "  bool wet = i.nrm.w < -0.001 && i.nrm.w > -0.75;\n"
+    "  o.pos = i.col.a > 0.45 && !(wet && wind.w > 0.5) ? swayed(i.pos, i.nrm.w, wind) : float4(4.0, 4.0, 4.0, 1.0);\n"
     "  o.uv = i.uv;\n"
     "  return o;\n"
     "}\n";
@@ -541,7 +576,8 @@ static const char *const LIGHT_FS_SRC =
     "      float dd = dot(v, v);\n"
     "      sum += saturate(dot(v, n) * rsqrt(dd + 1.0) - 0.12) * saturate(1.0 - dd * reach);\n"
     "    }\n"
-    "    float open = saturate(1.0 - ao.y * sum / 8.8);\n"
+    /* (far off a depth is too coarse for a slope: a painted sky came out in lines) */
+    "    float open = saturate(1.0 - ao.y * sum / 8.8 * (1.0 - smoothstep(9000.0, 12500.0, w0)));\n"
     "    return float4(open, open, open, 1.0);\n"
     "  }\n"
     "  if (mode.x < 1.5) {\n"
@@ -581,6 +617,10 @@ static const char *const SHADOW_VS_SRC =
     "struct In { float4 pos : TEXCOORD0; float2 uv : TEXCOORD1; float4 col : TEXCOORD2; float4 nrm : TEXCOORD3; };\n"
     "struct Out { float2 uv : TEXCOORD0; float4 pos : SV_Position; };\n"
     "float4 swayed(float4 p, float s, float4 wind) {\n"
+    "  if (s < 0.0) {\n"
+    "    if (s < -0.75) p.y += (-s * 127.0 - 99.0) / 28.0 * wind.z * 3.4 * sin(wind.x * 0.75 + p.x / max(p.w, 1.0) * 2.3 + p.w * 0.0011);\n"
+    "    return p;\n"
+    "  }\n"
     "  float ph = p.x / max(p.w, 1.0) * 6.0 + p.w * 0.003;\n"
     "  float d = s * (0.6 + 0.4 * sin(wind.x * 0.31 + ph * 0.5)) * (sin(wind.x + ph) + 0.35 * sin(wind.x * 2.7 + ph * 1.9));\n"
     "  return float4(p.x + d * wind.y, p.y + d * wind.z, p.z, p.w);\n"
@@ -591,7 +631,8 @@ static const char *const SHADOW_VS_SRC =
     "  float w = q.w;\n"
     "  float3 p = float3((q.x - view.x * w) * view.y, (view.z * w - q.y) * view.w, w);\n"
     "  float3 s = float3(dot(l0.xyz, p) + l0.w, dot(l1.xyz, p) + l1.w, dot(l2.xyz, p) + l2.w);\n"
-    "  o.pos = i.col.a > 0.1 && (i.col.a < 0.3 || i.col.a > 0.45) ? float4(s.x * 2.0 - 1.0, 1.0 - s.y * 2.0, s.z, 1.0)\n"
+    "  bool wet = i.nrm.w < -0.001 && i.nrm.w > -0.75;\n"
+    "  o.pos = !wet && i.col.a > 0.1 && (i.col.a < 0.3 || i.col.a > 0.45) ? float4(s.x * 2.0 - 1.0, 1.0 - s.y * 2.0, s.z, 1.0)\n"
     "                                                                : float4(4.0, 4.0, 4.0, 1.0);\n"
     "  o.uv = i.uv;\n"
     "  return o;\n"
@@ -1465,7 +1506,7 @@ int gfx_init(void *window, const GfxConfig *config) {
         set_vsync(0);
     }
     ShaderV = make_shader(VS_SRC, "vs_5_1", SDL_GPU_SHADERSTAGE_VERTEX, 0, 1, 0);
-    ShaderF = make_shader(FS_SRC, "ps_5_1", SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1, 0);
+    ShaderF = make_shader(FS_SRC, "ps_5_1", SDL_GPU_SHADERSTAGE_FRAGMENT, 5, 1, 0);
     if (ShaderV == NULL || ShaderF == NULL) {
         return init_failed();
     }
@@ -1672,8 +1713,17 @@ void gfx_normals(const signed char n[3][3]) {
     HaveNormals = 1;
 }
 
+void gfx_liquid(const float rows[12], const float level[3], const float above[3], float play) {
+    memcpy(LiquidRows, rows, sizeof(LiquidRows));
+    memcpy(LiquidSky, level, sizeof(float) * 3);
+    memcpy(&LiquidSky[3], above, sizeof(float) * 3);
+    LiquidSky[6] = play;
+    HaveRows = 1;
+}
+
 void gfx_sway(const unsigned char s[3]) {
     memcpy(NextSway, s, sizeof(NextSway));
+    HaveLiquid |= s[0] >= 256 - 90;
     HaveSway = 1;
 }
 
@@ -2807,15 +2857,16 @@ typedef struct {
 } Part;
 
 #define PARTS_FROM 20000 /* triangles in a frame */
-#define PART_THREADS 3   /* besides the one that asks */
-static Part Parts[PART_THREADS + 1];
+#define MOST_PARTS 7     /* threads besides the one that asks: as many as half the processor's, and at least 3 */
+static int PartThreads = 3;
+static Part Parts[MOST_PARTS + 1];
 static struct {
     GpuVert *gv;
     float step;
     int smooth, copying;
     int reach; /* how far the world reaches is wanted too (Reach) */
 } PartJob;
-static SDL_Semaphore *PartGo[PART_THREADS], *PartDone;
+static SDL_Semaphore *PartGo[MOST_PARTS], *PartDone;
 static int PartsUp;
 
 static void part_build(Part *p) {
@@ -2912,11 +2963,12 @@ static int parts_ready(void) {
         return PartsUp > 0;
     }
     PartsUp = -1;
+    PartThreads = SDL_clamp(SDL_GetNumLogicalCPUCores() / 2 - 1, 3, MOST_PARTS);
     PartDone = SDL_CreateSemaphore(0);
     if (PartDone == NULL) {
         return 0;
     }
-    for (i = 0; i < PART_THREADS; i++) {
+    for (i = 0; i < PartThreads; i++) {
         SDL_Thread *t;
 
         PartGo[i] = SDL_CreateSemaphore(0);
@@ -2933,11 +2985,11 @@ static int parts_ready(void) {
 static void parts_run(void) {
     int i;
 
-    for (i = 0; i < PART_THREADS; i++) {
+    for (i = 0; i < PartThreads; i++) {
         SDL_SignalSemaphore(PartGo[i]);
     }
     part_work(&Parts[0]);
-    for (i = 0; i < PART_THREADS; i++) {
+    for (i = 0; i < PartThreads; i++) {
         SDL_WaitSemaphore(PartDone);
     }
 }
@@ -2952,17 +3004,17 @@ static int put_tris_parts(GpuVert *gv, Uint32 *at, Run *runs, int *num_runs, flo
     PartJob.smooth = smooth;
     PartJob.copying = 0;
     PartJob.reach = ShownRelight && PipeShadow != NULL && ShadowSerial != FrameSerial;
-    for (i = 0; i <= PART_THREADS; i++) {
-        Parts[i].from = (int)((Sint64)NumShown * i / (PART_THREADS + 1));
-        Parts[i].to = (int)((Sint64)NumShown * (i + 1) / (PART_THREADS + 1));
+    for (i = 0; i <= PartThreads; i++) {
+        Parts[i].from = (int)((Sint64)NumShown * i / (PartThreads + 1));
+        Parts[i].to = (int)((Sint64)NumShown * (i + 1) / (PartThreads + 1));
     }
     parts_run();
-    for (i = 0; i <= PART_THREADS; i++) {
+    for (i = 0; i <= PartThreads; i++) {
         if (Parts[i].failed) {
             return 0;
         }
     }
-    for (i = 0; i <= PART_THREADS; i++) {
+    for (i = 0; i <= PartThreads; i++) {
         Part *p = &Parts[i];
 
         p->base = used;
@@ -2973,7 +3025,7 @@ static int put_tris_parts(GpuVert *gv, Uint32 *at, Run *runs, int *num_runs, flo
             /* (no more than the buffers hold: what's past them is left out, as it always was) */
             if (used + (Uint32)from->count > (Uint32)MAX_TRIS * 3 || n >= MAX_TRIS) {
                 p->used = (Uint32)from->first;
-                i = PART_THREADS;
+                i = PartThreads;
                 break;
             }
             if (r != NULL && r->blend == from->blend && r->textured == from->textured && r->clip == from->clip && r->sharp == from->sharp) {
@@ -2989,7 +3041,7 @@ static int put_tris_parts(GpuVert *gv, Uint32 *at, Run *runs, int *num_runs, flo
     if (PartJob.reach) {
         Reach all = Parts[0].reach;
 
-        for (i = 1; i <= PART_THREADS; i++) {
+        for (i = 1; i <= PartThreads; i++) {
             for (k = 0; k < 3; k++) {
                 all.lo[k] = Parts[i].reach.lo[k] < all.lo[k] ? Parts[i].reach.lo[k] : all.lo[k];
                 all.hi[k] = Parts[i].reach.hi[k] > all.hi[k] ? Parts[i].reach.hi[k] : all.hi[k];
@@ -3247,7 +3299,17 @@ static int ready_light(void) {
     t.height = (Uint32)GlowH;
     t.format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
     t.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    if (UnderDepth != NULL) {
+        SDL_ReleaseGPUTexture(Device, UnderDepth);
+    }
+    if (LastPicture != NULL) {
+        SDL_ReleaseGPUTexture(Device, LastPicture);
+    }
     EyeDepth = SDL_CreateGPUTexture(Device, &t);
+    UnderDepth = SDL_CreateGPUTexture(Device, &t);
+    t.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    t.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    LastPicture = SDL_CreateGPUTexture(Device, &t);
     t.width = (Uint32)(GlowW / 2 > 0 ? GlowW / 2 : 1);
     t.height = (Uint32)(GlowH / 2 > 0 ? GlowH / 2 : 1);
     t.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
@@ -3310,7 +3372,7 @@ static void light_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *to, SDL_GPUTex
 }
 
 /* The world's depths from the eye, into EyeDepth: the picture's solid runs again, as the sun's map's are (draw_shadows) */
-static void draw_eye(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) {
+static void draw_eye(SDL_GPUCommandBuffer *cmd, const Run *runs, int count, int under) {
     SDL_GPUDepthStencilTargetInfo dt;
     SDL_GPURenderPass *pass;
     SDL_GPUBufferBinding vb;
@@ -3319,7 +3381,7 @@ static void draw_eye(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) {
     int i;
 
     SDL_zero(dt);
-    dt.texture = EyeDepth;
+    dt.texture = under ? UnderDepth : EyeDepth;
     dt.clear_depth = 1;
     dt.load_op = SDL_GPU_LOADOP_CLEAR;
     dt.store_op = SDL_GPU_STOREOP_STORE;
@@ -3335,6 +3397,7 @@ static void draw_eye(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) {
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
     SDL_BindGPUGraphicsPipeline(pass, PipeEye);
     wind_now(wind, 0);
+    wind[3] = under ? 1.0f : 0.0f;
     SDL_PushGPUVertexUniformData(cmd, 0, wind, sizeof(wind));
     tb.texture = Atlas;
     tb.sampler = Sampler;
@@ -3355,9 +3418,9 @@ static void draw_eye(SDL_GPUCommandBuffer *cmd, const Run *runs, int count) {
 /* Runs from first to last drawn, into the game's picture or the examples' (psx: its pipelines, its sampler, its clips) */
 static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const Run *runs, int first, int last, int psx) {
     SDL_GPUBufferBinding vb;
-    SDL_GPUTextureSamplerBinding tb[3];
-    float view[4] = { 0, 1, 0, 1 }, rows[20], lights[GFX_MAX_LIGHTS * 8], wind[4];
-    int i;
+    SDL_GPUTextureSamplerBinding tb[5];
+    float view[4] = { 0, 1, 0, 1 }, rows[20], lights[GFX_MAX_LIGHTS * 8], wind[4], liquid[24];
+    int i, wet = ShownLiquid && ShownRelight && !psx && UnderDepth != NULL && LastPicture != NULL && LightW == TargetW && LightH == TargetH;
 
     wind_now(wind, psx);
     SDL_PushGPUVertexUniformData(cmd, 0, wind, sizeof(wind));
@@ -3393,6 +3456,20 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
         lights[GFX_MAX_LIGHTS * 4 + i * 4 + 1] = l->rgb[1] * f;
         lights[GFX_MAX_LIGHTS * 4 + i * 4 + 2] = l->rgb[2] * f;
     }
+    /* the liquids: where the arena is (between the two frames as the picture is), the time, and what's seen in them */
+    SDL_zero(liquid);
+    for (i = 0; i < 12 && ShownHaveRows && !psx; i++) {
+        liquid[i] = WasRows[i] + (ShownRows[i] - WasRows[i]) * ShownStep;
+    }
+    liquid[12] = wind[0] / 1.6f; /* (seconds, and still if the wind is, for a test) */
+    liquid[13] = wet ? 1.0f : 0.0f;
+    liquid[14] = ShownHaveRows && !psx && ShownRelight ? ShownSky[6] : 0;
+    SDL_memcpy(&liquid[16], &ShownSky[0], sizeof(float) * 3);
+    SDL_memcpy(&liquid[20], &ShownSky[3], sizeof(float) * 3);
+    tb[3].texture = wet ? UnderDepth : ShadowNone;
+    tb[3].sampler = SamplerNear != NULL ? SamplerNear : Sampler;
+    tb[4].texture = wet ? LastPicture : SurfNone;
+    tb[4].sampler = SamplerSmooth;
     /* the second atlas and the sun's map, or what stands in for them */
     tb[1].texture = SurfTex != NULL ? SurfTex : SurfNone;
     tb[1].sampler = SamplerSmooth;
@@ -3403,7 +3480,7 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
     for (i = first; i < last; i++) {
         const Run *r = &runs[i];
-        float mode[28 + GFX_MAX_LIGHTS * 8 + 4];
+        float mode[28 + GFX_MAX_LIGHTS * 8 + 4 + 24];
         int pipe;
 
         mode[1] = 1;
@@ -3466,6 +3543,7 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
         SDL_memcpy(&mode[28], lights, sizeof(lights)); /* la and lc */
         SDL_memcpy(&mode[28 + GFX_MAX_LIGHTS * 8], SunColour, sizeof(SunColour)); /* sc */
         mode[28 + GFX_MAX_LIGHTS * 8 + 3] = 0;
+        SDL_memcpy(&mode[28 + GFX_MAX_LIGHTS * 8 + 4], liquid, sizeof(liquid));
         SDL_BindGPUGraphicsPipeline(pass, psx ? PsxPipes[pipe] : *Pipes[pipe]);
         if (psx) {
             SDL_Rect c = ShownClips[r->clip];
@@ -3481,7 +3559,7 @@ static void draw_runs(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const 
         tb[0].texture = r->blend == BLEND_PICTURE ? Base : Atlas;
         /* (a fire's picture is always smoothed: it's a few texels of flame, far bigger on the picture) */
         tb[0].sampler = (r->sharp < 0 || ((Smooth || r->blend == GFX_GLOW) && !r->sharp)) && !(psx && PsxLike == GFX_PSX_TEXELS) ? SamplerSmooth : Sampler;
-        SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);
+        SDL_BindGPUFragmentSamplers(pass, 0, tb, 5);
         SDL_PushGPUFragmentUniformData(cmd, 0, mode, sizeof(mode));
         SDL_DrawGPUPrimitives(pass, r->count, 1, r->first, 0);
     }
@@ -3566,8 +3644,8 @@ static void draw_overlay(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Uint32
     SDL_GPUColorTargetInfo ct;
     SDL_GPURenderPass *pass;
     SDL_GPUBufferBinding vb;
-    SDL_GPUTextureSamplerBinding tb[3];
-    float mode[28] = { alpha[0], 0, 0, 0, 0, 1, 0, 1 };
+    SDL_GPUTextureSamplerBinding tb[5];
+    float mode[28 + GFX_MAX_LIGHTS * 8 + 4 + 24] = { alpha[0], 0, 0, 0, 0, 1, 0, 1 };
 
     SDL_zero(ct);
     ct.texture = swap;
@@ -3588,7 +3666,11 @@ static void draw_overlay(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Uint32
     tb[1].sampler = SamplerSmooth;
     tb[2].texture = ShadowNone;
     tb[2].sampler = SamplerShadow;
-    SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);
+    tb[3].texture = ShadowNone;
+    tb[3].sampler = Sampler;
+    tb[4].texture = SurfNone;
+    tb[4].sampler = SamplerSmooth;
+    SDL_BindGPUFragmentSamplers(pass, 0, tb, 5);
     SDL_PushGPUFragmentUniformData(cmd, 0, mode, sizeof(mode));
     SDL_DrawGPUPrimitives(pass, bodies, 1, first, 0);
     mode[0] = alpha[1];
@@ -3842,7 +3924,18 @@ static void draw_shown(float step) {
             SDL_CopyGPUTextureToTexture(copy, &b, &a, TargetW, TargetH, 1, false);
         }
     }
+    if (ShownLiquid && ShownRelight && LastPicture != NULL && LightW == TargetW && LightH == TargetH) {
+        /* (what's seen in the liquids is the picture before this one's) */
+        SDL_GPUTextureLocation a, b;
+
+        SDL_zero(a);
+        SDL_zero(b);
+        a.texture = Target;
+        b.texture = LastPicture;
+        SDL_CopyGPUTextureToTexture(copy, &a, &b, TargetW, TargetH, 1, false);
+    }
     SDL_EndGPUCopyPass(copy);
+    ShownStep = step;
 
     if (shadows_shown() && mainRuns != 0) {
         draw_shadows(cmd, runs, mainRuns);
@@ -3851,7 +3944,10 @@ static void draw_shown(float step) {
     glow = ShownRelight && ready_glow();
     lit = glow && ready_light();
     if (lit) {
-        draw_eye(cmd, runs, mainRuns);
+        draw_eye(cmd, runs, mainRuns, 0);
+        if (ShownLiquid && UnderDepth != NULL && LastPicture != NULL) {
+            draw_eye(cmd, runs, mainRuns, 1);
+        }
     }
     SDL_zero(ct);
     ct.texture = Target;
@@ -4297,6 +4393,13 @@ void gfx_end_frame(void) {
     NumShown = NumTris;
     memcpy(ShownClips, Clips, sizeof(ShownClips));
     ShownRelight = Relight;
+    ShownLiquid = HaveLiquid;
+    HaveLiquid = 0;
+    memcpy(WasRows, ShownHaveRows ? ShownRows : LiquidRows, sizeof(WasRows));
+    memcpy(ShownRows, LiquidRows, sizeof(ShownRows));
+    memcpy(ShownSky, LiquidSky, sizeof(ShownSky));
+    ShownHaveRows = HaveRows;
+    HaveRows = 0;
     memcpy(ShownView, RelightView, sizeof(ShownView));
     ShownClear = ClearPending;
     ClearPending = 0;

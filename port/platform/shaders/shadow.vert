@@ -17,6 +17,13 @@ layout(location = 0) out vec2 v_uv;
 
 // Wind (gfx.c's VS_SRC): how much a vertex sways (nrm.w) moves it across and a little up and down, each a little out of step.
 vec4 swayed(vec4 p, float s, vec4 wind) {
+    if (s < 0.0) {
+        // (a liquid stays; what floats bobs, the more the further below nought)
+        if (s < -0.75) {
+            p.y += (-s * 127.0 - 99.0) / 28.0 * wind.z * 3.4 * sin(wind.x * 0.75 + p.x / max(p.w, 1.0) * 2.3 + p.w * 0.0011);
+        }
+        return p;
+    }
     float ph = p.x / max(p.w, 1.0) * 6.0 + p.w * 0.003;
     float d = s * (0.6 + 0.4 * sin(wind.x * 0.31 + ph * 0.5)) * (sin(wind.x + ph) + 0.35 * sin(wind.x * 2.7 + ph * 1.9));
     return vec4(p.x + d * wind.y, p.y + d * wind.z, p.z, p.w);
@@ -27,6 +34,7 @@ void main() {
     float w = q.w;
     vec3 p = vec3((q.x - view.x * w) * view.y, (view.z * w - q.y) * view.w, w);
     vec3 s = vec3(dot(l0.xyz, p) + l0.w, dot(l1.xyz, p) + l1.w, dot(l2.xyz, p) + l2.w);
-    gl_Position = col.a > 0.1 && (col.a < 0.3 || col.a > 0.45) ? vec4(s.x * 2.0 - 1.0, 1.0 - s.y * 2.0, s.z, 1.0) : vec4(4.0, 4.0, 4.0, 1.0);
+    bool wet = nrm.w < -0.001 && nrm.w > -0.75;
+    gl_Position = !wet && col.a > 0.1 && (col.a < 0.3 || col.a > 0.45) ? vec4(s.x * 2.0 - 1.0, 1.0 - s.y * 2.0, s.z, 1.0) : vec4(4.0, 4.0, 4.0, 1.0);
     v_uv = uv;
 }

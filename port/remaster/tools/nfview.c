@@ -462,7 +462,7 @@ int main(int argc, char **argv) {
                 int b;
 
                 for (b = 0; b < m.nbones; b++) {
-                    printf("%s%s(%d) %.2f,%.2f,%.2f", b % 6 == 0 ? "\n   " : "  ", m.bone_name[b], m.bone_parent[b], m.bone_at[b * 3],
+                    printf("%s%s(%d;%d) %.2f,%.2f,%.2f", b % 6 == 0 ? "\n   " : "  ", m.bone_name[b], m.bone_parent[b], m.bone_order[b], m.bone_at[b * 3],
                            m.bone_at[b * 3 + 1], m.bone_at[b * 3 + 2]);
                 }
                 printf("\n");

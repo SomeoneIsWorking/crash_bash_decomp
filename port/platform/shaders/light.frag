@@ -69,7 +69,7 @@ void main() {
             float dd = dot(v, v);
             sum += clamp(dot(v, n) * inversesqrt(dd + 1.0) - 0.12, 0.0, 1.0) * clamp(1.0 - dd * reach, 0.0, 1.0);
         }
-        res = vec4(vec3(clamp(1.0 - ao.y * sum / 8.8, 0.0, 1.0)), 1.0);
+        res = vec4(vec3(clamp(1.0 - ao.y * sum / 8.8 * (1.0 - smoothstep(9000.0, 12500.0, w0)), 0.0, 1.0)), 1.0);
         return;
     }
     if (mode.x < 1.5) {

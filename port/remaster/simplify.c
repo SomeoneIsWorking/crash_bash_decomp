@@ -277,6 +277,10 @@ static void close_up(RemasterMesh *m, const uint8_t *gone, uint32_t *renumber) {
         memmove(&m->normal[nv * 3], &m->normal[k * 3], sizeof(float) * 3);
         memmove(&m->uv[nv * 2], &m->uv[k * 2], sizeof(float) * 2);
         m->rgba[nv] = m->rgba[k];
+        if (m->skin_bone != NULL && m->skin_share != NULL) {
+            memmove(&m->skin_bone[nv * 4], &m->skin_bone[k * 4], 4);
+            memmove(&m->skin_share[nv * 4], &m->skin_share[k * 4], 4);
+        }
         if (m->surface != NULL) {
             m->surface[nv] = m->surface[k];
         }
@@ -299,8 +303,8 @@ void remaster_mesh_simplify(RemasterMesh *m, int most) {
     for (i = 0; i < m->nparts; i++) {
         covered += m->parts[i].count;
     }
-    /* (every face is of one part, and none of its points moves with bones: a hero's model isn't for this) */
-    if (m->ntri <= most || most <= 0 || m->nbones > 0 || covered != m->ntri) {
+    /* (every face is of one part) */
+    if (m->ntri <= most || most <= 0 || covered != m->ntri) {
         return;
     }
     place = malloc(sizeof(uint32_t) * nv);
@@ -400,6 +404,11 @@ void remaster_mesh_simplify(RemasterMesh *m, int most) {
                 if (to[k] == from[k]) {
                     /* a point with none to become: itself, at the other's place */
                     memcpy(&m->pos[from[k] * 3], &m->pos[v * 3], sizeof(float) * 3);
+                    if (m->skin_bone != NULL && m->skin_share != NULL) {
+                        /* (and it moves with the bones that place does) */
+                        memcpy(&m->skin_bone[from[k] * 4], &m->skin_bone[v * 4], 4);
+                        memcpy(&m->skin_share[from[k] * 4], &m->skin_share[v * 4], 4);
+                    }
                     place[from[k]] = v;
                 }
             }

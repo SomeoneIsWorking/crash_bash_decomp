@@ -159,6 +159,11 @@ void gfx_lamp(float x, float y, float w, float reach, float r, float g, float b)
    adds to a face it's full on, over what the face has of the sky's. An arena's own: a jungle's noon, a moon over snow. */
 void gfx_sun_look(float up, float round, float r, float g, float b);
 
+/* This frame's arena, for the remaster's liquids and the light under water: from a place in the view (x right, y down, z away) to the
+   arena's across, up and away, three rows of x, y, z and what's added; the sky liquids show, at the horizon and above (1 a part
+   full); and how much light plays on what's under water (0: it isn't). A face is a liquid's by gfx_sway: 256 less 1 for water, 2 goo, 3
+   lava, 4 a whirlpool, 5 still water, which its colour tints; and 256 less 100 to 127 floats, bobbing, more the higher. */
+void gfx_liquid(const float rows[12], const float level[3], const float above[3], float play);
 /* Haze over the world in the frame being drawn, with the remaster's look: none nearer than from, the whole of it at to (both how
    far from the eye, a GfxVert's w), much of the picture's colour given up to it at most (0 to 1), and its colour. A frame that
    doesn't ask has none. */
