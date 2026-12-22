@@ -209,6 +209,10 @@ GCC and binutils, the converted PsyQ 4.7 libraries
 The button prompts are [Kenney](https://www.kenney.nl)'s [Input Prompts](https://kenney.nl/assets/input-prompts) (CC0;
 [port/assets/prompts/](port/assets/prompts/License.txt)).
 
+**Contributors:** [Giuseppe209](https://github.com/Giuseppe209), for fixes to the port: a warp room's crash, Crashball's scoreboards
+at 60 and 120 frames a second, and playing with no window. [marksam95](https://github.com/marksam95), for online Ballistix's camera
+behind your own player.
+
 Written with [Claude](https://claude.com/claude-code) by Anthropic. And Eurocom, who made Crash Bash.
 
 ## License
