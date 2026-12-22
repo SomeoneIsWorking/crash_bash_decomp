@@ -698,9 +698,13 @@ static int NumProps;
    then each arena's pieces, the arena the game is drawing first. The game reads only as many as the reader has finished (Ready),
    which the reader never changes again. */
 static SDL_AtomicInt Ready;
-static const int Arenas[] = { 36, 38, 34, 40, 37, 39, 35, 41, 42 }; /* Jungle, Snow, Space and Drain Bash's model banks, then
-                                                                      their crystal arenas' and the Tie-Breaker's */
-static SDL_AtomicInt ArenaRead[SDL_arraysize(Arenas)], Wanted;
+/* The arenas: each a model bank with a light of its own, named by a "look" line (add_look), the built-in lines' and then the
+   player's. They're set before the game is told the models are ready, and not changed after. An arena's pieces are read when
+   the game first loads or draws it (WantBank: the latest asked for first), not before: there are dozens. */
+#define MAX_ARENAS 128
+static RemasterLook Arenas[MAX_ARENAS];
+static int NumArenas;
+static SDL_AtomicInt ArenaRead[MAX_ARENAS], WantBank[256], WantTick;
 /* One thread in the archives at a time: the reader holds this for each model it reads, and lets the game's thread in first */
 static SDL_Mutex *Reading;
 static SDL_AtomicInt GameReads;
@@ -735,18 +739,69 @@ static int AddingGroup = -1; /* the lines being added: an arena's bank, 0 for th
 static int line_group(int bank, int with) {
     int i;
 
-    for (i = 0; i < (int)SDL_arraysize(Arenas); i++) {
-        if (bank == Arenas[i] || with == Arenas[i]) {
-            return Arenas[i];
+    for (i = 0; i < NumArenas; i++) {
+        if (bank == Arenas[i].bank || with == Arenas[i].bank) {
+            return Arenas[i].bank;
         }
     }
     return 0;
+}
+
+/* "look BANK UP ROUND R,G,B FROM TO MUCH R,G,B R,G,B R,G,B [R,G,B]": an arena, and its light (RemasterLook): where the sun
+   stands and what it adds, the haze's start, end, strength and colour, the empty picture's colour (of 255), what a figure's
+   light is multiplied by and, if given, what a placed piece's is. The sky's and the ground's light are every arena's the same:
+   the arenas' pieces were chosen and tinted by eye under them, and an arena's mood is its sun, haze, lamps and tints. A second
+   line for a bank takes the first's place (a player's, to try a light). Returns whether the line was a look's. */
+static int add_look(const char *line) {
+    RemasterLook l = { 0, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f },
+                       { 0.32f, 0.26f, 0.18f }, 0, 0, { 0, 0, 0 }, 0, 0, 0, { 0, 0, 0 }, { 0, 0, 0 }, { 1, 1, 1 }, { 1, 1, 1 } };
+    int clear[3] = { 0, 0, 0 }, i, n;
+
+    if (strncmp(line, "look ", 5) != 0) {
+        return 0;
+    }
+    n = sscanf(line + 5, "%d %f %f %f,%f,%f %f %f %f %f,%f,%f %d,%d,%d %f,%f,%f %f,%f,%f", &l.bank, &l.sun_up, &l.sun_round, &l.sun[0],
+               &l.sun[1], &l.sun[2], &l.haze_from, &l.haze_to, &l.haze_much, &l.haze[0], &l.haze[1], &l.haze[2], &clear[0], &clear[1],
+               &clear[2], &l.figure[0], &l.figure[1], &l.figure[2], &l.piece[0], &l.piece[1], &l.piece[2]);
+    if (n < 18 || l.bank <= 0 || l.bank >= (int)SDL_arraysize(WantBank)) {
+        remaster_note("remaster: a look's line isn't as expected: %s", line);
+        return 1;
+    }
+    if (n < 21) {
+        l.piece[0] = l.piece[1] = l.piece[2] = 1;
+    }
+    for (i = 0; i < 3; i++) {
+        l.clear[i] = (uint8_t)SDL_clamp(clear[i], 0, 255);
+    }
+    for (i = 0; i < NumArenas && Arenas[i].bank != l.bank; i++) {
+    }
+    if (i < MAX_ARENAS) {
+        Arenas[i] = l;
+        NumArenas += i == NumArenas;
+    }
+    return 1;
 }
 
 /* The built-in ones, after the player's, which come first. Bank 23 is the powerups (DB_Powerups), 24 the crate games' objects
    (DB_CrateObjects) and 36 Jungle Bash's arena (DB_ArenaCrateJungleArena), in game/include/bash/modelbank.h, which this part
    doesn't include. */
 static const char *const BuiltIn[] = {
+    /* The arenas whose pieces are the remaster's, and the light of each (add_look). The four Bash levels: Jungle Bash at noon
+       (DB_ArenaCrateJungleArena), Snow Bash at night under a moon, Space Bash a city's roof at dusk, Drain Bash a drain's room
+       lit from above */
+    "look 36 60 45 1.5,1.15,0.65 7000 11500 0.5 0.62,0.78,0.80 11,20,13 1,1,1",
+    "look 38 48 -50 0.40,0.62,1.05 7000 12500 0.6 0.05,0.10,0.30 4,8,26 0.88,0.95,1.10",
+    "look 34 64 35 0.95,0.72,0.80 7000 13000 0.5 0.50,0.28,0.62 52,26,84 0.96,0.90,0.95",
+    "look 40 72 20 0.55,0.75,0.95 6500 12000 0.55 0.04,0.10,0.18 3,7,14 0.85,0.84,0.84",
+    /* their crystal arenas, each a place of its own: Jungle Bash's is the same arena at night (the day's pieces dimmed, under a
+       moon, by its torches), Snow Bash's a village in the snow as the sun goes down, Space Bash's ruins in a desert at nightfall,
+       Drain Bash's a works, hot and dim */
+    "look 37 55 -40 0.40,0.55,0.78 6500 11000 0.6 0.03,0.09,0.10 2,6,7 0.80,0.88,0.95 0.60,0.72,0.76",
+    "look 39 30 60 1.05,0.62,0.42 7000 12500 0.6 0.30,0.16,0.30 30,16,44 1.0,0.92,0.95 0.80,0.78,0.92",
+    "look 35 40 -60 0.70,0.55,0.75 7000 13000 0.55 0.10,0.08,0.24 8,8,30 0.95,0.90,0.95 0.72,0.68,0.80",
+    "look 41 70 0 0.90,0.70,0.50 6500 12000 0.55 0.16,0.08,0.04 12,6,4 0.95,0.90,0.85 0.85,0.78,0.70",
+    /* the Tie-Breaker's: a stone floor among the stars, which stay the game's */
+    "look 42 60 30 0.75,0.65,0.95 9000 16000 0.2 0.12,0.05,0.25 20,8,40 0.95,0.90,1.0 0.90,0.85,1.0",
     /* Crate Crush's crates, from Nitro-Fueled's shared archive. A lit TNT (8210) stays the game's: its countdown's number is in the
        game's model, and Nitro-Fueled's is a shader's */
     "24 8193 permanent.pak models/Levels/Crash1/crates/Crash_Crate_Nitro.igz",
@@ -2154,6 +2209,712 @@ static const char *const BuiltIn[] = {
     /* the plain crate here: the stone one */
     "24 8211 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz with=42",
     /* The Tie-Breaker: to here */
+    /* Pogo Painter (model bank 71): its pieces, from here */
+    "look 71 60 45 1.5,1.15,0.65 7000 11500 0.5 0.62,0.78,0.8 11,20,13 1,1,1",
+    /* each square of the floor: a slab that takes the colour the game paints its square */
+    "71 20481-20544 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=1 paint=2.2,1.5 box=-240,240,-8,0,-240,240",
+    "71 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=6.55 shade=1.1 box=-2294,2294,0,8,-2294,-2064",
+    "71 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=6.55 shade=1.1 box=-2294,2294,0,8,2064,2294",
+    "71 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=0.329 shade=1.1 box=-2294,-2064,0,8,-2064,2064",
+    "71 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=0.329 shade=1.1 box=2064,2294,0,8,-2064,2064",
+    "71 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.67 tint=170,215,140 shade=0.62 box=-6500,6500,136,144,-6500,-2700",
+    "71 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.67 tint=170,215,140 shade=0.62 box=-6500,6500,136,144,2700,6500",
+    "71 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=2.53 tint=170,215,140 shade=0.62 box=-6500,-2700,136,144,-2700,2700",
+    "71 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=2.53 tint=170,215,140 shade=0.62 box=2700,6500,136,144,-2700,2700",
+    "71 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.3 roll=-20 tint=170,215,140 shade=0.7 box=-4700,-2700,470,478,-4300,5200",
+    "71 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.3 roll=20 tint=170,215,140 shade=0.7 box=2700,4700,470,478,-4300,5200",
+    "71 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_Dirt01_C`tga,111.igz "
+    "ground=4 rim=200 tint=255,172,104 shade=0.9 box=-2700,2700,-12,140,-2700,2700",
+    "71 20546-20552 - -",
+    "71 20545 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "whole turn=90 shade=0.75 box=-5762,-38,140,2040,2909,4091",
+    "71 20545 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "whole turn=90 shade=0.75 box=38,5762,140,2040,2909,4091",
+    "71 20545 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_StoneFace.igz "
+    "whole shade=0.8 box=-393,393,140,1640,2674,3526",
+    "71 20545 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz "
+    "whole turn=15 shade=0.9 box=-3211,-2689,0,520,639,1161",
+    "71 20545 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz "
+    "whole turn=60 shade=0.9 box=-3751,-3149,0,600,49,651",
+    "71 20545 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz "
+    "whole turn=30 shade=0.9 box=-3241,-2759,0,480,-491,-9",
+    "71 20545 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz "
+    "whole turn=45 shade=0.9 box=-3361,-2939,520,940,289,711",
+    "71 20545 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz "
+    "whole turn=75 shade=0.9 box=-3051,-2649,0,400,-1501,-1099",
+    "71 20545 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz whole turn=30 shade=0.9 box=-4106,-3294,140,1040,-1306,-494",
+    "71 20545 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Totem01.igz "
+    "whole turn=120 shade=0.9 box=-2817,-2483,140,1040,1733,2067",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_PalmTreeTall01.igz "
+    "whole turn=30 leaves sway=0.5 shade=0.8 box=2474,3526,140,2840,-1026,26",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/TreeTrunkRoots01.igz whole turn=15 box=2540,3160,140,560,-1210,-590",
+    "71 20545 t111_crash_cove.pak models/Levels/Crash1/L107_HogWild/L107_VillageIdol01.igz whole turn=300 box=2678,3222,140,1440,1028,1572",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_PalmTree01.igz "
+    "whole turn=330 leaves sway=0.5 shade=0.8 box=-4497,-3303,140,1640,1203,2397",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_PalmTree01_Exotic.igz "
+    "whole turn=165 leaves sway=0.5 shade=0.8 box=2959,4841,140,1540,1059,2941",
+    "71 20545 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_PalmTreeShort01.igz "
+    "whole turn=15 leaves sway=0.5 shade=0.8 box=3101,4099,140,1040,-2399,-1401",
+    "71 20545 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_PalmTreeShort02.igz "
+    "whole turn=75 leaves sway=0.5 shade=0.8 box=-4357,-3443,140,1090,-2757,-1843",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=-2585,-2215,0,800,-2582,-2218",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=-2585,-2215,0,800,2218,2582",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=2215,2585,0,800,-2582,-2218",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=2215,2585,0,800,2218,2582",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomBig01.igz whole turn=45 box=-2788,-2512,140,660,-3138,-2862",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomSmall02.igz whole turn=165 box=-2361,-2139,140,440,-3161,-2939",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Crash1/L105_Upstream/Platform_LogMoss.igz whole turn=300 box=2434,2966,140,520,-3266,-2734",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole turn=90 whole leaves box=-3538,-2950,140,473,3282,3681",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz whole turn=165 whole leaves box=-162,515,140,572,2785,3463",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
+    "whole turn=300 whole leaves box=808,1127,140,426,-3205,-2886",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern03.igz "
+    "whole turn=195 whole leaves box=242,857,140,598,3055,3670",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
+    "whole turn=105 whole leaves box=2571,2917,140,450,-3328,-2983",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole turn=195 whole leaves box=-3407,-2807,140,479,-2927,-2327",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
+    "whole turn=270 whole leaves box=2860,3154,140,463,-2069,-1708",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole turn=330 whole leaves box=-3469,-2806,140,514,2203,2866",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern03.igz "
+    "whole turn=15 whole leaves box=2116,2726,140,595,2962,3573",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz whole turn=135 whole leaves box=-303,203,140,463,3103,3609",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole turn=150 whole leaves box=-3515,-2906,140,485,-689,-79",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern03.igz "
+    "whole turn=120 whole leaves box=-3397,-2911,140,502,-1689,-1203",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole turn=345 whole leaves box=-3052,-2563,140,452,2601,3091",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole whole leaves box=-2390,-1968,140,492,3151,3775",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole turn=255 whole leaves box=-3007,-2624,140,348,610,992",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole turn=330 whole leaves box=1182,1692,140,417,3246,3756",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole whole leaves box=-2556,-2151,140,360,-3192,-3035",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole turn=165 whole leaves box=-3339,-3026,140,340,-580,-266",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=210 whole leaves box=2749,3089,140,347,2778,3118",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole turn=15 whole leaves box=2841,3141,140,346,-1955,-1655",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole turn=315 whole leaves box=-2509,-2157,140,364,-3055,-2704",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole turn=315 whole leaves box=2417,2732,140,356,3153,3467",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole whole leaves box=-3470,-2955,140,420,1031,1230",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=300 whole leaves box=-2501,-2064,140,406,2549,2987",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole turn=270 whole leaves box=2877,3278,140,417,1315,1750",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=210 whole leaves box=-2928,-2572,140,357,-2180,-1824",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=345 whole leaves box=-3296,-2839,140,418,1610,2067",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=60 whole leaves box=-3309,-2891,140,394,-1062,-645",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole turn=330 whole leaves box=-2744,-2443,140,347,-3166,-2865",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole turn=90 whole leaves box=373,546,140,383,-3226,-2779",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole turn=60 whole leaves box=1164,1472,140,336,-2955,-2647",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole turn=315 whole leaves box=-3347,-2909,140,419,-2766,-2329",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole turn=30 whole leaves box=-3431,-3012,140,407,1025,1444",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole turn=210 whole leaves box=873,1313,140,379,3341,3781",
+    "71 20545 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=300 whole leaves box=2786,3175,140,377,1464,1853",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole turn=15 whole leaves box=-2973,-2649,140,346,-2466,-2143",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=225 whole box=1720,1974,140,347,-3157,-2903",
+    "71 20545 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole turn=330 whole box=1087,3604,140,351,1821,4338",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=120 whole box=2868,3084,140,384,-1774,-1558",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=285 whole box=2746,2924,140,341,1455,1633",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=180 whole box=-1399,-1191,140,376,-2931,-2722",
+    "71 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=225 whole box=3043,3203,140,321,-857,-696",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole turn=240 whole leaves box=2665,3059,140,440,-1042,-649",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole turn=285 whole leaves box=2637,2962,140,388,-374,-49",
+    "71 20545 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole turn=105 whole leaves box=-3475,-3085,140,455,50,440",
+    "71 20545 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole turn=120 whole leaves box=-566,-247,140,383,3027,3346",
+    "71 20545 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole turn=90 whole leaves box=3097,3438,140,415,2495,2803",
+    /* Pogo Painter: to here */
+    /* Pogo Painter's crystal arena (model bank 75): its pieces, from here */
+    "look 75 55 -40 0.4,0.55,0.78 6500 11000 0.6 0.03,0.09,0.1 2,6,7 0.8,0.88,0.95 0.6,0.72,0.76",
+    /* each square of the floor: a slab that takes the colour the game paints its square */
+    "75 20495-20558 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=1 paint=2.2,1.5 box=-240,240,-8,0,-240,240",
+    "75 20481 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=6.55 shade=1.1 box=-2294,2294,0,8,-2294,-2064",
+    "75 20481 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=6.55 shade=1.1 box=-2294,2294,0,8,2064,2294",
+    "75 20481 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=0.329 shade=1.1 box=-2294,-2064,0,8,-2064,2064",
+    "75 20481 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=0.329 shade=1.1 box=2064,2294,0,8,-2064,2064",
+    "75 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.67 tint=170,215,140 shade=0.62 box=-6500,6500,136,144,-6500,-2700",
+    "75 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=8.67 tint=170,215,140 shade=0.62 box=-6500,6500,136,144,2700,6500",
+    "75 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=2.53 tint=170,215,140 shade=0.62 box=-6500,-2700,136,144,-2700,2700",
+    "75 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=2.53 tint=170,215,140 shade=0.62 box=2700,6500,136,144,-2700,2700",
+    "75 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.3 roll=-20 tint=170,215,140 shade=0.7 box=-4700,-2700,470,478,-4300,5200",
+    "75 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_GrassTile01_C`tga,111.igz "
+    "ground=1.3 roll=20 tint=170,215,140 shade=0.7 box=2700,4700,470,478,-4300,5200",
+    "75 20481 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_Dirt01_C`tga,111.igz "
+    "ground=4 rim=200 tint=255,172,104 shade=0.9 box=-2700,2700,-12,140,-2700,2700",
+    "75 20482-20494 - -",
+    "75 20559 - -",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/village/GameEnts/Village_Hazard_FireBrazier.igz whole fire box=-3265,-2735,140,660,2707,3093",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/village/GameEnts/Village_Hazard_FireBrazier.igz whole fire box=2735,3265,140,660,2707,3093",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/village/GameEnts/Village_Hazard_FireBrazier.igz whole fire box=-3265,-2735,140,660,-893,-507",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/village/GameEnts/Village_Hazard_FireBrazier.igz whole fire box=2735,3265,140,660,-893,-507",
+    "75 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "whole turn=90 shade=0.75 box=-5762,-38,140,2040,2909,4091",
+    "75 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_JungleCliffWall.igz "
+    "whole turn=90 shade=0.75 box=38,5762,140,2040,2909,4091",
+    "75 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_StoneFace.igz "
+    "whole shade=0.8 box=-393,393,140,1640,2674,3526",
+    "75 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz "
+    "whole turn=15 shade=0.9 box=-3211,-2689,0,520,639,1161",
+    "75 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz "
+    "whole turn=60 shade=0.9 box=-3751,-3149,0,600,49,651",
+    "75 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz "
+    "whole turn=30 shade=0.9 box=-3241,-2759,0,480,-491,-9",
+    "75 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz "
+    "whole turn=45 shade=0.9 box=-3361,-2939,520,940,289,711",
+    "75 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Tiger_Temple_Cube.igz "
+    "whole turn=75 shade=0.9 box=-3051,-2649,0,400,-1501,-1099",
+    "75 20481 t113_mystery_caves.pak models/Levels/Crash2/Temple/Ruin_Stackf.igz whole turn=30 shade=0.9 box=-4106,-3294,140,1040,-1306,-494",
+    "75 20481 t132_tiger_temple.pak models/Levels/Octane/T132_Tiger_Temple/T132_Totem01.igz "
+    "whole turn=120 shade=0.9 box=-2817,-2483,140,1040,1733,2067",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_PalmTreeTall01.igz "
+    "whole turn=30 leaves sway=0.5 shade=0.8 box=2474,3526,140,2840,-1026,26",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/TreeTrunkRoots01.igz whole turn=15 box=2540,3160,140,560,-1210,-590",
+    "75 20481 t111_crash_cove.pak models/Levels/Crash1/L107_HogWild/L107_VillageIdol01.igz whole turn=300 box=2678,3222,140,1440,1028,1572",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_PalmTree01.igz "
+    "whole turn=330 leaves sway=0.5 shade=0.8 box=-4497,-3303,140,1640,1203,2397",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_PalmTree01_Exotic.igz "
+    "whole turn=165 leaves sway=0.5 shade=0.8 box=2959,4841,140,1540,1059,2941",
+    "75 20481 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_PalmTreeShort01.igz "
+    "whole turn=15 leaves sway=0.5 shade=0.8 box=3101,4099,140,1040,-2399,-1401",
+    "75 20481 t111_crash_cove.pak models/Levels/Crash1/jungle/C1_PalmTreeShort02.igz "
+    "whole turn=75 leaves sway=0.5 shade=0.8 box=-4357,-3443,140,1090,-2757,-1843",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=-2585,-2215,0,800,-2582,-2218",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=-2585,-2215,0,800,2218,2582",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=2215,2585,0,800,-2582,-2218",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/village/C1_TikiTorch.igz whole fire box=2215,2585,0,800,2218,2582",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomBig01.igz whole turn=45 box=-2788,-2512,140,660,-3138,-2862",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_MushroomSmall02.igz whole turn=165 box=-2361,-2139,140,440,-3161,-2939",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Crash1/L105_Upstream/Platform_LogMoss.igz whole turn=300 box=2434,2966,140,520,-3266,-2734",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole turn=90 whole leaves box=-3538,-2950,140,473,3282,3681",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz whole turn=165 whole leaves box=-162,515,140,572,2785,3463",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
+    "whole turn=300 whole leaves box=808,1127,140,426,-3205,-2886",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern03.igz "
+    "whole turn=195 whole leaves box=242,857,140,598,3055,3670",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
+    "whole turn=105 whole leaves box=2571,2917,140,450,-3328,-2983",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole turn=195 whole leaves box=-3407,-2807,140,479,-2927,-2327",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_02.igz "
+    "whole turn=270 whole leaves box=2860,3154,140,463,-2069,-1708",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern02.igz "
+    "whole turn=330 whole leaves box=-3469,-2806,140,514,2203,2866",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern03.igz "
+    "whole turn=15 whole leaves box=2116,2726,140,595,2962,3573",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz whole turn=135 whole leaves box=-303,203,140,463,3103,3609",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole turn=150 whole leaves box=-3515,-2906,140,485,-689,-79",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern03.igz "
+    "whole turn=120 whole leaves box=-3397,-2911,140,502,-1689,-1203",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage.igz "
+    "whole turn=345 whole leaves box=-3052,-2563,140,452,2601,3091",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_03_fern01.igz "
+    "whole whole leaves box=-2390,-1968,140,492,3151,3775",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole turn=255 whole leaves box=-3007,-2624,140,348,610,992",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole turn=330 whole leaves box=1182,1692,140,417,3246,3756",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole whole leaves box=-2556,-2151,140,360,-3192,-3035",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole turn=165 whole leaves box=-3339,-3026,140,340,-580,-266",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=210 whole leaves box=2749,3089,140,347,2778,3118",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole turn=15 whole leaves box=2841,3141,140,346,-1955,-1655",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole turn=315 whole leaves box=-2509,-2157,140,364,-3055,-2704",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole turn=315 whole leaves box=2417,2732,140,356,3153,3467",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole whole leaves box=-3470,-2955,140,420,1031,1230",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=300 whole leaves box=-2501,-2064,140,406,2549,2987",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole turn=270 whole leaves box=2877,3278,140,417,1315,1750",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=210 whole leaves box=-2928,-2572,140,357,-2180,-1824",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=345 whole leaves box=-3296,-2839,140,418,1610,2067",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=60 whole leaves box=-3309,-2891,140,394,-1062,-645",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassPatch01.igz whole turn=330 whole leaves box=-2744,-2443,140,347,-3166,-2865",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole turn=90 whole leaves box=373,546,140,383,-3226,-2779",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole turn=60 whole leaves box=1164,1472,140,336,-2955,-2647",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole turn=315 whole leaves box=-3347,-2909,140,419,-2766,-2329",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend01.igz whole turn=30 whole leaves box=-3431,-3012,140,407,1025,1444",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_GrassPatch03.igz whole turn=210 whole leaves box=873,1313,140,379,3341,3781",
+    "75 20481 t132_tiger_temple.pak models/Levels/Crash1/jungle/C1_HighResGrass_03.igz whole turn=300 whole leaves box=2786,3175,140,377,1464,1853",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_GrassBend02.igz whole turn=15 whole leaves box=-2973,-2649,140,346,-2466,-2143",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=225 whole box=1720,1974,140,347,-3157,-2903",
+    "75 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole turn=330 whole box=1087,3604,140,351,1821,4338",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=120 whole box=2868,3084,140,384,-1774,-1558",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=285 whole box=2746,2924,140,341,1455,1633",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=180 whole box=-1399,-1191,140,376,-2931,-2722",
+    "75 20481 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=225 whole box=3043,3203,140,321,-857,-696",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole turn=240 whole leaves box=2665,3059,140,440,-1042,-649",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole turn=285 whole leaves box=2637,2962,140,388,-374,-49",
+    "75 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole turn=105 whole leaves box=-3475,-3085,140,455,50,440",
+    "75 20481 t133_papus_pyramid.pak models/Levels/Octane/A115_Skull_Rock/A115_Foliage_04_plant02.igz "
+    "whole turn=120 whole leaves box=-566,-247,140,383,3027,3346",
+    "75 20481 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/jungle/C1_FlowerClumpRed01.igz "
+    "whole turn=90 whole leaves box=3097,3438,140,415,2495,2803",
+    /* Pogo Painter's crystal arena: to here */
+    /* Pogo-a-Gogo (model bank 72): its pieces, from here */
+    "look 72 62 40 1.35,1.2,0.95 7500 14000 0.4 0.7,0.8,0.92 150,180,210 1,1,1",
+    "72 20545-20563 - -",
+    "72 20567-20568 - -",
+    "72 20564 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_Dirt01_C`tga,111.igz "
+    "ground=8.89 tint=255,225,190 box=-8000,8000,-38,-30,-4500,9000",
+    "72 20564 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=6.27 tint=165,160,155 shade=0.85 box=-2820,2820,-32,-24,-2820,-2300",
+    "72 20564 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=6.27 tint=165,160,155 shade=0.85 box=-2820,2820,-32,-24,2300,2820",
+    "72 20564 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=0.578 tint=165,160,155 shade=0.85 box=-2820,-2300,-32,-24,-2300,2300",
+    "72 20564 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=0.578 tint=165,160,155 shade=0.85 box=2300,2820,-32,-24,-2300,2300",
+    "72 20564 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_03.igz "
+    "whole shade=0.95 box=5911,7089,-40,6460,8969,10031",
+    "72 20564 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_06.igz "
+    "whole shade=0.95 box=-7297,-6703,-40,6960,9828,10172",
+    "72 20564 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building005_a.igz "
+    "whole shade=0.95 box=-4209,-791,-40,4160,8764,12236",
+    "72 20564 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building003_a.igz "
+    "whole shade=0.95 box=719,4281,-40,5160,9719,13281",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole box=-4353,-3387,-34,486,3476,3524",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole box=-3386,-2420,-34,486,3476,3524",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole box=-2419,-1453,-34,486,3476,3524",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole box=-1452,-486,-34,486,3476,3524",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole box=-485,481,-34,486,3476,3524",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole box=482,1448,-34,486,3476,3524",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole box=1449,2415,-34,486,3476,3524",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole box=2416,3382,-34,486,3476,3524",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole box=3383,4349,-34,486,3476,3524",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=-4374,-4326,-34,486,-2383,-1417",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=4326,4374,-34,486,-2383,-1417",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=-4374,-4326,-34,486,-1416,-450",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=4326,4374,-34,486,-1416,-450",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=-4374,-4326,-34,486,-449,517",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=4326,4374,-34,486,-449,517",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=-4374,-4326,-34,486,518,1484",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=4326,4374,-34,486,518,1484",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=-4374,-4326,-34,486,1485,2451",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=4326,4374,-34,486,1485,2451",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=-4374,-4326,-34,486,2452,3418",
+    "72 20564 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_security_fence.igz "
+    "whole turn=90 box=4326,4374,-34,486,2452,3418",
+    "72 20564 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole turn=255 whole tint=235,225,215 box=-4464,-2703,-34,114,-158,1603",
+    "72 20564 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole turn=330 whole tint=235,225,215 box=535,3124,-34,183,2011,4600",
+    "72 20564 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole whole tint=235,225,215 box=-3545,-2446,-34,126,-3975,-2068",
+    "72 20564 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole turn=120 whole tint=235,225,215 box=-4662,-2208,-34,172,-2331,123",
+    "72 20564 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=180 whole tint=235,225,215 box=3080,3217,-34,122,-2992,-2854",
+    "72 20564 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=210 whole tint=235,225,215 box=-3639,-3536,-34,83,2807,2910",
+    "72 20564 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole turn=225 whole tint=235,225,215 box=2293,4634,-34,163,-1782,559",
+    "72 20564 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole turn=315 whole tint=235,225,215 box=2346,4207,-34,122,2192,4053",
+    "72 20564 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole whole tint=235,225,215 box=-4843,-3334,-34,186,-271,2347",
+    "72 20564 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole turn=300 whole tint=235,225,215 box=-4064,-2291,-34,115,1386,3160",
+    "72 20564 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/T221_YellowCrane.igz whole box=-2359,3559,-34,3266,3793,5607",
+    "72 20564 t222_barin_ruins.pak models/Levels/Octane/T222_Barin_Ruins/T222_CraneBase.igz whole turn=45 box=-3922,-3078,-34,766,2178,3022",
+    "72 20564 t134_dingo_canyon.pak models/Levels/Crash3/L308_HogRide/JumpSign.igz whole turn=270 box=2499,3001,-34,916,661,739",
+    "72 20564 h100_hub_chunk_glacier_park.pak models/Levels/Crash3/L308_HogRide/CurveSign.igz whole turn=90 box=-2988,-2512,-34,866,-734,-666",
+    "72 20564 h100_hub_chunk_glacier_park.pak models/Levels/Crash3/L308_HogRide/HardCurveSign.igz whole turn=270 box=2571,2929,-34,846,-1729,-1671",
+    "72 20564 t134_dingo_canyon.pak models/Levels/Crash3/L308_HogRide/ArmadilloSign.igz whole turn=90 box=-3001,-2499,-34,916,1958,2042",
+    "72 20564 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=30 box=2793,3407,-34,566,2193,2807",
+    "72 20564 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz whole turn=60 box=2843,3457,566,1166,2143,2757",
+    "72 20564 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz whole turn=10 box=2993,3607,-34,566,1443,2057",
+    "72 20564 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=45 box=-3557,-2943,-34,566,593,1207",
+    "72 20564 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=15 box=-3657,-3043,-34,566,-157,457",
+    "72 20564 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz whole turn=30 box=-3607,-2993,566,1166,213,827",
+    "72 20564 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Drums.igz whole box=2788,3612,-34,616,-830,-170",
+    "72 20564 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole box=-3263,-2837,-34,386,-1910,-1290",
+    "72 20564 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole turn=50 box=-3095,-2505,-34,366,-2245,-1655",
+    "72 20564 t232_clockwork_wumpa.pak models/Levels/Octane/T232_Clockwork_Wumpa/Miningcart_03.igz whole turn=75 box=1315,2485,-34,386,2315,3485",
+    "72 20564 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=315 lamp=150,140,115,0.5,1.1,0,0,300 box=-3372,-2428,-34,526,2428,3372",
+    "72 20564 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=45 lamp=150,140,115,0.5,1.1,0,0,300 box=2428,3372,-34,526,2428,3372",
+    /* Pogo-a-Gogo: to here */
+    /* Pogo-a-Gogo's crystal arena (model bank 76): its pieces, from here */
+    "look 76 62 40 1.35,1.2,0.95 7500 14000 0.4 0.7,0.8,0.92 120,170,225 1,1,1",
+    "76 20547-20559 - -",
+    "76 20546 t114_sewer_speedway.pak ColorMap,textures@!levels!Outlands!OUT_Metal_Floor_02_C`tga,111.igz "
+    "ground=4.93 tint=190,195,205 box=-5781,1619,40,48,-5819,1681",
+    "76 20546 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=24.1 tint=255,205,40 box=-5941,1779,44,52,-5979,-5819",
+    "76 20546 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=24.1 tint=255,205,40 box=-5941,1779,44,52,1681,1841",
+    "76 20546 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=0.5 tint=255,205,40 box=-5941,-5781,44,52,-5819,1681",
+    "76 20546 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=0.5 tint=255,205,40 box=1619,1779,44,52,-5819,1681",
+    "76 20546 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building002_c.igz "
+    "whole shade=0.95 box=-10403,-6759,-6916,2084,2159,5803",
+    "76 20546 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building003_a.igz "
+    "whole shade=0.95 box=-478,6716,-6916,3584,2384,9578",
+    "76 20546 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building005_a.igz "
+    "whole shade=0.95 box=2774,8064,-6916,-416,-2705,2667",
+    "76 20546 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building006_c.igz "
+    "whole shade=0.95 box=-12363,-7399,-6916,1084,-4975,2337",
+    "76 20546 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building002_c.igz "
+    "whole shade=0.95 box=-3609,1047,-6916,4584,5653,10309",
+    "76 20546 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building005_a.igz "
+    "whole shade=0.95 box=-8133,-2029,-6916,584,3881,10081",
+    "76 20546 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building003_a.igz "
+    "whole shade=0.95 box=3507,9331,-6916,1584,-8431,-2607",
+    "76 20546 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building005_a.igz "
+    "whole shade=0.95 box=-13130,-7432,-6916,84,-8912,-3126",
+    "76 20546 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_03.igz "
+    "whole shade=0.95 box=7149,9689,-10916,3084,5338,7624",
+    "76 20546 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_06.igz "
+    "whole shade=0.95 box=-13716,-12446,-10916,4084,6113,6849",
+    "76 20546 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_05.igz "
+    "whole shade=0.95 box=-7876,-6286,-10916,5084,10096,10866",
+    "76 20546 t242_android_alley.pak models/Levels/Octane/T242_Android_Alley/T242_AA_Bldg_kit_07.igz "
+    "whole shade=0.95 box=1664,3174,-10916,6084,11129,11833",
+    "76 20546 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/T243_Electron_Avenue_Buildingkit_Antenna_Top.igz "
+    "whole box=-5450,-5312,84,1984,1213,1349",
+    "76 20546 t221_meteor_gorge.pak actors/Octane/Levels/T221_Meteor_Gorge/Props/T221_YellowCrane.igz whole box=-4440,1478,44,3344,-126,1688",
+    "76 20546 t222_barin_ruins.pak models/Levels/Octane/T222_Barin_Ruins/T222_CraneBase.igz whole turn=45 box=-5503,-4659,44,844,-341,503",
+    "76 20546 t134_dingo_canyon.pak models/Levels/Crash3/L308_HogRide/JumpSign.igz whole turn=270 box=418,920,44,994,-1858,-1780",
+    "76 20546 h100_hub_chunk_glacier_park.pak models/Levels/Crash3/L308_HogRide/CurveSign.igz whole turn=90 box=-5069,-4593,44,944,-3253,-3185",
+    "76 20546 h100_hub_chunk_glacier_park.pak models/Levels/Crash3/L308_HogRide/HardCurveSign.igz whole turn=270 box=490,848,44,924,-4248,-4190",
+    "76 20546 t134_dingo_canyon.pak models/Levels/Crash3/L308_HogRide/ArmadilloSign.igz whole turn=90 box=-5082,-4580,44,994,-561,-477",
+    "76 20546 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=30 box=712,1326,44,644,-326,288",
+    "76 20546 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz whole turn=60 box=762,1376,644,1244,-376,238",
+    "76 20546 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz whole turn=10 box=912,1526,44,644,-1076,-462",
+    "76 20546 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=45 box=-5638,-5024,44,644,-1926,-1312",
+    "76 20546 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=15 box=-5738,-5124,44,644,-2676,-2062",
+    "76 20546 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz "
+    "whole turn=30 box=-5688,-5074,644,1244,-2306,-1692",
+    "76 20546 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Drums.igz whole box=707,1531,44,694,-3349,-2689",
+    "76 20546 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole box=-5344,-4918,44,464,-4429,-3809",
+    "76 20546 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole turn=50 box=-5176,-4586,44,444,-4764,-4174",
+    "76 20546 t232_clockwork_wumpa.pak models/Levels/Octane/T232_Clockwork_Wumpa/Miningcart_03.igz whole turn=75 box=-766,404,44,464,-204,966",
+    "76 20546 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=315 lamp=150,140,115,0.5,1.1,0,0,300 box=-5453,-4509,44,604,-91,853",
+    "76 20546 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=45 lamp=150,140,115,0.5,1.1,0,0,300 box=347,1291,44,604,-91,853",
+    /* Pogo-a-Gogo's crystal arena: to here */
+    /* El Pogo Loco (model bank 73): its pieces, from here */
+    "look 73 30 60 1.15,0.72,0.45 7000 12500 0.6 0.42,0.22,0.26 60,30,40 1,0.94,0.92",
+    /* each square of the floor: a slab that takes the colour the game paints its square */
+    "73 20481-20544 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=1 paint=2,3,142,106,78 tint=255,225,170 box=-240,240,-8,0,-240,240",
+    "73 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_Dirt01_C`tga,111.igz "
+    "ground=2.97 shade=0.5 box=-2080,2080,-16,-8,-2080,2080",
+    "73 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=6.47 tint=255,215,160 shade=1.1 box=-2264,2264,0,8,-2264,-2064",
+    "73 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=6.47 tint=255,215,160 shade=1.1 box=-2264,2264,0,8,2064,2264",
+    "73 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=0.286 tint=255,215,160 shade=1.1 box=-2264,-2064,0,8,-2064,2064",
+    "73 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=0.286 tint=255,215,160 shade=1.1 box=2064,2264,0,8,-2064,2064",
+    "73 20545 a234_desert_storm.pak ColorMap,textures@!levels!Crash3!Desert!C3_DesertSand02_C`tga,111.igz "
+    "ground=6.25 box=-7500,7500,-20,-12,-4300,7500",
+    "73 20546-20556 - -",
+    "73 20545 a145_rocky_road.pak models/Levels/Crash3/Desert/C3_desert_gas_station.igz whole turn=90 box=-5914,-2686,0,1500,568,3232",
+    "73 20545 a145_rocky_road.pak models/Levels/Crash3/Desert/C3_petrol_pump.igz whole turn=90 box=-2780,-2620,0,620,756,1044",
+    "73 20545 a145_rocky_road.pak models/Levels/Crash3/Desert/C3_petrol_pump.igz whole turn=90 box=-2780,-2620,0,620,156,444",
+    "73 20545 a145_rocky_road.pak models/Levels/Crash3/Desert/C3_Sign_GasNeon_01.igz "
+    "whole turn=45 lamp=255,110,60,0.6,2.0,0,0,500 box=-3922,-2078,0,1900,2378,4222",
+    "73 20545 a145_rocky_road.pak models/Levels/Octane/T134_Dingo_Canyon/T134_Gas_silo.igz whole box=-4916,-4084,0,1300,-1316,-484",
+    "73 20545 t111_crash_cove.pak models/Levels/Octane/T111_Crash_Cove/T111_CrashTire.igz whole box=-2740,-2460,0,110,-640,-360",
+    "73 20545 t111_crash_cove.pak models/Levels/Octane/T111_Crash_Cove/T111_CrashTire.igz whole turn=30 box=-3028,-2672,60,200,-978,-622",
+    "73 20545 t111_crash_cove.pak models/Levels/Octane/T111_Crash_Cove/T111_CrashTire.igz whole turn=60 box=-2916,-2484,120,290,-866,-434",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_03.igz whole turn=30 box=2589,3411,0,1700,489,1311",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_01.igz whole turn=120 box=3366,4034,0,1300,2266,2934",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_02.igz whole turn=200 box=2631,2969,0,800,-1669,-1331",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_04.igz whole turn=75 box=-3637,-3363,0,700,-2437,-2163",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder01.igz whole turn=40 box=3368,3832,0,600,-632,-168",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder03.igz whole turn=110 box=3875,4925,0,900,975,2025",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder03.igz whole turn=10 box=-2091,-1509,0,500,3209,3791",
+    "73 20545 t134_dingo_canyon.pak models/Levels/Crash3/L308_HogRide/ArmadilloSign.igz whole turn=300 box=2336,2864,0,1000,2436,2964",
+    "73 20545 t134_dingo_canyon.pak models/Levels/Crash3/L308_HogRide/JumpSign.igz whole turn=270 box=1049,1551,0,950,3261,3339",
+    "73 20545 t113_mystery_caves.pak models/Levels/Crash3/Prehistoric/C3_DinoFossil_Skull_A.igz whole turn=60 box=3026,3574,0,420,-2874,-2326",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole box=-5036,-964,0,280,4464,8536",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole turn=180 box=1309,5091,0,260,5109,8891",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=255 whole leaves box=-3676,-3337,0,212,-1405,-1066",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=90 whole leaves box=-780,-416,0,235,3199,3574",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=165 whole leaves box=2411,2762,0,220,2108,2459",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=120 whole leaves box=3337,3582,0,154,3999,4245",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=285 whole leaves box=3686,4046,0,226,2072,2432",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=90 whole leaves box=-823,-440,0,248,-2761,-2365",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=225 whole leaves box=-3525,-3101,0,265,-2314,-1891",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=90 whole leaves box=2622,3053,0,279,894,1339",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=15 whole leaves box=-4165,-3832,0,209,-2532,-2198",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=150 whole leaves box=1295,1633,0,212,4124,4462",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=255 whole leaves box=2284,2744,0,289,-2716,-2255",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=195 whole leaves box=3744,4045,0,189,3238,3540",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=300 whole leaves box=-3903,-3639,0,166,-3074,-2810",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=150 whole leaves box=3380,3773,0,246,723,1116",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=330 whole leaves box=-4238,-3952,0,180,-2501,-2214",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=270 whole leaves box=3690,4080,0,252,-2351,-1949",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=90 whole leaves box=3010,3246,0,153,-212,31",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=180 whole leaves box=4137,4409,0,170,1751,2014",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=180 whole leaves box=2737,3037,0,188,-2792,-2501",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=135 whole leaves box=3315,3769,0,284,198,652",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=240 whole leaves box=-4028,-3767,0,163,-503,-242",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=300 whole leaves box=-263,101,0,228,2726,3090",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=210 whole leaves box=4059,4466,0,255,3136,3543",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=300 whole leaves box=-993,-578,0,259,-3401,-2986",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=315 whole leaves box=-3586,-3231,0,223,-524,-168",
+    "73 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=225 whole leaves box=-1712,-1385,0,205,-3362,-3036",
+    "73 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=135 whole tint=255,215,170 box=2954,3089,0,152,643,777",
+    "73 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=210 whole tint=255,215,170 box=-2741,-2604,0,155,3096,3233",
+    "73 20545 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=150 whole tint=255,215,170 box=2433,2635,0,165,672,874",
+    "73 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=285 whole tint=255,215,170 box=1518,1663,0,164,-2753,-2608",
+    "73 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=90 whole tint=255,215,170 box=4081,4236,0,175,3208,3363",
+    "73 20545 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole turn=90 whole tint=255,215,170 box=2276,3773,0,126,3234,4097",
+    "73 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=270 whole tint=255,215,170 box=-4099,-3958,0,160,1900,2041",
+    "73 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=225 whole tint=255,215,170 box=-2356,-2211,0,164,3520,3665",
+    /* El Pogo Loco: to here */
+    /* El Pogo Loco's crystal arena (model bank 77): its pieces, from here */
+    "look 77 40 -60 0.7,0.55,0.75 7000 13000 0.55 0.1,0.08,0.24 8,8,30 0.95,0.9,0.95 0.72,0.68,0.8",
+    /* each square of the floor: a slab that takes the colour the game paints its square */
+    "77 20481-20544 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=1 paint=2,3,142,106,78 tint=255,225,170 box=-240,240,-8,0,-240,240",
+    "77 20545 t111_crash_cove.pak ColorMap,textures@!levels!Crash1!jungle!C1_Dirt01_C`tga,111.igz "
+    "ground=2.97 shade=0.5 box=-2080,2080,-16,-8,-2080,2080",
+    "77 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=6.47 tint=255,215,160 shade=1.1 box=-2264,2264,0,8,-2264,-2064",
+    "77 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=6.47 tint=255,215,160 shade=1.1 box=-2264,2264,0,8,2064,2264",
+    "77 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=0.286 tint=255,215,160 shade=1.1 box=-2264,-2064,0,8,-2064,2064",
+    "77 20545 a234_desert_storm.pak ColorMap,textures@!levels!Octane!T231_Out_of_Time!T231_Stone_Brick01_C`tga,111.igz "
+    "ground=0.286 tint=255,215,160 shade=1.1 box=2064,2264,0,8,-2064,2064",
+    "77 20545 a234_desert_storm.pak ColorMap,textures@!levels!Crash3!Desert!C3_DesertSand02_C`tga,111.igz "
+    "ground=6.25 box=-7500,7500,-20,-12,-4300,7500",
+    "77 8201-8203 - -",
+    "77 20546-20553 - -",
+    "77 20545 a145_rocky_road.pak models/Levels/Crash3/Desert/C3_desert_gas_station.igz whole turn=90 box=-5914,-2686,0,1500,568,3232",
+    "77 20545 a145_rocky_road.pak models/Levels/Crash3/Desert/C3_petrol_pump.igz whole turn=90 box=-2780,-2620,0,620,756,1044",
+    "77 20545 a145_rocky_road.pak models/Levels/Crash3/Desert/C3_petrol_pump.igz whole turn=90 box=-2780,-2620,0,620,156,444",
+    "77 20545 a145_rocky_road.pak models/Levels/Crash3/Desert/C3_Sign_GasNeon_01.igz "
+    "whole turn=45 lamp=255,110,60,0.6,2.0,0,0,500 box=-3922,-2078,0,1900,2378,4222",
+    "77 20545 a145_rocky_road.pak models/Levels/Octane/T134_Dingo_Canyon/T134_Gas_silo.igz whole box=-4916,-4084,0,1300,-1316,-484",
+    "77 20545 t111_crash_cove.pak models/Levels/Octane/T111_Crash_Cove/T111_CrashTire.igz whole box=-2740,-2460,0,110,-640,-360",
+    "77 20545 t111_crash_cove.pak models/Levels/Octane/T111_Crash_Cove/T111_CrashTire.igz whole turn=30 box=-3028,-2672,60,200,-978,-622",
+    "77 20545 t111_crash_cove.pak models/Levels/Octane/T111_Crash_Cove/T111_CrashTire.igz whole turn=60 box=-2916,-2484,120,290,-866,-434",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_03.igz whole turn=30 box=2589,3411,0,1700,489,1311",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_01.igz whole turn=120 box=3366,4034,0,1300,2266,2934",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_02.igz whole turn=200 box=2631,2969,0,800,-1669,-1331",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_Cactus_04.igz whole turn=75 box=-3637,-3363,0,700,-2437,-2163",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder01.igz whole turn=40 box=3368,3832,0,600,-632,-168",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder03.igz whole turn=110 box=3875,4925,0,900,975,2025",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertBoulder03.igz whole turn=10 box=-2091,-1509,0,500,3209,3791",
+    "77 20545 t134_dingo_canyon.pak models/Levels/Crash3/L308_HogRide/ArmadilloSign.igz whole turn=300 box=2336,2864,0,1000,2436,2964",
+    "77 20545 t134_dingo_canyon.pak models/Levels/Crash3/L308_HogRide/JumpSign.igz whole turn=270 box=1049,1551,0,950,3261,3339",
+    "77 20545 t113_mystery_caves.pak models/Levels/Crash3/Prehistoric/C3_DinoFossil_Skull_A.igz whole turn=60 box=3026,3574,0,420,-2874,-2326",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole box=-5036,-964,0,280,4464,8536",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_BGHill01.igz whole turn=180 box=1309,5091,0,260,5109,8891",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=255 whole leaves box=-3676,-3337,0,212,-1405,-1066",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=90 whole leaves box=-780,-416,0,235,3199,3574",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=165 whole leaves box=2411,2762,0,220,2108,2459",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=120 whole leaves box=3337,3582,0,154,3999,4245",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=285 whole leaves box=3686,4046,0,226,2072,2432",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=90 whole leaves box=-823,-440,0,248,-2761,-2365",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=225 whole leaves box=-3525,-3101,0,265,-2314,-1891",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=90 whole leaves box=2622,3053,0,279,894,1339",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=15 whole leaves box=-4165,-3832,0,209,-2532,-2198",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=150 whole leaves box=1295,1633,0,212,4124,4462",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=255 whole leaves box=2284,2744,0,289,-2716,-2255",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=195 whole leaves box=3744,4045,0,189,3238,3540",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=300 whole leaves box=-3903,-3639,0,166,-3074,-2810",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=150 whole leaves box=3380,3773,0,246,723,1116",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=330 whole leaves box=-4238,-3952,0,180,-2501,-2214",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=270 whole leaves box=3690,4080,0,252,-2351,-1949",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=90 whole leaves box=3010,3246,0,153,-212,31",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=180 whole leaves box=4137,4409,0,170,1751,2014",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=180 whole leaves box=2737,3037,0,188,-2792,-2501",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=135 whole leaves box=3315,3769,0,284,198,652",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=240 whole leaves box=-4028,-3767,0,163,-503,-242",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=300 whole leaves box=-263,101,0,228,2726,3090",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=210 whole leaves box=4059,4466,0,255,3136,3543",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=300 whole leaves box=-993,-578,0,259,-3401,-2986",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=315 whole leaves box=-3586,-3231,0,223,-524,-168",
+    "77 20545 a234_desert_storm.pak models/Levels/Crash3/Desert/C3_DesertGrass01.igz whole turn=225 whole leaves box=-1712,-1385,0,205,-3362,-3036",
+    "77 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=135 whole tint=255,215,170 box=2954,3089,0,152,643,777",
+    "77 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=210 whole tint=255,215,170 box=-2741,-2604,0,155,3096,3233",
+    "77 20545 t133_papus_pyramid.pak models/Levels/Crash1/jungle/C1_Rock04.igz whole turn=150 whole tint=255,215,170 box=2433,2635,0,165,672,874",
+    "77 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=285 whole tint=255,215,170 box=1518,1663,0,164,-2753,-2608",
+    "77 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=90 whole tint=255,215,170 box=4081,4236,0,175,3208,3363",
+    "77 20545 h100_hub_chunk_nsanity_beach.pak models/Levels/Crash1/L101_NSanityBeach/C1_RubbleRocks01.igz "
+    "whole turn=90 whole tint=255,215,170 box=2276,3773,0,126,3234,4097",
+    "77 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=270 whole tint=255,215,170 box=-4099,-3958,0,160,1900,2041",
+    "77 20545 a135_rampage_ruins.pak models/Levels/Crash1/jungle/C1_Rock03.igz whole turn=225 whole tint=255,215,170 box=-2356,-2211,0,164,3520,3665",
+    /* El Pogo Loco's crystal arena: to here */
+    /* Pogo Padlock (model bank 74): its pieces, from here */
+    "look 74 68 25 1,0.95,0.85 7000 13000 0.45 0.1,0.11,0.14 9,10,13 1,1,1",
+    /* each square of the floor: a slab that takes the colour the game paints its square */
+    "74 20481-20544 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=1 paint=1.25,2.2 box=-240,240,-8,0,-240,240",
+    "74 20545 t151_ngin_labs.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground!T151_Metal_Plate_Ground_03_C`tga,111.igz "
+    "ground=3.98 shade=0.45 box=-2090,2090,-16,-8,-2090,2090",
+    "74 20545 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=13.2 tint=255,205,40 shade=0.95 box=-2240,2240,-2,6,-2240,-2070",
+    "74 20545 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=13.2 tint=255,205,40 shade=0.95 box=-2240,2240,-2,6,2070,2240",
+    "74 20545 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=0.5 tint=255,205,40 shade=0.95 box=-2240,-2070,-2,6,-2070,2070",
+    "74 20545 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=0.5 tint=255,205,40 shade=0.95 box=2070,2240,-2,6,-2070,2070",
+    "74 20545 t114_sewer_speedway.pak ColorMap,textures@!levels!Outlands!OUT_Metal_Floor_02_C`tga,111.igz "
+    "ground=10 tint=170,175,190 shade=0.8 box=-7000,7000,-20,-12,-4200,6200",
+    "74 20545 t151_ngin_labs.pak ColorMap,textures@!levels!Crash1!factory!C1_PlatesMetal_02_C`tga,111.igz "
+    "ground=5.83 tilt=90 tint=150,160,180 shade=0.6 box=-7000,7000,1785,1795,3790,7410",
+    "74 20546-20562 - -",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=30 box=2504,3016,0,500,264,776",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz whole turn=75 box=2554,3066,500,1000,-76,436",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz whole turn=30 box=2644,3156,0,500,-356,156",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=15 box=2574,3086,1000,1500,14,526",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=60 box=2544,3056,0,500,1614,2126",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz whole box=3367,3873,0,500,-166,346",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=45 box=3094,3606,0,500,444,956",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz whole turn=20 box=3044,3556,500,1000,394,906",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=10 box=3244,3756,0,500,1244,1756",
+    "74 20545 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_Factory_Platform_Pipe01.igz whole turn=180 box=3558,4242,0,1100,2394,3406",
+    "74 20545 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Drums.igz whole box=2419,3381,0,760,2714,3486",
+    "74 20545 t154_oxide_station.pak models/Levels/Octane/T154_Oxide_Station/T154_Oxide_Station_GooBarrel.igz "
+    "whole turn=30 box=2549,2851,0,420,-1451,-1149",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole box=2848,3252,0,400,-1995,-1405",
+    "74 20545 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_MachineSet_04.igz "
+    "whole box=-4620,-2980,0,2400,1966,3234",
+    "74 20545 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_Factory_Generator02.igz whole turn=90 box=-3372,-2828,0,900,51,549",
+    "74 20545 t151_ngin_labs.pak models/Levels/Crash1/L118_GeneratorRoom/NGin_Labs_generator_01.igz whole box=-3144,-2656,0,520,-1444,-956",
+    "74 20545 t151_ngin_labs.pak models/Levels/Octane/T151_NGin_Labs/NGin_Labs_Assets/NGin_Labs_TeslaCoil10.igz whole box=-3872,-3328,0,800,-807,-193",
+    "74 20545 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Drums.igz "
+    "whole turn=90 box=-3555,-2845,0,700,1057,1943",
+    "74 20545 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_CortexPowerPipe_02.igz whole box=-2810,-2390,0,420,1299,3701",
+    "74 20545 t151_ngin_labs.pak models/Levels/Crash1/factory/C1_Factory_Hatch01.igz whole turn=90 box=-1300,1300,0,2600,4594,5406",
+    "74 20545 t151_ngin_labs.pak models/Levels/Crash2/L221_PistonItAway/PIST_Pipes03Hot.igz whole box=-2584,-2016,0,3200,3856,5344",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Crash2/L221_PistonItAway/PIST_Pipes01.igz whole box=1854,2746,0,3200,4205,4995",
+    "74 20545 t151_ngin_labs.pak models/Levels/Crash1/castle/C1_Castle_Computer02.igz whole box=-1611,-789,0,850,3018,3582",
+    "74 20545 t151_ngin_labs.pak models/Levels/Crash1/castle/C1_Castle_Computer01.igz whole turn=270 box=1095,1505,0,800,3016,3584",
+    "74 20545 t151_ngin_labs.pak models/Levels/Crash2/L221_PistonItAway/PIST_Gauge.igz "
+    "whole lamp=90,255,80,0.5,1.4,300,0,600 box=4182,5018,0,1900,3300,5300",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=45 lamp=150,140,115,0.5,1.1,0,0,300 box=-3547,-2501,0,620,-2973,-1927",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=135 lamp=150,140,115,0.5,1.1,0,0,300 box=-3374,-2026,0,800,1926,3274",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=315 lamp=150,140,115,0.5,1.1,0,0,300 box=2501,3547,0,620,-2973,-1927",
+    "74 20545 t114_sewer_speedway.pak models/Levels/Octane/T114_Sewer_Speedway/T144_Flood_Light.igz "
+    "whole turn=225 lamp=150,140,115,0.5,1.1,0,0,300 box=2026,3374,0,800,1926,3274",
+    /* Pogo Padlock: to here */
+    /* Pogo Padlock's crystal arena (model bank 78): its pieces, from here */
+    "look 78 48 -50 0.4,0.62,1.05 7000 12500 0.6 0.05,0.08,0.22 4,6,20 0.92,0.96,1.08 0.92,0.95,1.1",
+    /* each square of the floor: a slab that takes the colour the game paints its square */
+    "78 20481-20544 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T114_Sewer_Speedway!T114_Concrete_C`tga,111.igz "
+    "ground=1 paint=1.25,2.2 box=-240,240,-8,0,-240,240",
+    "78 20545 t151_ngin_labs.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground!T151_Metal_Plate_Ground_03_C`tga,111.igz "
+    "ground=3.98 shade=0.4 box=-2090,2090,-16,-8,-2090,2090",
+    "78 20545 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=13.2 tint=255,205,40 shade=0.9 box=-2240,2240,-2,6,-2240,-2070",
+    "78 20545 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=13.2 tint=255,205,40 shade=0.9 box=-2240,2240,-2,6,2070,2240",
+    "78 20545 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=0.5 tint=255,205,40 shade=0.9 box=-2240,-2070,-2,6,-2070,2070",
+    "78 20545 t114_sewer_speedway.pak ColorMap,textures@!levels!Octane!T151_NGin_Labs!T151_Metal_Plate_Ground_Trims!T151_Metal_Plate_Ground_Trims_01_C`tga,111.igz "
+    "ground=0.5 tint=255,205,40 shade=0.9 box=2070,2240,-2,6,-2070,2070",
+    "78 20545 t243_electron_avenue.pak ColorMap,textures@!levels!Octane!T243_Electron_Avenue!T243_Electron_Avenue_Hexsphalt_Road_C`tga,111.igz "
+    "ground=10 tint=150,150,190 shade=0.7 box=-7500,7500,-20,-12,-4300,7500",
+    "78 20546-20575 - -",
+    "78 20545 t134_dingo_canyon.pak models/Levels/Crash3/Desert/C3_Diner_01.igz whole box=-3032,-368,0,1500,3301,4499",
+    "78 20545 t134_dingo_canyon.pak models/Levels/Crash3/Desert/C3_Sign_DinerNeon_02.igz "
+    "whole turn=270 lamp=255,80,200,0.6,2.4,0,0,500 box=1651,3749,0,2000,3199,3801",
+    "78 20545 t134_dingo_canyon.pak models/Levels/Crash3/Desert/C3_Sign_DinerNeon_03.igz "
+    "whole turn=315 lamp=80,220,255,0.6,2.0,0,0,400 box=-4618,-3182,0,1500,1682,3118",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/holoSign_burger.igz "
+    "whole leaves lamp=255,60,200,0.5,0.5,150,0,500 box=1198,1202,0,1400,3590,5410",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building002_c.igz "
+    "whole tint=150,120,210 shade=0.6 box=-6253,-4147,-300,4900,4547,6653",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building003_a.igz "
+    "whole tint=150,120,210 shade=0.6 box=1476,5724,-300,5900,5076,9324",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building005_a.igz "
+    "whole tint=150,120,210 shade=0.6 box=4257,6943,-300,3000,1236,3964",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building006_c.igz "
+    "whole tint=150,120,210 shade=0.6 box=-7427,-4573,-300,4300,-1202,3002",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building002_c.igz "
+    "whole tint=150,120,210 shade=0.6 box=-776,1976,-300,6500,6824,9576",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building005_a.igz "
+    "whole tint=150,120,210 shade=0.6 box=-4128,-872,-300,3700,5947,9253",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building003_a.igz "
+    "whole tint=150,120,210 shade=0.6 box=4787,8213,-300,4700,-3213,213",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/ElectronAve_building005_a.igz "
+    "whole tint=150,120,210 shade=0.6 box=-7865,-4935,-300,3300,-3788,-812",
+    "78 20545 h100_hub_chunk_glacier_park.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_WoodenFence_01.igz "
+    "whole turn=90 tint=200,170,150 box=2472,2628,0,620,-1871,-329",
+    "78 20545 h100_hub_chunk_glacier_park.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_WoodenFence_01.igz "
+    "whole turn=90 tint=200,170,150 box=2472,2628,0,620,-371,1171",
+    "78 20545 h100_hub_chunk_glacier_park.pak models/Levels/Octane/T141_Blizzard_Bluff/T141_WoodenFence_01.igz "
+    "whole turn=90 tint=200,170,150 box=2472,2628,0,620,1129,2671",
+    "78 20545 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole box=-2713,-2287,0,420,2190,2810",
+    "78 20545 t114_sewer_speedway.pak models/Levels/Crash1/factory/Barrel_02.igz whole turn=40 box=-3145,-2555,0,400,1955,2545",
+    "78 20545 t241_assembly_lane.pak models/Levels/Octane/T241_Assembly_Lane/T241_Assembly_Lane_Drums.igz whole turn=30 box=-3680,-2920,0,600,220,980",
+    "78 20545 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_RandomCrate.igz whole turn=20 box=-2946,-2454,0,480,-1746,-1254",
+    "78 20545 t114_sewer_speedway.pak models/Levels/Octane/Global/Crates/Octane_WumpaFruitsCrate.igz whole turn=65 box=-3446,-2954,0,480,-2146,-1654",
+    "78 20545 t111_crash_cove.pak models/Levels/Octane/T111_Crash_Cove/T111_CrashTire.igz whole box=2747,3053,0,120,2747,3053",
+    "78 20545 t111_crash_cove.pak models/Levels/Octane/T111_Crash_Cove/T111_CrashTire.igz whole turn=40 box=3047,3353,0,120,2447,2753",
+    "78 20545 t111_crash_cove.pak models/Levels/Octane/T111_Crash_Cove/T111_CrashTire.igz whole turn=70 box=-2653,-2347,0,120,-753,-447",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/streetlight_type_c.igz "
+    "whole lamp=120,190,255,0.9,2.2,0,0,160 box=-2506,-2394,0,1000,2117,2783",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/streetlight_type_c.igz "
+    "whole lamp=120,190,255,0.9,2.2,0,0,160 box=2394,2506,0,1000,2117,2783",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/streetlight_type_c.igz "
+    "whole lamp=120,190,255,0.9,2.2,0,0,160 box=-2506,-2394,0,1000,-2783,-2117",
+    "78 20545 t243_electron_avenue.pak models/Levels/Octane/T243_Electron_Avenue/streetlight_type_c.igz "
+    "whole lamp=120,190,255,0.9,2.2,0,0,160 box=2394,2506,0,1000,-2783,-2117",
+    /* Pogo Padlock's crystal arena: to here */
 };
 
 /* Turned about its upright, as a prop's line asks: its points and normals, and its extent after */
@@ -2860,6 +3621,11 @@ static void add_prop(const char *line) {
             p->fit.spin = last - first + 1;
         } else if (strncmp(word, "size=", 5) == 0) {
             p->fit.size = (float)atof(word + 5);
+        } else if (strncmp(word, "paint=", 6) == 0) {
+            p->fit.paint_strength = 1;
+            p->fit.paint_from[0] = -1;
+            sscanf(word + 6, "%f,%f,%f,%f,%f", &p->fit.paint, &p->fit.paint_strength, &p->fit.paint_from[0], &p->fit.paint_from[1],
+                   &p->fit.paint_from[2]);
         } else if (strncmp(word, "shade=", 6) == 0) {
             p->fit.shade = (float)atof(word + 6);
         } else if (strncmp(word, "with=", 5) == 0) {
@@ -3146,6 +3912,12 @@ static void load_props(void) {
     size_t size = 0;
     char *text, *line, *next;
     const char *other = getenv("CRASHBASH_REMASTER_PROPS"); /* another list, to try one without changing the player's own */
+    size_t i;
+
+    /* the arenas first: a line's arena is known from them (line_group) */
+    for (i = 0; i < SDL_arraysize(BuiltIn); i++) {
+        add_look(BuiltIn[i]);
+    }
 
     if (other != NULL) {
         SDL_strlcpy(path, other, sizeof(path));
@@ -3160,7 +3932,9 @@ static void load_props(void) {
         next += strspn(next, "\r\n");
         line[n] = 0;
         reader_in();
-        add_prop(line);
+        if (!add_look(line)) {
+            add_prop(line);
+        }
         reader_out();
     }
     SDL_free(text);
@@ -3222,17 +3996,34 @@ int remaster_prop_shared(int index) {
     return index >= 0 && index < SDL_GetAtomicInt(&Ready) && Props[index].group == 0;
 }
 
+int remaster_arena_count(void) {
+    return SDL_GetAtomicInt(&Phase) == 2 ? NumArenas : 0;
+}
+
+const RemasterLook *remaster_arena_look(int index) {
+    return &Arenas[index];
+}
+
+void remaster_arena_want(int bank) {
+    if (bank > 0 && bank < (int)SDL_arraysize(WantBank)) {
+        SDL_SetAtomicInt(&WantBank[bank], SDL_AddAtomicInt(&WantTick, 1) + 1);
+    }
+}
+
 int remaster_arena(int bank) {
-    static int on[SDL_arraysize(Arenas)], known[SDL_arraysize(Arenas)], wait = -1;
+    static int on[MAX_ARENAS], known[MAX_ARENAS], wait = -1;
     int a, i, count;
 
-    for (a = 0; a < (int)SDL_arraysize(Arenas) && Arenas[a] != bank; a++) {
+    if (SDL_GetAtomicInt(&Phase) != 2) {
+        return 0;
     }
-    if (a == (int)SDL_arraysize(Arenas) || SDL_GetAtomicInt(&Phase) != 2) {
+    for (a = 0; a < NumArenas && Arenas[a].bank != bank; a++) {
+    }
+    if (a == NumArenas) {
         return 0;
     }
     if (!SDL_GetAtomicInt(&ArenaRead[a])) {
-        SDL_SetAtomicInt(&Wanted, bank);
+        remaster_arena_want(bank);
         if (wait < 0) {
             wait = getenv("CRASHBASH_REMASTER_WAIT") != NULL;
         }
@@ -3272,27 +4063,25 @@ static int SDLCALL load_all(void *unused) {
     remaster_note("remaster: the models read in %d ms", (int)(SDL_GetTicks() - start));
     publish();
     SDL_SetAtomicInt(&Phase, 2);
-    /* then each arena's pieces, the one the game is drawing first */
+    /* then an arena's pieces when the game asks for them, the latest asked for first, for as long as the game runs */
     for (;;) {
-        int want, pick = -1;
+        int pick = -1, latest = 0;
 
-        /* (a moment for the game to say which it's drawing, before one is begun that it isn't: each takes seconds) */
-        for (i = 0; i < 10 && SDL_GetAtomicInt(&Wanted) == 0; i++) {
-            SDL_Delay(50);
-        }
-        want = SDL_GetAtomicInt(&Wanted);
+        for (i = 0; i < NumArenas; i++) {
+            int tick = SDL_GetAtomicInt(&WantBank[Arenas[i].bank]);
 
-        for (i = 0; i < (int)SDL_arraysize(Arenas); i++) {
-            if (!SDL_GetAtomicInt(&ArenaRead[i]) && (pick < 0 || Arenas[i] == want)) {
+            if (tick > latest && !SDL_GetAtomicInt(&ArenaRead[i])) {
+                latest = tick;
                 pick = i;
             }
         }
         if (pick < 0) {
-            break;
+            SDL_Delay(20);
+            continue;
         }
         start = SDL_GetTicks();
-        load_built_in(Arenas[pick]);
-        remaster_note("remaster: arena %d's pieces read in %d ms", Arenas[pick], (int)(SDL_GetTicks() - start));
+        load_built_in(Arenas[pick].bank);
+        remaster_note("remaster: arena %d's pieces read in %d ms", Arenas[pick].bank, (int)(SDL_GetTicks() - start));
         publish();
         SDL_SetAtomicInt(&ArenaRead[pick], 1);
     }

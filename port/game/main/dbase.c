@@ -2,6 +2,7 @@
 #include "bash/main.h"
 #include "bash/dbase.h"
 #include "bash/extraheroes.h"
+#include "../../remaster/remaster.h"
 
 void dbase_setup_blocks(ModelFile *arg0, void **arg1) {
     FileEntry *tbl;
@@ -92,6 +93,9 @@ obj_texture *dbase_texture_ptr(obj_dbase *db, s32 i) {
 void dbase_asload_with_anims(obj_dbase *db, void **keep) {
     if (db->load == 0 && db->data == NULL) {
         db->keep = keep;
+        if (db >= &HeroModelBank[0] && db < &HeroModelBank[DB_COUNT]) {
+            remaster_bank_loading((int)(db - HeroModelBank)); /* the port's: an arena's new pieces are read from here */
+        }
         db->load = load_file_cb(db->textureFile, dbase_asload_with_anims_texture_callback, db);
     }
 }

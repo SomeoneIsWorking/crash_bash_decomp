@@ -27,6 +27,7 @@ typedef struct RemasterObject {
     int32_t effect;              /* one of the game's own effects (remaster.c, Effects): which kind, or 0 */
     uint32_t effect_colour;      /* and its first face's colour this frame (0xBBGGRR, 128 a part its picture's own), and */
     uint32_t effect_hue;         /* its picture's colour taken all together (0: none) */
+    uint32_t paint;              /* a model of one quad: its picture's colour taken all together this frame, 0xBBGGRR (0: none) */
 } RemasterObject;
 
 #ifdef BASH_REMASTER
@@ -36,6 +37,11 @@ void remaster_owner(const struct subengine *sub);
 /* prims.c's draw_verts: notes a model's points for the snapshot (and its faces, one a triangle, for the snoop's dump), and says
    whether the remaster draws it instead (1: the game's triangles are left out) */
 int remaster_take_verts(const struct DrawFace *faces, const SVECTOR *v, const uint8_t *runs);
+/* A model of one quad's face as the game is to draw it this frame (draw_model_quad): a prop with "paint=" takes its colour, as a
+   square of Pogo Painter's floor does its player's */
+void remaster_take_face(const struct DrawFace *face);
+/* The game is loading a model bank (dbase_asload_with_anims): an arena's pieces are read from then, to be there when it's drawn */
+void remaster_bank_loading(int bank);
 /* draw.c's draw_end_frame: the frame is done */
 void remaster_frame_end(void);
 /* This frame's snapshot so far */
@@ -61,6 +67,12 @@ static inline const uint32_t *remaster_face(int hero, int tw, int th, int *w, in
 }
 static inline void remaster_owner(const struct subengine *sub) {
     (void)sub;
+}
+static inline void remaster_take_face(const struct DrawFace *face) {
+    (void)face;
+}
+static inline void remaster_bank_loading(int bank) {
+    (void)bank;
 }
 static inline int remaster_take_verts(const struct DrawFace *faces, const SVECTOR *v, const uint8_t *runs) {
     (void)faces;

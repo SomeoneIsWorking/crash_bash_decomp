@@ -58,64 +58,24 @@ static int HideBank[HIDE_MAX], HideEntity[HIDE_MAX], NumHidden = -1, Hiding;
 static float Projection[3];    /* the game's projection for the world, as of its last frame (note_projection), for the light on it */
 static uint8_t Drawn[DB_COUNT]; /* the bank's models the game drew this frame or the last (a prop's with=) */
 
-/* An arena's own light: a jungle at noon, snow under a moon, a city at dusk, a drain. The first is every arena's that has none
-   of its own (and Jungle Bash's: the look was made there). */
-typedef struct {
-    int bank;                             /* the arena's model bank (its crystal arena's is the next) */
-    float sky[3], ground[3];              /* what the sky gives a point that faces up, and the ground one that faces down */
-    float above[3], about[3], below[3];   /* what a metal shows of the sky, of what's round it and of the ground */
-    float sun_up, sun_round, sun[3];      /* where the sun stands (gfx_sun_look) and what it adds to a face it's full on */
-    float haze_from, haze_to, haze_much, haze[3]; /* gfx_haze, over an arena's placed pieces */
-    uint8_t clear[3];                     /* what the picture starts as where no piece is */
-    float figure[3];                      /* a hero's, a crate's and a fruit's light times this: they keep their colours at night */
-    float piece[3];                       /* and an arena's placed pieces' times this: a night is the day's pieces, dimmed */
-} Look;
-/* (The sky's and the ground's light is the same in all four: each arena's pieces were chosen and tinted by eye under it, and
-   an arena's own mood is its sun, its haze, its lamps and the tints on its lines. A night sky here would want them all
-   looked at again.) */
-static const Look Looks[] = {
-    { 36, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      60, 45, { 1.5f, 1.15f, 0.65f }, 7000, 11500, 0.5f, { 0.62f, 0.78f, 0.80f }, { 11, 20, 13 }, { 1, 1, 1 }, { 1, 1, 1 } },
-    /* Snow Bash (DB_ArenaCrateSnowArena): night, a moon on the snow, and the snow's own light on what stands in it */
-    { 38, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      48, -50, { 0.40f, 0.62f, 1.05f }, 7000, 12500, 0.6f, { 0.05f, 0.10f, 0.30f }, { 4, 8, 26 }, { 0.88f, 0.95f, 1.10f }, { 1, 1, 1 } },
-    /* Space Bash (DB_ArenaCrateSpaceArena): a city's roof at dusk */
-    { 34, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      64, 35, { 0.95f, 0.72f, 0.80f }, 7000, 13000, 0.5f, { 0.50f, 0.28f, 0.62f }, { 52, 26, 84 }, { 0.96f, 0.90f, 0.95f }, { 1, 1, 1 } },
-    /* Drain Bash (DB_ArenaCrateDrainArena): a drain's room, lit from above */
-    { 40, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      72, 20, { 0.55f, 0.75f, 0.95f }, 6500, 12000, 0.55f, { 0.04f, 0.10f, 0.18f }, { 3, 7, 14 }, { 0.85f, 0.84f, 0.84f }, { 1, 1, 1 } },
-    /* The crystal arenas, each a place of its own. Jungle Bash's (DB_ArenaCrateJungleCrystalarena) is the same arena at night:
-       the day's pieces dimmed, under a moon, by its torches */
-    { 37, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      55, -40, { 0.40f, 0.55f, 0.78f }, 6500, 11000, 0.6f, { 0.03f, 0.09f, 0.10f }, { 2, 6, 7 }, { 0.80f, 0.88f, 0.95f }, { 0.60f, 0.72f, 0.76f } },
-    /* Snow Bash's (igloos in the game): a village in the snow as the sun goes down, by its braziers */
-    { 39, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      30, 60, { 1.05f, 0.62f, 0.42f }, 7000, 12500, 0.6f, { 0.30f, 0.16f, 0.30f }, { 30, 16, 44 }, { 1.0f, 0.92f, 0.95f }, { 0.80f, 0.78f, 0.92f } },
-    /* Space Bash's (Egyptian in the game): ruins in a desert at nightfall, by their fires */
-    { 35, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      40, -60, { 0.70f, 0.55f, 0.75f }, 7000, 13000, 0.55f, { 0.10f, 0.08f, 0.24f }, { 8, 8, 30 }, { 0.95f, 0.90f, 0.95f }, { 0.72f, 0.68f, 0.80f } },
-    /* Drain Bash's (a factory floor in the game): a works, hot and dim */
-    { 41, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      70, 0, { 0.90f, 0.70f, 0.50f }, 6500, 12000, 0.55f, { 0.16f, 0.08f, 0.04f }, { 12, 6, 4 }, { 0.95f, 0.90f, 0.85f }, { 0.85f, 0.78f, 0.70f } },
-    /* the Tie-Breaker's (DB_ArenaCrateTiebreakerArena): a stone floor among the stars, which stay the game's */
-    { 42, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f }, { 0.32f, 0.26f, 0.18f },
-      60, 30, { 0.75f, 0.65f, 0.95f }, 9000, 16000, 0.2f, { 0.12f, 0.05f, 0.25f }, { 20, 8, 40 }, { 0.95f, 0.90f, 1.0f }, { 0.90f, 0.85f, 1.0f } },
-};
-static const Look *Lit = &Looks[0];
+/* The light where no arena's pieces are drawn: Jungle Bash's, as the look was made there (an arena's own is its "look" line's,
+   model.c) */
+static const RemasterLook Plain = { 0, { 0.74f, 0.80f, 0.90f }, { 0.52f, 0.47f, 0.38f }, { 1.55f, 1.5f, 1.35f }, { 0.75f, 0.85f, 0.6f },
+                                    { 0.32f, 0.26f, 0.18f }, 60, 45, { 1.5f, 1.15f, 0.65f }, 7000, 11500, 0.5f, { 0.62f, 0.78f, 0.80f },
+                                    { 11, 20, 13 }, { 1, 1, 1 }, { 1, 1, 1 } };
+static const RemasterLook *Lit = &Plain;
 
 /* Whether an arena's placed pieces can be drawn: once the light is that arena's (it's chosen at a frame's end, from what the
    frame drew). A piece's light is worked out once and kept (baked_piece), and one lit under another arena's sun, in the frame
    its pieces were first read, stayed dark on the faces that sun didn't reach (seen in Snow Bash, read behind the game) */
-static int look_ready(int bank) {
-    int i;
-
-    for (i = 0; i < (int)SDL_arraysize(Looks); i++) {
-        if (Looks[i].bank == bank) {
-            return Lit == &Looks[i];
-        }
+void remaster_bank_loading(int bank) {
+    if (settings()->remaster) {
+        remaster_arena_want(bank);
     }
-    return 1;
+}
+
+static int look_ready(int bank) {
+    return Lit->bank == bank;
 }
 
 #define TITLES_ENTRY 722 /* the menus' overlay (platform/overlay_list.h) */
@@ -483,11 +443,13 @@ void remaster_frame_end(void) {
         int i;
 
         /* the light is the arena's whose model was drawn last frame, or every other's */
-        Lit = &Looks[0];
-        for (i = 0; i < (int)SDL_arraysize(Looks); i++) {
+        Lit = &Plain;
+        for (i = 0; i < remaster_arena_count(); i++) {
+            const RemasterLook *look = remaster_arena_look(i);
+
             /* (asked of an arena that's drawn, its pieces are read next) */
-            if (Drawn[Looks[i].bank] && settings()->remaster && remaster_arena(Looks[i].bank)) {
-                Lit = &Looks[i];
+            if (Drawn[look->bank] && settings()->remaster && remaster_arena(look->bank)) {
+                Lit = look;
             }
         }
         gfx_sun_look(Lit->sun_up, Lit->sun_round, Lit->sun[0], Lit->sun[1], Lit->sun[2]);
@@ -626,6 +588,15 @@ static void dump_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *r
         at += r[1] + 2;
     }
     fclose(f);
+}
+
+void remaster_take_face(const DrawFace *face) {
+    if (Taking != NULL && Taking->prop >= 0 && remaster_prop_fit(Taking->prop)->paint > 0) {
+        Taking->paint = draw_face_average(face);
+        if (Snooping > 0 && (Taking->entity & 7) == 1) {
+            fprintf(stderr, "remaster snoop: paint %d %06X\n", Taking->entity, (unsigned)Taking->paint);
+        }
+    }
 }
 
 int remaster_take_verts(const DrawFace *faces, const SVECTOR *v, const uint8_t *runs) {
@@ -1509,7 +1480,27 @@ static void draw_lamp(const RemasterObject *o, const RemasterFit *fit, const Fit
 }
 
 /* An arena's pieces: every placed line of the game's model (model.h, "box="), each fitted to its own box within the model */
-/* (Jungle Bash's haze, Looks: the floor's far edge is about 7,400 from the eye, the ziggurat 8,500, the walls behind it 10,000 and
+/* A piece that takes the colour the game paints its quad ("paint="): its tint times that colour */
+static void paint_tint(const RemasterObject *o, const RemasterFit *fit, float tint[3]) {
+    float c[3], grey;
+    int i;
+
+    if (fit->paint <= 0 || o->paint == 0) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        c[i] = (float)(o->paint >> (i * 8) & 0xFF) / 255.0f;
+    }
+    grey = (c[0] + c[1] + c[2]) / 3;
+    for (i = 0; i < 3; i++) {
+        float from = fit->paint_from[0] >= 0 ? fit->paint_from[i] / 255.0f : grey;
+        float v = from + (c[i] - from) * fit->paint_strength;
+
+        tint[i] *= (v > 0 ? v : 0) * fit->paint;
+    }
+}
+
+/* (Jungle Bash's haze, its look's: the floor's far edge is about 7,400 from the eye, the ziggurat 8,500, the walls behind it 10,000 and
    more) */
 
 static void draw_placed(const RemasterObject *o) {
@@ -1570,6 +1561,7 @@ static void draw_placed(const RemasterObject *o) {
         f.rs = sinf(a);
         f.shade = fit->shade;
         memcpy(f.tint, fit->tint, sizeof(f.tint));
+        paint_tint(o, fit, f.tint);
         f.sway = fit->sway;
         f.height = e[1];
         f.each = 1;
@@ -1782,6 +1774,7 @@ static void draw_new(const RemasterObject *o) {
         f.kz *= fit->size;
         f.shade = fit->shade;
         memcpy(f.tint, fit->tint, sizeof(f.tint));
+        paint_tint(o, fit, f.tint);
         f.sway = fit->sway;
         if (fit->spin > 0) {
             /* a picture's frames of something turning: the model turned as far round as the frame is */
@@ -1917,16 +1910,16 @@ static int hidden(const struct subengine *sub) {
    crate and a fruit (the powerups' 8193, one model for all), left out in an arena whose pieces are the remaster's (the user's
    word: hide them). In the game's other arenas it stays: what's not swapped there casts nothing else. */
 static int blob_left_out(const struct subengine *sub) {
-    static const int Arenas[] = { 36, 38, 34, 40, 37, 39, 35, 41, 42 }; /* the four Bash levels', their crystal arenas' and the Tie-Breaker's
-                                                                       (model.c, BuiltIn) */
     int i;
 
     if (sub == NULL || sub->u6C.dbase != &HeroModelBank[23] || sub->entity != 8193 || !settings()->remaster || launcher_open() ||
         !remaster_models_ready() || !gfx_sun_casts()) {
         return 0;
     }
-    for (i = 0; i < (int)SDL_arraysize(Arenas); i++) {
-        if (Drawn[Arenas[i]] && remaster_arena(Arenas[i]) && look_ready(Arenas[i])) {
+    for (i = 0; i < remaster_arena_count(); i++) {
+        int bank = remaster_arena_look(i)->bank;
+
+        if (Drawn[bank] && remaster_arena(bank) && look_ready(bank)) {
             return 1;
         }
     }
@@ -2096,6 +2089,7 @@ void remaster_owner(const struct subengine *sub) {
             o->player = -1;
             o->hero = 0;
             o->prop = prop;
+            o->paint = 0;
             o->entity = sub->entity;
             o->verts = 0;
             o->effect = 0;

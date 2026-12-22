@@ -76,6 +76,12 @@ typedef struct {
     int spin, first; /* "spin": the line's entities, spin of them from first, are a flat picture's frames of something turning once
                         round: the model turns about its upright with them */
     float size;      /* "size=N": times the size it's fitted to */
+    float paint;     /* "paint=N[,S[,R,G,B]]": on a model of one quad, the piece is tinted by the colour the game draws that quad's
+                        picture in this frame, times N (0: it isn't): a square of a floor that the game paints its player's
+                        colour. S makes the colour stronger (1 as it is; 2 twice as far from its own grey, or from R,G,B of
+                        255 if given: the colour of a square nobody has painted, which then stays as it is): a picture that
+                        is a splash of paint on sand is a weak colour taken all together */
+    float paint_strength, paint_from[3];
     float shade;     /* "shade=N": times as bright (a plant of another game's brighter level, darkened to this one's) */
     float sway;      /* "sway=N": how much it sways in the wind, more the higher up it (1: a plant, which every piece with
                         "leaves" is but a fringe; 0: not at all) */
@@ -110,13 +116,30 @@ int remaster_prop_pictures(int index);
 /* The next placed piece for that model after line `after`, or -1: all of them are drawn */
 int remaster_prop_next(int bank, int entity, const uint8_t *drawn, int after);
 /* The most lines there are */
-#define REMASTER_MAX_PROPS 1600
+#define REMASTER_MAX_PROPS 6000
 /* How it's put in place */
 const RemasterFit *remaster_prop_fit(int index);
 /* How many props the game may read so far: an arena's pieces are read after the rest, each arena's in turn (model.c, Ready) */
 int remaster_prop_count(void);
 /* Whether a prop is no arena's: a crate's, a fruit's */
 int remaster_prop_shared(int index);
+/* An arena's own light: a jungle at noon, snow under a moon, a city at dusk. Each arena has one, by a "look" line among the
+   props' lines (model.c, add_look); where no arena's pieces are drawn the light is the plain one, Jungle Bash's as it was made. */
+typedef struct {
+    int bank;                             /* the arena's model bank */
+    float sky[3], ground[3];              /* what the sky gives a point that faces up, and the ground one that faces down */
+    float above[3], about[3], below[3];   /* what a metal shows of the sky, of what's round it and of the ground */
+    float sun_up, sun_round, sun[3];      /* where the sun stands (gfx_sun_look) and what it adds to a face it's full on */
+    float haze_from, haze_to, haze_much, haze[3]; /* gfx_haze, over an arena's placed pieces */
+    uint8_t clear[3];                     /* what the picture starts as where no piece is */
+    float figure[3];                      /* a hero's, a crate's and a fruit's light times this: they keep their colours at night */
+    float piece[3];                       /* and an arena's placed pieces' times this: a night is the day's pieces, dimmed */
+} RemasterLook;
+/* The arenas the lines name, once the models are ready (none before), and each one's light */
+int remaster_arena_count(void);
+const RemasterLook *remaster_arena_look(int index);
+/* The game is loading this model bank: if it's an arena's, its pieces are the next to be read */
+void remaster_arena_want(int bank);
 /* An arena by its model bank, as the game draws it: whether its placed pieces are read and stand in for the game's. Asked of one
    that isn't read yet, it's the next to be (and under CRASHBASH_REMASTER_WAIT, a test's, this waits for it) */
 int remaster_arena(int bank);

@@ -1690,6 +1690,7 @@ void draw_model_quad(ModelObj *obj, void *arg1, s32 flags) {
         /* the remaster's, as draw_verts': a model of one quad (a tile of Space Bash's floor) is its four points, with no faces */
         static const u8 quad[] = { 0, 2, 0, 0xFF };
 
+        remaster_take_face(prim);
         if (remaster_take_verts(NULL, &((MeshVerts *)t)->v[0], quad)) {
             return;
         }
