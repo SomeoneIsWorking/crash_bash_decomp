@@ -1,0 +1,11 @@
+// Names the Crash Bash port uses and the symbol files beside this one lack. splat does not read this file, so the matching
+// build does not depend on it. The syntax is theirs.
+// --- main ---
+ClearOTagR_impl = 0x80030220; // type:func
+gpu_timeout_arm = 0x8003126C; // type:func
+gpu_timeout_check = 0x800312A0; // type:func
+CdInit_handshake = 0x80034B8C; // type:func
+GpuDriver = 0x8006794C;
+GpuMoveCommand = 0x800679F4;
+GpuTimeoutDeadline = 0x80067A90;
+GpuTimeoutCount = 0x80067A94;
